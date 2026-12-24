@@ -108,7 +108,7 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
     // flame reaching the pad spreads sideways as a sheet of fire
     const e = booster.group.matrixWorld.elements;
     const hit = b.on ? Math.min(Math.max(1.15 - e[13] / b.len, 0), 1) : 0;
-    U.uBlast.value.set(hit * hit * b.thr * 2.4 || 0, 26, e[12], 0);
+    U.uBlast.value.set(hit * hit * b.thr * 2.4 || 0, 44, e[12], 0);
 
     const near = b.on && e[13] < 3000;
     lamp.position.set(e[12], Math.max(e[13] - 26, 7), e[14] + 0.01);

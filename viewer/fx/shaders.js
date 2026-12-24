@@ -55,6 +55,8 @@ uniform vec4 uCloudC;  // centre xz, wind drift xz
 float sat(float x) { return clamp(x, 0.0, 1.0); }
 
 // smooth envelope: > 0 inside. The rim is a rolling head, the middle a dome.
+uniform vec4 uBlast;    // fire spreading at the pad: strength, radius, x, z
+uniform float uWallDir; // ground angle of the two smoke walls
 float cloudShape(vec3 p, out float rr) {
   vec2 q = p.xz - uCloudC.xy - uCloudC.zw * sat(p.y / 60.0);
   float r = length(q), a = atan(q.y, q.x);
@@ -63,11 +65,21 @@ float cloudShape(vec3 p, out float rr) {
   vec2 u = vec2(cos(a), sin(a));
   float rag = texture(uNoise, vec3(u * 0.31, 0.43)).b * 0.65 + texture(uNoise, vec3(u * 0.92, 0.77)).b * 0.35;
   float lobe = 1.0 + 0.07 * cos(6.0 * a + 0.5) + 0.05 * sin(2.0 * a + 1.3) + 1.15 * (rag - 0.5);
-  float R = uCloud.x * lobe;
+  // The mount lets the blast out mainly two ways, so the smoke stands as two
+  // walls with an open gap between them until the vehicle has gone.
+  float bowl = sat(-uCloudB.w);
+  float way = mix(1.0, smoothstep(0.30, 0.80, abs(cos(a - uWallDir) + 0.30 * (rag - 0.5))), bowl);
+  float R = uCloud.x * lobe * mix(0.30, 1.0, way);
   rr = r / R;
+  // While the jet fires at the pad it sweeps the middle low and piles the smoke
+  // into walls further out (dome < 0). Once it has gone, the middle fills in.
+  float out1 = sat(rr / 0.78) * mix(0.30, 1.0, way);
+  float prof = mix(1.0 - 0.45 * rr * rr, 0.12 + 0.98 * out1 * sqrt(out1), bowl);
+  float tprof = mix((1.0 - 0.55 * rr) * smoothstep(0.02, 0.24, rr), 0.60 * out1 * out1, bowl);
+  float mid = max(uCloudB.w, 0.0) * exp(-rr * rr * 9.0);
   // open air above anything the cloud can reach here: skip the costly part.
   // The offset of 10 marks this answer as a safe distance for the march.
-  float Hm = uCloud.y * (0.88 + 1.15 * (1.0 - 0.55 * min(rr, 1.0)) + max(uCloudB.w, 0.0) * exp(-rr * rr * 9.0) * 1.2 + 0.20);
+  float Hm = uCloud.y * (0.88 * prof + 1.15 * tprof + 1.2 * mid + 0.20);
   float over = max((p.y - Hm) / 26.0, (rr - 1.15) * R / 34.0);
   if (over > 0.5) return -10.0 - over;
   // smoke towers: some patches boil up far higher than their neighbours
@@ -79,9 +91,7 @@ float cloudShape(vec3 p, out float rr) {
   float boil = texture(uNoise, vec3(tq / 470.0, 0.21 + uTime * 0.004)).b * 0.8
              + texture(uNoise, vec3(tq / 210.0, 0.63 + uTime * 0.007)).b * 0.2;
   float tower = smoothstep(0.44, 0.74, boil);
-  float H = uCloud.y * ((0.46 + 0.42 * boil) * (1.0 - 0.45 * rr * rr)
-          + 1.15 * tower * (1.0 - 0.55 * rr) * smoothstep(0.02, 0.24, rr)
-          + uCloudB.w * exp(-rr * rr * 9.0) * (0.80 + 0.4 * boil)
+  float H = uCloud.y * ((0.46 + 0.42 * boil) * prof + 1.15 * tower * tprof + mid * (0.80 + 0.4 * boil)
           + 0.20 * exp(-pow((rr - 0.76) / 0.16, 2.0)));
   float side = (1.0 - rr) * min(R, 150.0) / 34.0;
   float top = (1.0 - p.y / H) * H / 26.0;
@@ -90,11 +100,13 @@ float cloudShape(vec3 p, out float rr) {
 
 // 0..1 share of dirt: thick at the skirt, dragged up in streaks, clean on top
 float cloudDirt(vec3 p, float rr) {
-  float n = texture(uNoise, vec3(p.x / 210.0, p.y / 95.0 - uTime * 0.02, p.z / 210.0) + 0.17).b;
+  float n = texture(uNoise, vec3(p.x / 190.0, p.y / 170.0 - uTime * 0.012, p.z / 190.0) + 0.17).b;
   float m = smoothstep(0.38, 0.66, n);
   float low = exp(-p.y / (9.0 + 40.0 * m));
   float edge = smoothstep(0.45, 1.0, rr) * exp(-p.y / 48.0);
-  return uCloud.w * sat(0.95 * low + 0.75 * edge * (0.35 + m) + 0.22 * m * exp(-p.y / 90.0));
+  // grey-brown pockets well up the walls, between clean white billows
+  float pocket = smoothstep(0.50, 0.70, n) * exp(-p.y / 170.0);
+  return uCloud.w * sat(0.55 * low + 0.45 * edge * (0.35 + m) + 0.62 * pocket);
 }
 
 vec3 cloudVel(vec3 p, float rr) {
@@ -134,7 +146,23 @@ float cloudDensity(vec3 p, bool fine, out float rr) {
   d -= 0.6 * smoothstep(-0.10, -0.34, sh); // no scraps floating free of the cloud
   // crisp while it is being driven outward, wispy as it ages and mixes
   float old = sat((uCloudB.x - 9.0) / 32.0);
-  return smoothstep(0.0, mix(0.20, 1.5, old), d) * uCloud.z * mix(1.0, 0.7, old);
+  d = smoothstep(0.0, mix(0.20, 1.5, old), d) * uCloud.z * mix(1.0, 0.7, old);
+  // the burning gas itself is close to clear, so the fire shows from outside
+  if (uBlast.x > 0.0) {
+    vec2 b = p.xz - uBlast.zw;
+    d *= 1.0 - 0.80 * sat(uBlast.x) * exp(-dot(b, b) / (uBlast.y * uBlast.y * 1.7)) * exp(-p.y / 26.0);
+  }
+  return d;
+}
+
+// exhaust burning as it sheets outward across the pad: 0 = none
+float blastFire(vec3 p, out float heat) {
+  heat = 0.0;
+  float br = length(p.xz - uBlast.zw);
+  if (uBlast.x <= 0.0 || br > uBlast.y * 2.5) return 0.0;
+  heat = exp(-pow(br / uBlast.y, 2.0) * 1.8) * exp(-p.y / 13.0);
+  float fl = texture(uNoise, vec3(p.xz / 34.0, p.y / 20.0 - uTime * 1.3)).b;
+  return heat * uBlast.x * smoothstep(0.30, 0.66, fl);
 }
 
 /* ------------------------------------------------------------------ plumes */
@@ -230,7 +258,6 @@ uniform vec2 uFogR;
 uniform vec4 uJet[2];   // engine-plane centre xyz, glow strength
 uniform vec4 uJetB[2];  // unit exhaust direction xyz, lit length
 uniform float uSteps;
-uniform vec4 uBlast;    // fire spreading at the pad: strength, radius, x, z
 ${FIELD_GLSL}
 
 vec2 boxHit(vec3 o, vec3 inv, vec3 lo, vec3 hi) {
@@ -310,7 +337,7 @@ void main() {
     vec3 p = uCam + rd * t;
     if (inC) {
       float sh = cloudShape(p, rr);
-      float st = 1.0 + 0.0032 * t;
+      float st = 1.0 + 0.0032 * t * clamp(length(uCy) * 2.6, 0.35, 1.0); // finer when zoomed in
       dt = min(dt, sh < -10.0 ? min((-10.0 - sh) * 16.0, 60.0) : sh < -0.4 ? max(st, min(-sh * 5.0, 14.0)) : st);
     } else if (C.y > C.x && t < C.x) dt = min(dt, C.x - t + 1e-3);
     if (!any) { t += max(dt, 1e-3); continue; }
@@ -332,6 +359,7 @@ void main() {
           if (cloudDensity(uCam + rd * m, true, r2) > 0.003) a1 = m; else a0 = m;
         }
         t = a1; p = uCam + rd * t;
+        tNext = 0.0; // a new billow: never reuse the last one's shade
         dens = cloudDensity(p, true, rr);
       }
       gap = dens > 0.003 ? 0.0 : dt;
@@ -339,7 +367,7 @@ void main() {
         float hgt = sat(p.y / max(uCloud.y, 1.0));
         // dirt at the skirt and leading edge, clean steam above
         float dirt = cloudDirt(p, rr);
-        vec3 alb = mix(vec3(0.95, 0.955, 0.96), vec3(0.50, 0.375, 0.255), dirt);
+        vec3 alb = mix(vec3(0.95, 0.955, 0.96), mix(vec3(0.50, 0.375, 0.255), vec3(0.47, 0.41, 0.36), sat(p.y / 60.0)), dirt);
         alb = mix(vec3(0.66, 0.84, 0.93), alb, sat(uCloudB.x / 1.2)); // cool water mist until the engines light
         // shade varies slowly: deeper in, reuse it for a few steps
         if (t > tNext) { tauSun = sunThrough(p) * 0.20; tNext = t + dt * (T > 0.8 ? 0.5 : T > 0.35 ? 1.5 : 3.5); }
@@ -347,7 +375,7 @@ void main() {
         // single scatter plus two softer octaves standing in for multiple scatter
         float sun = exp(-tau) * (0.35 + 0.30 * phase) + exp(-tau * 0.25) * 0.20 + exp(-tau * 0.06) * 0.05;
         float powder = 1.0 - 0.45 * exp(-dens * 5.0);
-        vec3 amb = mix(uGndCol, uSkyCol, 0.35 + 0.65 * hgt) * (0.30 + 0.70 * exp(-tau * 0.10));
+        vec3 amb = mix(uGndCol, uSkyCol, 0.35 + 0.65 * hgt) * (0.42 + 0.58 * exp(-tau * 0.10));
         vec3 lit = uSunCol * sun * powder + amb;
         lit += uGlow * (jetLight(0, p) + jetLight(1, p));
         lit = mix(lit, uFog, smoothstep(uFogR.x, uFogR.y, t) * 0.8);
@@ -355,12 +383,9 @@ void main() {
         src += alb * lit * sc;
         sig += sc;
         // exhaust sheeting outward across the pad, seen burning through the steam
-        float br = length(p.xz - uBlast.zw);
-        if (uBlast.x > 0.0 && br < uBlast.y * 2.5) {
-          float f = exp(-pow(br / uBlast.y, 2.0) * 1.8) * exp(-p.y / 7.0);
-          float fl = texture(uNoise, vec3(p.xz / 34.0, p.y / 20.0 - uTime * 1.3)).b;
-          src += mix(uEdge, uCore, sat(f * 1.4)) * f * uBlast.x * smoothstep(0.35, 0.75, fl) * 1.6;
-        }
+        float heat;
+        float f = blastFire(p, heat);
+        src += mix(uEdge, uCore, sat(heat * 1.4)) * f * 4.5;
       }
     }
     float a = exp(-sig * dt);
@@ -400,7 +425,7 @@ void main() {
 }`;
 
 /* One horizontal slice of the same fields, for baking to a voxel grid.
- * uMode 0: ground cloud (density, dirt). uMode 1: plume uWhich (rgb, soot). */
+ * uMode 0: ground cloud (density, dirt, fire). uMode 1: plume uWhich (rgb, soot). */
 export const SLICE_FRAG = /* glsl */ `
 precision highp float;
 precision highp sampler3D;
@@ -416,7 +441,9 @@ void main() {
     float rr;
     float d = cloudDensity(p, true, rr);
     float dirt = cloudDirt(p, rr);
-    outColor = vec4(d, d * dirt, 0.0, 1.0);
+    float heat;
+    float f = blastFire(p, heat);
+    outColor = vec4(d, d * dirt, f * step(0.003, d), 1.0); // fire only burns inside the cloud, as in the march
   } else {
     float s;
     vec3 e = uWhich == 0 ? plumeField(uP[0], p, s) : plumeField(uP[1], p, s);

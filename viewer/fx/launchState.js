@@ -3,12 +3,15 @@
  *
  * Sources: FAA Nov 2023 re-evaluation (faa.gov/media/72816): deluge starts 5 s
  * before ignition; the observed exhaust cloud advanced to about 0.2 mile
- * (~320 m), up to 0.3 mile (~480 m) around the pad. 
- * Height, sinking and the long spread afterwards are art direction: the smoke
- * rises over the top of Starship, then settles wider and thinner.
+ * (~320 m), up to 0.3 mile (~480 m) around the pad.
+ * Wall shape: a liftoff photo scaled from the 146 m tower shows smoke about
+ * 175 m high 265 m out, and only a third of that beside the rocket. The
+ * sinking and long spread afterwards are art direction.
  */
 export const T_IGNITION = -3;
 export const T_DELUGE = T_IGNITION - 5;
+// ground angle (atan2(z, x)) of the smoke walls: square to the launch camera
+export const WALL_DIR = Math.PI * 0.29;
 export const T_CATCH_BURN = 186.4; // when the landing flame reaches the ground
 
 const clamp01 = (x) => Math.min(Math.max(x, 0), 1);
@@ -75,12 +78,13 @@ export function cloudAt(t) {
   // slumps, runs outward along the ground and thins as it takes in clean air.
   const settle = 1 - Math.exp(-Math.pow(Math.max(a - 15, 0) / 38, 1.4));
   const radius = 11 + 12 * mist + 330 * blast + 520 * settle;
-  const height = (4 + 5 * mist + 178 * (1 - Math.exp(-Math.pow(a / 2.7, 1.3)))) * (1 - 0.76 * settle);
+  const height = (4 + 5 * mist + 178 * (1 - Math.exp(-Math.pow(a / 3.9, 1.5)))) * (1 - 0.76 * settle);
   const thin = 1 / (1 + 2.6 * settle);
   return {
     radius, height,
-    // the climbing jet drags the middle down after it, then the gap closes and domes
-    dome: (-0.10 - 0.62 * ss(1.5, 5, t) + 1.12 * ss(10, 24, t)) * (1 - settle),
+    // below 0: the jet keeps the middle swept low between tall walls;
+    // above 0: the vehicle has gone and the middle domes up
+    dome: (-ss(-2.2, 0.5, t) + 1.35 * ss(13, 30, t)) * (1 - settle),
     density: (0.14 * mist + 0.86 * ss(0, 1.4, a)) * thin * (1 - ss(70, 172, t)),
     dust: ss(0.3, 2.5, a) * (1 - 0.25 * ss(16, 55, a)),
     age: a,

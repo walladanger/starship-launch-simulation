@@ -3,6 +3,7 @@
  * screen size and blends back with an edge-aware upsample. */
 import * as THREE from 'three';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { WALL_DIR } from './launchState.js';
 import { NOISE_FRAG, MARCH_FRAG, COMPOSITE_FRAG } from './shaders.js';
 
 const VERT = `out vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
@@ -18,17 +19,24 @@ export function makeNoise(renderer, size = 128) {
   tx.wrapS = tx.wrapT = tx.wrapR = THREE.RepeatWrapping;
   tx.minFilter = tx.magFilter = THREE.LinearFilter;
   tx.generateMipmaps = false;
-  const m = quadMat(NOISE_FRAG, { uZ: { value: 0 } });
-  const q = new FullScreenQuad(m);
-  const prev = renderer.getRenderTarget();
-  for (let z = 0; z < size; z++) {
-    m.uniforms.uZ.value = (z + 0.5) / size;
-    renderer.setRenderTarget(rt, z);
-    q.render(renderer);
-  }
-  renderer.setRenderTarget(prev);
-  m.dispose();
-  q.dispose();
+  const fill = () => {
+    const m = quadMat(NOISE_FRAG, { uZ: { value: 0 } });
+    const q = new FullScreenQuad(m);
+    const prev = renderer.getRenderTarget();
+    for (let z = 0; z < size; z++) {
+      m.uniforms.uZ.value = (z + 0.5) / size;
+      renderer.setRenderTarget(rt, z);
+      q.render(renderer);
+    }
+    renderer.setRenderTarget(prev);
+    m.dispose();
+    q.dispose();
+  };
+  fill();
+  // A graphics reset wipes textures made on the GPU, and blank noise means no
+  // smoke at all. three.js restores itself first, so refill just after.
+  renderer.domElement.addEventListener('webglcontextrestored', () => setTimeout(fill, 0));
+  tx.userData = { fill };
   return tx;
 }
 
@@ -38,7 +46,7 @@ const plume = () => ({ inv: new THREE.Matrix4(), a: v4(), b: v4(), ring: [v4(), 
 export function makeFieldUniforms(noise) {
   const c = () => ({ value: new THREE.Color() });
   return {
-    uNoise: { value: noise }, uTime: { value: 0 },
+    uNoise: { value: noise }, uWallDir: { value: WALL_DIR }, uBlast: { value: v4() }, uTime: { value: 0 },
     uCloud: { value: v4() }, uCloudB: { value: v4() }, uCloudC: { value: v4() },
     uP: { value: [plume(), plume()] },
     uNozzle: c(), uCore: c(), uAfter: c(), uEdge: c(), uHigh: c(), uGlow: c(),
@@ -61,7 +69,7 @@ export class VolumetricPass extends Pass {
       uSun: { value: new THREE.Vector3(0, 1, 0) }, uSunCol: { value: new THREE.Color(1.45, 1.27, 1.02) },
       uSkyCol: { value: new THREE.Color(0.20, 0.265, 0.36) }, uGndCol: { value: new THREE.Color(0.12, 0.105, 0.085) },
       uFog: { value: new THREE.Color(0.65, 0.68, 0.72) }, uFogR: { value: new THREE.Vector2(950, 3600) },
-      uJet: { value: [v4(), v4()] }, uJetB: { value: [v4(), v4()] }, uBlast: { value: v4() },
+      uJet: { value: [v4(), v4()] }, uJetB: { value: [v4(), v4()] },
     };
     this.march = new FullScreenQuad(quadMat(MARCH_FRAG, this.u));
     this.cu = {

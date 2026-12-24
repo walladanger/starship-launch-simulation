@@ -80,18 +80,22 @@ def _material(name):
     return m, nt, vol
 
 
-def smoke_material(extinction=0.2):
+def smoke_material(extinction=0.2, fire=(1.0, 0.45, 0.14), fire_strength=22.0):
     m, nt, vol = _material("LaunchCloud")
     dens, dirt = _attr(nt, "density"), _attr(nt, "dirt")
     mix = nt.nodes.new("ShaderNodeMix")
     mix.data_type = "RGBA"
     frac = _math(nt, "DIVIDE", dirt.outputs["Fac"], _math(nt, "MAXIMUM", dens.outputs["Fac"], 0.001))
     nt.links.new(frac, mix.inputs["Factor"])
-    mix.inputs["A"].default_value = (0.95, 0.955, 0.96, 1)
-    mix.inputs["B"].default_value = (0.50, 0.375, 0.255, 1)
+    mix.inputs["A"].default_value = (0.97, 0.972, 0.975, 1)
+    mix.inputs["B"].default_value = (0.80, 0.72, 0.62, 1)  # lighter than in the game: Cycles bounces light many times
     nt.links.new(mix.outputs["Result"], vol.inputs["Color"])
     nt.links.new(_math(nt, "MULTIPLY", dens.outputs["Fac"], extinction), vol.inputs["Density"])
     vol.inputs["Anisotropy"].default_value = 0.35
+    # exhaust burning across the pad, inside the smoke
+    peak = max(max(fire), 1e-6)
+    vol.inputs["Emission Color"].default_value = (*(c / peak for c in fire), 1)
+    nt.links.new(_math(nt, "MULTIPLY", _attr(nt, "fire").outputs["Fac"], fire_strength), vol.inputs["Emission Strength"])
     return m
 
 
@@ -184,6 +188,7 @@ def load(folder, frame=None, flame_strength=5.0):
         while p:
             if p.name.split(".")[0] in ("Plume", "PadSmoke", "LaunchFX"):
                 o.hide_render = True
+                o["fx_replaced"] = True  # render.py must not bring it back
                 break
             p = p.parent
 
@@ -201,7 +206,8 @@ def load(folder, frame=None, flame_strength=5.0):
             a, size, origin = _grid(folder, g)
             path = os.path.join(folder, os.path.splitext(g["file"])[0] + ".vdb")
             if name == "cloud":
-                _write(path, a, size, origin, lambda a: (("density", a[..., 0], 0.002), ("dirt", a[..., 1], 0.002)))
+                _write(path, a, size, origin, lambda a: (
+                    ("density", a[..., 0], 0.002), ("dirt", a[..., 1], 0.002), ("fire", a[..., 2], 0.002)))
             else:
                 _write(path, a, size, origin, lambda a: (("fire", a[..., :3], (0.001,) * 3), ("soot", a[..., 3], 1e-5)))
             v = bpy.data.volumes.new(f"{name}_{fr:04d}")
@@ -209,7 +215,7 @@ def load(folder, frame=None, flame_strength=5.0):
             o = bpy.data.objects.new(v.name, v)
             bpy.context.scene.collection.objects.link(o)
             if name not in made:
-                made[name] = smoke_material() if name == "cloud" else flame_material(name, flame_strength)
+                made[name] = smoke_material(fire=meta.get("fire", (1.0, 0.45, 0.14))) if name == "cloud" else flame_material(name, flame_strength)
             v.materials.append(made[name])
             if name != "cloud":
                 o.matrix_world = pose["ship" if name == "plumeShip" else "booster"]
