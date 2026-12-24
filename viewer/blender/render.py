@@ -40,6 +40,9 @@ ONLY = [s for s in (arg("--only", "") or "").split(",") if s]
 TEST = "--test" in argv
 NIGHT = "--night" in argv  # dark sky, no sun — flame emission carries the frame
 
+FX = arg("--fx")  # folder from `capture.mjs vdb`: volumetric flame and smoke
+FX_FRAME = int(arg("--fx-frame", "0"))
+
 os.makedirs(OUT, exist_ok=True)
 
 # ---------------------------------------------------------------- scene
@@ -67,6 +70,12 @@ for o in bpy.data.objects:
         if dx > 4000 and dy > 4000:
             o.hide_render = True
             print(f"[ground] hiding {o.name} ({dx:.0f} m)")
+
+if FX:
+    sys.path.append(HERE)  # not first: render.py here would shadow a Blender module
+    import fx_volumes
+
+    fx_volumes.load(FX, frame=FX_FRAME)
 
 # horizon backstop: desert plane far beyond the exported ground
 bpy.ops.mesh.primitive_circle_add(vertices=200, radius=45000, fill_type="NGON", location=(0, 0, -0.6))
@@ -163,6 +172,10 @@ scene.cycles.transmission_bounces = 4
 scene.cycles.transparent_max_bounces = 4
 scene.cycles.sample_clamp_indirect = 4.0
 scene.render.use_persistent_data = True
+if FX:
+    scene.cycles.volume_bounces = 10  # steam stays bright only if light scatters on
+    scene.cycles.volume_step_rate = 2.0
+    scene.cycles.max_bounces = 12
 scene.view_settings.exposure = -0.15
 
 scene.render.image_settings.file_format = "PNG"

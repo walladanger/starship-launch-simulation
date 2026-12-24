@@ -28,7 +28,8 @@ in `viewer/`, plus an in-progress **Unity migration** (user's explicit choice).
 | `viewer/model.js` | the stack + OLM + mount clamps (exports `buildWorld(MAT, rng, opts)`) |
 | `viewer/site.js` | the whole Starbase site (`buildStarbase`) — terrain, pads, towers, farms, production campus, entrance props, contact shadows |
 | `viewer/materials.js` | material library + all canvas textures (steel, tiles, slab, tank paint, panel seams…) |
-| `viewer/launchfx.js` | plumes (`setPlume(alt, thr, {start, flick})`), pad smoke, plasma, boiloff |
+| `viewer/fx/` | volumetric flame, ground cloud, debris, steering, Blender bake (see README) |
+| `viewer/launchfx.js` | re-entry plasma, boiloff, and the mesh flame/smoke used only in GLB exports |
 | `viewer/earth.js` | 1/10-scale planet (day/city-lights/water maps + clouds + atmosphere limb) |
 | `viewer/anim.js` | the flight: waypoint tracks, camera keyframes, webcast HUD, Earth handoff |
 | `viewer/sky.js` | gradient sky dome (now has a `uOpacity` uniform for the Earth handoff) |
@@ -90,6 +91,8 @@ in the address bar for the flight.
 14. **Headless Chrome** viewport is 16 px narrower / 95 px shorter than `--window-size`; use `Emulation.setDeviceMetricsOverride` for exact frames.
 15. **GLB export drops InstancedMesh** — `bakeInstanced()` merges instances and promotes instanceColor to COLOR_0.
 16. `buildWorld` opts: `catch`, `launch`, `anim`, `earth` — FX are only attached in launch/anim builds so the default GLB stays clean (glTF has no per-node visibility).
+17. **Never put `viewer/blender/` first on `sys.path`**: its `render.py` shadows a Blender module and Blender aborts. Append it.
+18. The volumetric pass reads the **logarithmic** depth texture; if `camera.far` or the depth mode changes, check `uLogFar` in `viewer/fx/volumetrics.js`.
 
 ## Flight profile (anim.js)
 
