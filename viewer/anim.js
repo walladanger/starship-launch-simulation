@@ -9,6 +9,9 @@
  * Flame scaling follows the photo-measured curve: bright core ≈ 1.2× booster
  * at sea level, ≈ 1.8-3× with heavy expansion at altitude.
  */
+import { eventsFor } from './timeline.js';
+import { createWebcast } from './webcast.js';
+
 const D2R = Math.PI / 180;
 
 /* [t, east(m), alt(m), pitchDeg(from vertical, toward +X east), throttle,
@@ -100,9 +103,9 @@ const lerp = (a, b, u) => a + (b - a) * u;
 const smooth = (u) => u * u * (3 - 2 * u);
 
 function sample(track, t) {
-  if (t <= track[0][0]) return track[0];
+  if (t <= track[0][0]) return track[0].slice(1); // drop the time column
   const last = track[track.length - 1];
-  if (t >= last[0]) return last;
+  if (t >= last[0]) return last.slice(1);
   let i = 1;
   while (track[i][0] < t) i++;
   const a = track[i - 1];
@@ -113,12 +116,99 @@ function sample(track, t) {
   return out; // [east, alt, pitch, thr, mt, kmh]
 }
 
-function fmtClock(mt) {
-  const neg = mt < 0;
-  const s = Math.abs(Math.round(mt));
-  const mm = String(Math.floor(s / 60)).padStart(2, '0');
-  const ss = String(s % 60).padStart(2, '0');
-  return `${neg ? 'T-' : 'T+'}${mm}:${ss}`;
+function vehicleAt(track, t) {
+  const v = sample(track, t);
+  return { east: v[0], alt: v[1], pitch: v[2], thr: v[3], mt: v[4], kmh: v[5] };
+}
+
+function phaseIndex(t) {
+  let i = 0;
+  while (i + 1 < PHASES.length && PHASES[i + 1][0] <= t) i++;
+  return i;
+}
+
+/* ------------------------------------------------- broadcast telemetry */
+
+const SEPARATION = 167; // mission time, s
+const PAD_ALT = 18; // the booster stands this high on the launch mount
+
+// The two tracks run on different mission clocks (the ship's coast is
+// compressed), so a vehicle that is off camera is looked up by the time on the
+// displayed clock, not by show-time.
+function atMissionTime(track, mt) {
+  let lo = track[0][0];
+  let hi = track[track.length - 1][0];
+  if (vehicleAt(track, hi).mt <= mt) return vehicleAt(track, hi);
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2;
+    if (vehicleAt(track, mid).mt <= mt) lo = mid;
+    else hi = mid;
+  }
+  return vehicleAt(track, lo);
+}
+
+// Tank levels over mission time. Estimates: no propellant figures are published.
+const BOOSTER_TANKS = [[0, 1], [159, 0.1], [173, 0.1], [229, 0.035], [375, 0.035], [420, 0.005]];
+const SHIP_TANKS = [[SEPARATION, 1], [330, 0.05], [2849, 0.05], [3900, 0.01]];
+
+function tankLevel(curve, mt) {
+  if (mt <= curve[0][0]) return curve[0][1];
+  for (let i = 1; i < curve.length; i++) {
+    const [t1, v1] = curve[i];
+    const [t0, v0] = curve[i - 1];
+    if (mt <= t1) return v0 + ((v1 - v0) * (mt - t0)) / (t1 - t0);
+  }
+  return curve[curve.length - 1][1];
+}
+
+const burning = (v) => v.thr > 0.04;
+
+function boosterEngines(v) {
+  if (v.mt <= 0) return 0;
+  if (v.mt < 159) return Math.min(33, Math.ceil((v.mt / 2.2) * 33)); // same start-up ramp as the plume
+  if (!burning(v)) return 0;
+  if (v.mt < 172) return 3; // MECO leaves the centre three lit through hot-staging
+  if (v.mt < 300) return 13; // boostback
+  return v.mt < 408 ? 13 : 3; // landing burn, then the centre three for the catch
+}
+
+function shipEngines(v) {
+  if (v.mt < SEPARATION || !burning(v)) return 0;
+  return v.mt < 1000 ? 6 : 3; // landing burn uses the sea-level three
+}
+
+/** Everything the broadcast graphics show at show-time t (see webcast.js). */
+export function broadcastFrame(t) {
+  const pi = phaseIndex(t);
+  const focus = PHASES[pi][2];
+  const onCamera = vehicleAt(focus === 'ship' ? SHIP : BOOSTER, t);
+  const clock = onCamera.mt;
+  const b = focus === 'booster' ? onCamera : atMissionTime(BOOSTER, clock);
+  const s = focus === 'ship' ? onCamera : atMissionTime(SHIP, clock);
+  const separated = clock >= SEPARATION;
+
+  const readout = (v, engines, tanks) => ({
+    kmh: v.mt < 0 ? 0 : v.kmh * Math.min(v.mt / 2, 1), // stands still until liftoff
+    altKm: Math.max(v.alt - PAD_ALT, 0) / 1000,
+    pitch: v.pitch,
+    engines,
+    throttle: engines ? v.thr : 0,
+    lox: tankLevel(tanks, clock),
+    ch4: tankLevel(tanks, clock),
+  });
+  const booster = { ...readout(b, boosterEngines(b), BOOSTER_TANKS), done: clock > 420 };
+  const ship = { ...readout(s, shipEngines(s), SHIP_TANKS), done: clock >= 3900 };
+  if (!separated) Object.assign(ship, { kmh: booster.kmh, altKm: booster.altKm, pitch: booster.pitch });
+
+  return {
+    clock,
+    focus,
+    separated,
+    // the film shows the ship's coast before it returns to the booster's landing
+    earlier: focus === 'booster' && PHASES.slice(0, pi).some((p) => p[2] === 'ship'),
+    booster,
+    ship,
+  };
 }
 
 export function createLaunchAnim(ctx) {
@@ -140,50 +230,30 @@ export function createLaunchAnim(ctx) {
       root.appendChild(d);
       return d;
     };
-    hud.phase = chip('position:absolute;top:18px;left:50%;transform:translateX(-50%);font-size:15px;font-weight:600');
-    hud.clock = chip('position:absolute;left:26px;bottom:22px;font-family:Consolas,monospace;font-size:44px;font-weight:700;letter-spacing:.06em');
-    hud.alt = chip('position:absolute;right:26px;bottom:96px;font-family:Consolas,monospace;font-size:20px;text-align:right;min-width:170px');
-    hud.spd = chip('position:absolute;right:26px;bottom:34px;font-family:Consolas,monospace;font-size:20px;text-align:right;min-width:170px');
-    hud.count = document.createElement('div');
-    hud.count.style.cssText =
-      'position:absolute;top:34%;left:50%;transform:translateX(-50%);font-family:Consolas,monospace;font-size:72px;font-weight:700;color:#ff5a3c;text-shadow:0 0 18px rgba(255,90,60,.6)';
-    root.appendChild(hud.count);
+    hud.webcast = createWebcast(root, eventsFor('film'));
     hud.bar = document.createElement('div');
     hud.bar.style.cssText = 'position:absolute;bottom:0;left:0;height:3px;width:0;background:#ff5a3c';
     root.appendChild(hud.bar);
     // free-cam toggle: the only interactive HUD element
     hud.cam = chip(
-      'position:absolute;top:18px;left:18px;font-size:12px;font-weight:600;pointer-events:auto;cursor:pointer;user-select:none'
+      'position:absolute;top:18px;right:18px;font-size:12px;font-weight:600;pointer-events:auto;cursor:pointer;user-select:none'
     );
     hud.cam.onclick = () => setFree(!S.free);
-    // playback cluster: play/pause + restart, centered above the progress bar
+    // playback cluster: play/pause + restart, under the camera chip
     hud.play = chip(
-      'position:absolute;bottom:18px;left:50%;transform:translateX(-50%) translateX(-52px);font-size:13px;font-weight:600;pointer-events:auto;cursor:pointer;user-select:none'
+      'position:absolute;top:56px;right:146px;font-size:13px;font-weight:600;pointer-events:auto;cursor:pointer;user-select:none'
     );
     hud.play.onclick = () => (S.playing ? doPause() : doPlay());
     hud.restart = chip(
-      'position:absolute;bottom:18px;left:50%;transform:translateX(-50%) translateX(52px);font-size:13px;font-weight:600;pointer-events:auto;cursor:pointer;user-select:none'
+      'position:absolute;top:56px;right:18px;font-size:13px;font-weight:600;pointer-events:auto;cursor:pointer;user-select:none'
     );
+    hud.restart.textContent = '↺ RESTART';
     hud.restart.onclick = doRestart;
     // end-of-mission overlay
     hud.replay = chip(
       'position:absolute;top:42%;left:50%;transform:translateX(-50%);font-size:24px;font-weight:700;pointer-events:auto;cursor:pointer;user-select:none;display:none;padding:12px 26px;border-radius:6px;border:1px solid rgba(255,90,60,.55);background:rgba(8,10,14,.78);letter-spacing:.18em'
     );
     hud.replay.onclick = doRestart;
-    // mission title + engine status line
-    hud.title = chip(
-      'position:absolute;top:18px;right:18px;font-size:12px;font-weight:700'
-    );
-    hud.eng = chip(
-      'position:absolute;right:26px;bottom:150px;font-family:Consolas,monospace;font-size:15px;min-width:170px;text-align:right'
-    );
-    // throttle bar (vertical, right edge)
-    hud.thBar = document.createElement('div');
-    hud.thBar.style.cssText = 'position:absolute;right:14px;bottom:196px;width:10px;height:120px;background:rgba(255,255,255,.14);border-radius:5px';
-    hud.thFill = document.createElement('div');
-    hud.thFill.style.cssText = 'position:absolute;bottom:0;left:0;right:0;background:#ff5a3c;border-radius:5px;transition:none';
-    hud.thBar.appendChild(hud.thFill);
-    root.appendChild(hud.thBar);
     // click-to-scrub strip over the progress bar
     hud.scrub = document.createElement('div');
     hud.scrub.style.cssText = 'position:absolute;bottom:0;left:0;right:0;height:16px;pointer-events:auto;cursor:pointer';
@@ -204,13 +274,22 @@ export function createLaunchAnim(ctx) {
     apply(S.t);
   }
 
+  function showHud() {
+    buildHud();
+    hud.root.style.display = 'block';
+    // the viewer's own controls sit where the graphics go; H brings the panel back
+    for (const id of ['ui', 'views', 'hint']) {
+      const n = document.getElementById(id);
+      if (n) n.style.display = 'none';
+    }
+  }
+
   function syncPlay() {
     if (hud.play) hud.play.textContent = S.playing ? '❚❚ PAUSE' : '▶ PLAY';
   }
 
   function doPlay() {
-    buildHud();
-    hud.root.style.display = 'block';
+    showHud();
     if (S.t >= S.dur) seekTo(-12);
     S.ended = false;
     S.playing = true;
@@ -238,29 +317,12 @@ export function createLaunchAnim(ctx) {
     seekTo(-12 + f * (S.dur + 12));
   }
 
-  function updateHud(t, b, s, pi) {
-    hud.phase.textContent = PHASES[pi][1];
-    hud.title.textContent = 'SPACEX · STARSHIP FLIGHT TEST';
-    const focus = PHASES[pi][2] === 'ship' ? s : b;
-    hud.clock.textContent = fmtClock(focus.mt);
-    hud.alt.textContent = `ALTITUDE ${(focus.alt / 1000).toFixed(1)} km`;
-    hud.spd.textContent = `SPEED ${Math.round(focus.kmh).toLocaleString()} km/h`;
-    const shipFocused = PHASES[pi][2] === 'ship';
-    const thr = shipFocused ? s.thr : b.thr;
-    hud.eng.textContent = `${shipFocused ? 'SHIP · 6 ENGINES' : 'BOOSTER · 33 ENGINES'} · ${thr > 0.9 ? 'FULL THRUST' : thr > 0.02 ? 'THROTTLE' : 'OFF'}`;
-    hud.thFill.style.height = `${Math.round(thr * 100)}%`;
-    const cdown = t < 0;
-    hud.count.style.display = cdown ? 'block' : 'none';
-    if (cdown) hud.count.textContent = fmtClock(t);
+  function updateHud(t) {
+    hud.webcast.update(broadcastFrame(t));
     hud.bar.style.width = `${((t + 12) / (S.dur + 12)) * 100}%`;
   }
 
   /* ------------------------------------------------------------- sampling */
-  function vehicleAt(track, t) {
-    const v = sample(track, t);
-    return { east: v[0], alt: v[1], pitch: v[2], thr: v[3], mt: v[4], kmh: v[5] };
-  }
-
   function camAt(t) {
     let i = 1;
     while (i < CAMS.length - 1 && CAMS[i][0] <= t) i++;
@@ -339,11 +401,7 @@ export function createLaunchAnim(ctx) {
     const fade = t < -8 ? 0 : t < -3 ? (t + 8) / 5 : t < 70 ? 1 : Math.max(0, 1 - (t - 70) / 25);
     smoke.setFade(fade);
 
-    const pi = (() => {
-      let i = 0;
-      while (i + 1 < PHASES.length && PHASES[i + 1][0] <= t) i++;
-      return i;
-    })();
+    const pi = phaseIndex(t);
 
     if (S.free) {
       // free cam: the look target stays locked to the focused vehicle while
@@ -380,7 +438,7 @@ export function createLaunchAnim(ctx) {
       }
     }
 
-    if (hud.root) updateHud(t, b, s, pi);
+    if (hud.root) updateHud(t);
     dirtyFn();
   }
 
@@ -392,14 +450,15 @@ export function createLaunchAnim(ctx) {
 
   const api = {
     play() {
-      buildHud();
-      hud.root.style.display = 'block';
+      showHud();
       S.playing = true;
+      syncPlay();
       if (S.t >= S.dur) this.seek(-12);
       dirtyFn();
     },
     pause() {
       S.playing = false;
+      syncPlay();
       dirtyFn();
     },
     seek(t) {
@@ -426,6 +485,7 @@ export function createLaunchAnim(ctx) {
       if (t >= S.dur) {
         apply(S.dur);
         S.playing = false;
+        syncPlay();
         return;
       }
       apply(t);
