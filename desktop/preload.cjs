@@ -5,6 +5,7 @@ const { contextBridge, ipcRenderer, webFrame } = require('electron');
 const onMenu = location.pathname.endsWith('/menu.html');
 
 if (onMenu) {
+  sessionStorage.removeItem('reloaded');
   contextBridge.exposeInMainWorld('shell', {
     open: (name) => ipcRenderer.send('open-scene', String(name)),
     quit: () => ipcRenderer.send('quit'),
@@ -17,6 +18,24 @@ const readViewer = () =>
   webFrame.executeJavaScript(
     'window.BRAIN ? { ready: BRAIN.ready, error: BRAIN.error && String(BRAIN.error), frames: BRAIN.frames } : null'
   );
+
+// If the graphics driver restarts, the viewer comes back with its lighting gone
+// (black rocket, blank sky). Load the scene afresh, but only once, so a card
+// that keeps failing gets a message instead of an endless loop.
+let failed = false;
+function watchGraphics(fps) {
+  const onLost = () => {
+    if (!sessionStorage.getItem('reloaded')) {
+      sessionStorage.setItem('reloaded', '1');
+      ipcRenderer.send('reload-scene'); // the shell blocks pages from navigating themselves
+      return;
+    }
+    failed = true;
+    fps.style.display = '';
+    fps.textContent = 'The graphics card stopped responding. Go back to the menu and try again.';
+  };
+  document.getElementById('c').addEventListener('webglcontextlost', onLost);
+}
 
 function addOverlay() {
   const bar = document.createElement('div');
@@ -42,6 +61,7 @@ function addOverlay() {
 
   bar.append(fps, menu);
   document.body.append(bar);
+  watchGraphics(fps);
   ipcRenderer.on('toggle-fps', () => {
     fps.style.display = fps.style.display === 'none' ? '' : 'none';
   });
@@ -51,6 +71,7 @@ function addOverlay() {
   let lowest = Infinity;
   let warmup = 3; // ignore the first seconds, when shaders are still compiling
   const timer = setInterval(async () => {
+    if (failed) return;
     const v = await readViewer();
     if (!v || (!v.ready && !v.error)) return;
     if (v.error) {
