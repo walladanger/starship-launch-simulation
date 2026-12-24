@@ -28,13 +28,13 @@ const BOOSTER = [
   [70, 5800, 34000, 62, 1, 120, 4900],
   [95, 13600, 56000, 72, 1, 159, 7600], // MECO
   [100, 15400, 60500, 74, 0, 167, 7650], // stage separation, engines off
-  [104, 16300, 62500, 118, 0, 172, 7400], // flip complete
-  [107, 16800, 63200, 176, 1, 178, 7200], // boostback ignition
-  [130, 15200, 68000, 178, 0, 231, 2400], // boostback cutoff
-  [148, 11200, 71500, 168, 0, 300, 900], // apogee drift
-  [166, 4200, 42000, 118, 0, 372, 3600], // descending engines-first
-  [176, 900, 12000, 100, 1, 400, 4300], // landing burn
-  [184, 18, 1200, 88, 1, 414, 900],
+  [104, 16300, 62500, 10, 0, 172, 7400], // flipping back toward the pad
+  [107, 16800, 63200, -62, 1, 178, 7200], // boostback ignition
+  [130, 15200, 68000, -68, 0, 231, 2400], // boostback cutoff
+  [148, 11200, 71500, -38, 0, 300, 900], // apogee drift
+  [166, 4200, 42000, -8, 0, 372, 3600], // descending engines-first
+  [176, 900, 12000, 5, 1, 400, 4300], // landing burn
+  [184, 18, 1200, 3, 1, 414, 900],
   [188, 0, 27, 0, 1, 420, 60], // catch — hot-stage ring into the arms
   [195, 0, 27, 0, 0, 420, 0],
 ];
@@ -57,8 +57,10 @@ const SHIP = [
   [172, 47000, 40000, 97, 0, 2820, 25500], // plasma peak
   [180, 30000, 9000, 88, 1, 3060, 1800], // landing burn
   [188, 18500, 300, 84, 1, 3720, 320],
-  [191, 17000, 0, 84, 0, 3900, 0], // splashdown
-  [195, 17000, 0, 84, 0, 3900, 0],
+  [190, 17150, 170, 14, 1, 3860, 190], // flipped upright for the last seconds
+  [192.5, 17000, 0, 0, 0.6, 3900, 0], // splashdown
+  [193.2, 17000, 0, 0, 0, 3901, 0],
+  [195, 17000, 0, 0, 0, 3903, 0],
 ];
 
 /* [t, phase label, hud focus vehicle] */
@@ -85,24 +87,26 @@ const CAMS = [
   // back off faster than the smoke, which swallows anything within 400 m
   [2, { az: 128, el: 4, dist: 760, look: 105, fov: 30, tx: 0, tz: 0 }],
   [9, { az: 116, el: 8, dist: 980, look: 70, fov: 33, follow: 'booster' }],
-  [26, { az: 100, el: 18, dist: 950, look: 150, fov: 35, follow: 'booster' }],
-  [48, { az: 78, el: 12, dist: 2100, look: 170, fov: 36, follow: 'booster' }],
-  [70, { az: 64, el: 9, dist: 2600, look: 190, fov: 37, follow: 'booster' }],
-  [93, { az: 48, el: 6, dist: 1100, look: 150, fov: 32, follow: 'booster' }],
-  [99, { az: 30, el: 5, dist: 520, look: 120, fov: 30, follow: 'booster' }],
-  [105, { az: -28, el: 12, dist: 1500, look: 120, fov: 36, follow: 'booster' }],
-  [128, { az: -62, el: 20, dist: 4200, look: 110, fov: 38, follow: 'booster' }],
-  [142, { az: 40, el: 34, dist: 1600, look: 100, fov: 38, follow: 'booster' }],
-  [149, { az: 28, el: 24, dist: 26000, look: 110, fov: 46, follow: 'ship', cut: true }],
-  [156, { az: 12, el: 30, dist: 15000, look: 120, fov: 44, follow: 'ship' }],
-  [158, { az: 82, el: 16, dist: 850, look: 90, fov: 34, follow: 'booster', cut: true }],
-  [170, { az: 118, el: 10, dist: 420, look: 80, fov: 34, follow: 'booster' }],
-  // stay on the pad until the arms have closed, then cut to the ship
-  [176, { az: 140, el: 4, dist: 290, look: 70, fov: 33, tx: -12, tz: -6 }],
-  [184, { az: 142, el: 9, dist: 300, look: 75, fov: 34, tx: -12, tz: -6 }],
-  [189.9, { az: 138, el: 9, dist: 260, look: 70, fov: 34, tx: -12, tz: -6 }],
-  [190, { az: 76, el: 12, dist: 2400, look: 80, fov: 35, follow: 'ship', cut: true }],
-  [192, { az: 86, el: 3, dist: 1100, look: 40, fov: 33, follow: 'ship' }],
+  // then from below, the way a tracking camera sees it, so the sky is behind it
+  [26, { az: 100, el: 6, dist: 620, fov: 34, follow: 'booster' }],
+  [48, { az: 78, el: -7, dist: 520, fov: 34, follow: 'booster' }],
+  [70, { az: 64, el: 3, dist: 620, fov: 35, follow: 'booster' }],
+  [93, { az: 48, el: 6, dist: 480, fov: 34, follow: 'booster' }],
+  [99, { az: 30, el: 5, dist: 420, fov: 33, follow: 'booster' }],
+  [105, { az: -10, el: 9, dist: 460, fov: 36, follow: 'booster' }],
+  [128, { az: -40, el: 14, dist: 400, fov: 36, follow: 'booster' }],
+  [142, { az: 20, el: 20, dist: 300, fov: 36, follow: 'booster' }],
+  // the ship coasts and re-enters, then back to the booster coming home
+  [149, { az: 160, el: 14, dist: 300, fov: 34, follow: 'ship', cut: true }],
+  [158, { az: 172, el: 3, dist: 230, fov: 34, follow: 'ship' }],
+  [168, { az: 82, el: 12, dist: 380, fov: 34, follow: 'booster', cut: true }],
+  [178, { az: 118, el: 6, dist: 330, fov: 34, follow: 'booster' }],
+  // wide on the tower as the booster drops in; stay until the arms have closed
+  [186.1, { az: 140, el: 3, dist: 950, look: 330, fov: 40, tx: -12, tz: -6, cut: true }],
+  [188, { az: 142, el: 6, dist: 420, look: 95, fov: 34, tx: -12, tz: -6 }],
+  [189.9, { az: 138, el: 9, dist: 300, look: 75, fov: 34, tx: -12, tz: -6 }],
+  [190, { az: 76, el: 7, dist: 420, fov: 35, follow: 'ship', cut: true }],
+  [193, { az: 86, el: 5, dist: 300, fov: 33, follow: 'ship' }],
 ];
 
 const lerp = (a, b, u) => a + (b - a) * u;
@@ -393,6 +397,10 @@ export function createLaunchAnim(ctx) {
       ship.group.position.set(s.east, s.alt, 0);
       ship.group.rotation.z = -s.pitch * D2R;
     }
+    // roll the heat shield to face down for re-entry, and back for the landing
+    const roll = smooth(Math.min(Math.max((t - 151) / 7, 0), 1)) * (1 - smooth(Math.min(Math.max((t - 178) / 8, 0), 1)));
+    ship.group.rotation.order = 'ZYX';
+    ship.group.rotation.y = roll * Math.PI / 2;
     if (boiloff) {
       boiloff.setBoiloff(t < -8 ? 0 : t < -3 ? (t + 8) / 5 : t < 8 ? 1 - Math.max(0, (t - 4) / 6) : 0);
     }
@@ -400,7 +408,7 @@ export function createLaunchAnim(ctx) {
 
     // plasma ramps in over entry interface and dies as the burn starts
     const pf = t < 158 ? 0 : t < 172 ? Math.min(1, (t - 158) / 6) : t < 180 ? 1 - (t - 172) / 10 : 0;
-    plasma.setPlasma(Math.max(0, pf) * (s.thr > 0 ? 0.3 : 1));
+    plasma.setPlasma(Math.max(0, pf) * (s.thr > 0 ? 0.3 : 1), t);
 
     // flame, ground cloud, debris and engine steering all live in viewer/fx
     if (fx) {
