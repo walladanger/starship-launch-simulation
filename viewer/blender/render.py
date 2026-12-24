@@ -373,12 +373,12 @@ for s in plan:
     # site shots (tx/tz set) keep the whole complex; vehicle shots stay clean
     site = bool(s["cam"].get("tx", 0)) or bool(s["cam"].get("tz", 0))
     for o in SET_DRESS:
-        o.hide_render = not (wide or site)
+        o.hide_render = not (wide or site) or bool(o.get("fx_replaced"))
     far = s["cam"].get("dist", 0) > 200
     for o in TILE_GEO:
-        o.hide_render = far
+        o.hide_render = far or bool(o.get("fx_replaced"))
     for o in TILE_SHELL:
-        o.hide_render = not far
+        o.hide_render = not far or bool(o.get("fx_replaced"))
     place_camera(s["cam"])
     fill.energy = 5200.0 if s.get("fill") else 0.0
     fill_obj.location = cam.location

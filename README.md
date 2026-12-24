@@ -47,6 +47,7 @@ scene, so they glow, cast shadows and hide the tower correctly.
 | `plumePhysics.js` | propellant colours and engine figures; shock-diamond spacing and plume width from chamber pressure and altitude |
 | `launchState.js` | what happens when: water, staggered ignition, engines lit, steering, cloud size |
 | `shaders.js` | the flame and cloud themselves |
+| `water.js` | deluge droplets: jets, gravity, then blown away by the exhaust |
 | `debris.js` | thrown grit and falling ice |
 | `bake.js` | voxel export for Blender |
 
@@ -66,7 +67,9 @@ the stages are posed by the node names `Booster` and `Ship`.
 
 Figures behind it: the deluge starts 5 s before ignition and the observed cloud
 reached about 0.2 mile ([FAA, Nov 2023](https://www.faa.gov/media/72816)).
-Colours, timing and brightness are tuned by eye.
+The two smoke walls follow a liftoff photo scaled from the 146 m tower: about
+175 m high 265 m out, low beside the rocket. `WALL_DIR` in `launchState.js`
+turns them. Colours, timing and the long sinking spread are tuned by eye.
 
 ## Launch-day graphics (`viewer/webcast.js`, `viewer/timeline.js`)
 

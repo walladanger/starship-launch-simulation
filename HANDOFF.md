@@ -30,7 +30,7 @@ in `viewer/`, plus an in-progress **Unity migration** (user's explicit choice).
 | `viewer/model.js` | the stack + OLM + mount clamps (exports `buildWorld(MAT, rng, opts)`) |
 | `viewer/site.js` | assembles the Starbase site (`buildStarbase`), towers with `setTowerArms`, pad lights, entrance props |
 | `viewer/materials.js` | material library + all canvas textures (steel, tiles, slab, tank paint, panel seams…) |
-| `viewer/fx/` | volumetric flame, ground cloud, debris, steering, Blender bake (see README) |
+| `viewer/fx/` | volumetric flame, ground cloud, deluge water, debris, steering, Blender bake (see README) |
 | `viewer/launchfx.js` | re-entry plasma, boiloff, and the mesh flame/smoke used only in GLB exports |
 | `viewer/earth.js` | 1/10-scale planet (day/city-lights/water maps + clouds + atmosphere limb) |
 | `viewer/anim.js` | the flight: waypoint tracks, camera keyframes, webcast HUD, Earth handoff |
@@ -95,6 +95,8 @@ in the address bar for the flight.
 16. `buildWorld` opts: `catch`, `launch`, `anim`, `earth` — FX are only attached in launch/anim builds so the default GLB stays clean (glTF has no per-node visibility).
 17. **Never put `viewer/blender/` first on `sys.path`**: its `render.py` shadows a Blender module and Blender aborts. Append it.
 18. The volumetric pass reads the **logarithmic** depth texture; if `camera.far` or the depth mode changes, check `uLogFar` in `viewer/fx/volumetrics.js`.
+19. A graphics reset wipes the noise texture the smoke is built from (blank noise = no smoke at all). `makeNoise` refills it on `webglcontextrestored`, and the Blender bake stops with an error if the smoke comes out empty.
+20. `render.py` re-shows scenery for every shot; objects the volumes replace carry `fx_replaced` so they stay hidden.
 
 ## Flight profile (anim.js)
 

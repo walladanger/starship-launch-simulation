@@ -3,10 +3,15 @@
  *
  * Sources: FAA Nov 2023 re-evaluation (faa.gov/media/72816): deluge starts 5 s
  * before ignition; the observed exhaust cloud advanced to about 0.2 mile
- * (~320 m) around the pad. Timing inside those limits is tuned by eye.
+ * (~320 m), up to 0.3 mile (~480 m) around the pad.
+ * Wall shape: a liftoff photo scaled from the 146 m tower shows smoke about
+ * 175 m high 265 m out, and only a third of that beside the rocket. The
+ * sinking and long spread afterwards are art direction.
  */
 export const T_IGNITION = -3;
 export const T_DELUGE = T_IGNITION - 5;
+// ground angle (atan2(z, x)) of the smoke walls: square to the launch camera
+export const WALL_DIR = Math.PI * 0.29;
 export const T_CATCH_BURN = 186.4; // when the landing flame reaches the ground
 
 const clamp01 = (x) => Math.min(Math.max(x, 0), 1);
@@ -65,19 +70,26 @@ export function cloudAt(t) {
   }
   const w = Math.max(t - T_DELUGE, 0); // seconds of water
   const a = Math.max(t - T_IGNITION, 0); // seconds of exhaust
-  if (w <= 0 || t > 110) return { radius: 1, height: 1, density: 0, dust: 0, age: 0, grow: 0, lift: 0, dome: 0, drift: [0, 0] };
+  if (w <= 0 || t > 176) return { radius: 1, height: 1, density: 0, dust: 0, age: 0, grow: 0, lift: 0, dome: 0, drift: [0, 0] };
   const mist = 1 - Math.exp(-w / 2.2);
   const blast = 1 - Math.exp(-Math.pow(a, 1.5) / 17);
+  // Two stages. First it boils up past the top of the vehicle (~145 m) while
+  // the engines drive it. Then the heavy dust and droplets sink: the cloud
+  // slumps, runs outward along the ground and thins as it takes in clean air.
+  const settle = 1 - Math.exp(-Math.pow(Math.max(a - 15, 0) / 38, 1.4));
+  const radius = 11 + 12 * mist + 330 * blast + 520 * settle;
+  const height = (4 + 5 * mist + 178 * (1 - Math.exp(-Math.pow(a / 3.9, 1.5)))) * (1 - 0.76 * settle);
+  const thin = 1 / (1 + 2.6 * settle);
   return {
-    radius: 13 + 19 * mist + 330 * blast + 2.6 * Math.max(a - 8, 0),
-    height: 5 + 9 * mist + 58 * (1 - Math.exp(-a / 4)) + 3.4 * Math.max(a - 9, 0),
-    // the middle stays low while the jet drives gas outward, then domes up
-    dome: -0.22 + 1.05 * ss(8, 24, t),
-    density: (0.35 * mist + 0.65 * ss(0, 1.6, a)) * (1 - ss(38, 95, t)),
-    dust: ss(0.3, 2.5, a) * (1 - 0.55 * ss(12, 40, a)),
+    radius, height,
+    // below 0: the jet keeps the middle swept low between tall walls;
+    // above 0: the vehicle has gone and the middle domes up
+    dome: (-ss(-2.2, 0.5, t) + 1.35 * ss(13, 30, t)) * (1 - settle),
+    density: (0.14 * mist + 0.86 * ss(0, 1.4, a)) * thin * (1 - ss(70, 172, t)),
+    dust: ss(0.3, 2.5, a) * (1 - 0.25 * ss(16, 55, a)),
     age: a,
-    grow: a > 0 ? 6 + 62 * Math.exp(-a / 6) : 2,
-    lift: 3 + 9 * ss(0, 4, a),
+    grow: a > 0 ? 5 + 66 * Math.exp(-a / 6) + 9 * settle * (1 - settle) * 4 : 2,
+    lift: 3 + 13 * ss(0, 3, a) - 21 * ss(13, 34, a),
     drift: [Math.max(a - 6, 0) * 1.8, -Math.max(a - 6, 0) * 1.1],
   };
 }

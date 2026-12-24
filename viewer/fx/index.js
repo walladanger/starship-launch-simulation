@@ -6,6 +6,7 @@ import { boosterEngines, shipEngines, boosterThrottle, gimbalAt, cloudAt } from 
 import { VolumetricPass, makeNoise, makeFieldUniforms } from './volumetrics.js';
 import { bakeFields } from './bake.js';
 import { buildDebris } from './debris.js';
+import { buildWater, waterRows } from './water.js';
 
 /* [engine count, ring radius, start angle, nozzle exit radius] — matches model.js */
 const BOOSTER_RINGS = [[3, 0.98, Math.PI / 2, 0.62], [10, 2.36, 0.12, 0.62], [20, 3.44, 0.12, 0.62]];
@@ -24,6 +25,8 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
 
   const debris = buildDebris(rng);
   scene.add(debris.group);
+  const water = buildWater(U);
+  scene.add(water.mesh);
   // always in the scene: adding a light later would recompile every material
   const lamp = new THREE.PointLight(new THREE.Color(...prop.glow), 0, 900, 1.6);
   scene.add(lamp);
@@ -104,18 +107,23 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
     // flame reaching the pad spreads sideways as a sheet of fire
     const e = booster.group.matrixWorld.elements;
     const hit = b.on ? Math.min(Math.max(1.15 - e[13] / b.len, 0), 1) : 0;
-    U.uBlast.value.set(hit * hit * b.thr * 2.4 || 0, 26, e[12], 0);
+    U.uBlast.value.set(hit * hit * b.thr * 2.4 || 0, 44, e[12], 0);
 
     const near = b.on && e[13] < 3000;
     lamp.position.set(e[12], Math.max(e[13] - 26, 7), e[14] + 0.01);
     lamp.intensity = near ? 26000 * b.thr * b.share * (1 + 0.06 * Math.sin(t * 37) + 0.04 * Math.sin(t * 53)) : 0;
 
     debris.update(t, s.altAt);
+    water.update(t, near ? Math.min(hit * b.thr, 1) * 0.5 : 0);
     pass.setActive(b.on || h.on || c.density > 0.002);
   }
 
   /** Voxel grids of the current moment, for Blender (see capture.mjs vdb). */
-  const bake = (opts) => bakeFields(renderer, field, { booster: booster.group, ship: ship.group }, opts);
+  const bake = (opts) => {
+    const out = bakeFields(renderer, field, { booster: booster.group, ship: ship.group }, opts);
+    out.meta.water = waterRows(U.uTime.value);
+    return out;
+  };
 
   return { pass, update, uniforms: U, prop, bake };
 }

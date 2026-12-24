@@ -47,10 +47,10 @@ export function bakeFields(renderer, field, groups, { voxel = 2.5, maxDim = 420 
   const c = field.uCloud.value;
   if (c.z > 0.002) {
     const o = field.uCloudC.value;
-    const R = c.x * 1.4 + 26;
+    const R = c.x * 1.75 + 30;
     run('cloud',
       [o.x + Math.min(o.z, 0) - R, 0, o.y + Math.min(o.w, 0) - R],
-      [o.x + Math.max(o.z, 0) + R, c.y * 1.9 + 25, o.y + Math.max(o.w, 0) + R], 2, 0, 0, [voxel, voxel, voxel]);
+      [o.x + Math.max(o.z, 0) + R, c.y * 3.2 + 25, o.y + Math.max(o.w, 0) + R], 3, 0, 0, [voxel, voxel, voxel]);
   }
   field.uP.value.forEach((P, i) => {
     if (P.a.y <= 0.01) return;
@@ -58,6 +58,9 @@ export function bakeFields(renderer, field, groups, { voxel = 2.5, maxDim = 420 
     const B = P.b.w;
     run(i ? 'plumeShip' : 'plumeBooster', [-B, -len, -B], [B, 0, B], 4, 1, i, [B / 64, len / 400, B / 64]);
   });
+  if (data.cloud && c.z > 0.05 && !data.cloud.some((v) => v)) {
+    throw new Error('smoke baked empty: the noise texture is blank, reload the page and bake again');
+  }
   renderer.setRenderTarget(prev);
   mat.dispose();
   quad.dispose();
@@ -68,7 +71,7 @@ export function bakeFields(renderer, field, groups, { voxel = 2.5, maxDim = 420 
     stages[k] = g.matrixWorld.toArray(); // column-major, three.js axes
   }
   return {
-    meta: { stages, grids, glow: field.uGlow.value.toArray() },
+    meta: { stages, grids, glow: field.uGlow.value.toArray(), fire: field.uAfter.value.toArray() },
     base64(name) {
       const b = new Uint8Array(data[name].buffer);
       let s = '';

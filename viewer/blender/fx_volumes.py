@@ -1,4 +1,4 @@
-"""Put the game's flame and smoke into a Blender scene.
+"""Put the game's flame, smoke and deluge water into a Blender scene.
 
 `capture.mjs vdb` writes the voxel grids; this turns them into OpenVDB volumes
 with Cycles materials and moves the rocket stages to the matching pose.
@@ -80,18 +80,22 @@ def _material(name):
     return m, nt, vol
 
 
-def smoke_material(extinction=0.2):
+def smoke_material(extinction=0.2, fire=(1.0, 0.45, 0.14), fire_strength=22.0):
     m, nt, vol = _material("LaunchCloud")
     dens, dirt = _attr(nt, "density"), _attr(nt, "dirt")
     mix = nt.nodes.new("ShaderNodeMix")
     mix.data_type = "RGBA"
     frac = _math(nt, "DIVIDE", dirt.outputs["Fac"], _math(nt, "MAXIMUM", dens.outputs["Fac"], 0.001))
     nt.links.new(frac, mix.inputs["Factor"])
-    mix.inputs["A"].default_value = (0.95, 0.955, 0.96, 1)
-    mix.inputs["B"].default_value = (0.60, 0.485, 0.36, 1)
+    mix.inputs["A"].default_value = (0.97, 0.972, 0.975, 1)
+    mix.inputs["B"].default_value = (0.80, 0.72, 0.62, 1)  # lighter than in the game: Cycles bounces light many times
     nt.links.new(mix.outputs["Result"], vol.inputs["Color"])
     nt.links.new(_math(nt, "MULTIPLY", dens.outputs["Fac"], extinction), vol.inputs["Density"])
     vol.inputs["Anisotropy"].default_value = 0.35
+    # exhaust burning across the pad, inside the smoke
+    peak = max(max(fire), 1e-6)
+    vol.inputs["Emission Color"].default_value = (*(c / peak for c in fire), 1)
+    nt.links.new(_math(nt, "MULTIPLY", _attr(nt, "fire").outputs["Fac"], fire_strength), vol.inputs["Emission Strength"])
     return m
 
 
@@ -103,6 +107,51 @@ def flame_material(name, strength=5.0):
     nt.links.new(_attr(nt, "soot").outputs["Fac"], vol.inputs["Density"])
     vol.inputs["Color"].default_value = (0.08, 0.06, 0.05, 1)
     return m
+
+
+def water_material():
+    m = bpy.data.materials.new("DelugeWater")
+    m.use_nodes = True
+    b = next(n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+    b.inputs["Base Color"].default_value = (0.80, 0.92, 0.97, 1)
+    b.inputs["Roughness"].default_value = 0.06
+    b.inputs["IOR"].default_value = 1.33
+    b.inputs["Transmission Weight"].default_value = 0.85
+    return m
+
+
+def _water(rows, name, mat):
+    """Deluge droplets as one mesh: a stretched octahedron along each path."""
+    d = np.asarray(rows, dtype=np.float32)
+    # three.js (x, y, z) -> Blender (x, -z, y)
+    p = np.stack([d[:, 0], -d[:, 2], d[:, 1]], 1)
+    v = np.stack([d[:, 3], -d[:, 5], d[:, 4]], 1)
+    sp = np.linalg.norm(v, axis=1, keepdims=True) + 1e-6
+    along = v / sp
+    ref = np.where(np.abs(along[:, 2:3]) > 0.9, [[1.0, 0.0, 0.0]], [[0.0, 0.0, 1.0]])
+    s1 = np.cross(along, ref)
+    s1 /= np.linalg.norm(s1, axis=1, keepdims=True)
+    s2 = np.cross(along, s1)
+    w = d[:, 6:7] * np.where(d[:, 7:8] > 0.5, 0.22, 0.5)
+    half = d[:, 6:7] * 0.4 + sp * np.where(d[:, 7:8] > 0.5, 0.05, 0.014)
+    verts = np.stack([p + along * half, p + s1 * w, p + s2 * w, p - s1 * w, p - s2 * w, p - along * half], 1)
+    f = np.array([[0, 1, 2], [0, 2, 3], [0, 3, 4], [0, 4, 1], [5, 2, 1], [5, 3, 2], [5, 4, 3], [5, 1, 4]])
+    faces = (f[None] + 6 * np.arange(len(d))[:, None, None]).reshape(-1, 3)
+    me = bpy.data.meshes.new(name)
+    me.from_pydata(verts.reshape(-1, 3).tolist(), [], faces.tolist())
+    me.polygons.foreach_set("use_smooth", [True] * len(faces))
+    me.materials.append(mat)
+    o = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(o)
+    return o
+
+
+def _only_on(o, fr):
+    """Show an object for its own frame of the animation only."""
+    for k, hide in ((fr - 1, True), (fr, False), (fr + 1, True)):
+        o.hide_render = o.hide_viewport = hide
+        o.keyframe_insert("hide_render", frame=k)
+        o.keyframe_insert("hide_viewport", frame=k)
 
 
 def _pose(meta, frame=None):
@@ -139,6 +188,7 @@ def load(folder, frame=None, flame_strength=5.0):
         while p:
             if p.name.split(".")[0] in ("Plume", "PadSmoke", "LaunchFX"):
                 o.hide_render = True
+                o["fx_replaced"] = True  # render.py must not bring it back
                 break
             p = p.parent
 
@@ -156,7 +206,8 @@ def load(folder, frame=None, flame_strength=5.0):
             a, size, origin = _grid(folder, g)
             path = os.path.join(folder, os.path.splitext(g["file"])[0] + ".vdb")
             if name == "cloud":
-                _write(path, a, size, origin, lambda a: (("density", a[..., 0], 0.002), ("dirt", a[..., 1], 0.002)))
+                _write(path, a, size, origin, lambda a: (
+                    ("density", a[..., 0], 0.002), ("dirt", a[..., 1], 0.002), ("fire", a[..., 2], 0.002)))
             else:
                 _write(path, a, size, origin, lambda a: (("fire", a[..., :3], (0.001,) * 3), ("soot", a[..., 3], 1e-5)))
             v = bpy.data.volumes.new(f"{name}_{fr:04d}")
@@ -164,15 +215,18 @@ def load(folder, frame=None, flame_strength=5.0):
             o = bpy.data.objects.new(v.name, v)
             bpy.context.scene.collection.objects.link(o)
             if name not in made:
-                made[name] = smoke_material() if name == "cloud" else flame_material(name, flame_strength)
+                made[name] = smoke_material(fire=meta.get("fire", (1.0, 0.45, 0.14))) if name == "cloud" else flame_material(name, flame_strength)
             v.materials.append(made[name])
             if name != "cloud":
                 o.matrix_world = pose["ship" if name == "plumeShip" else "booster"]
             if animated:  # each volume is visible for its own frame only
-                for k, hide in ((fr - 1, True), (fr, False), (fr + 1, True)):
-                    o.hide_render = o.hide_viewport = hide
-                    o.keyframe_insert("hide_render", frame=k)
-                    o.keyframe_insert("hide_viewport", frame=k)
+                _only_on(o, fr)
+        if meta.get("water"):
+            if "water" not in made:
+                made["water"] = water_material()
+            o = _water(meta["water"], f"water_{fr:04d}", made["water"])
+            if animated:
+                _only_on(o, fr)
     if animated:
         s = bpy.context.scene
         s.frame_start, s.frame_end = 1, len(files)
