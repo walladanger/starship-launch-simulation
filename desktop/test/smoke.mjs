@@ -15,6 +15,8 @@ const app = await _electron.launch({
   timeout: 60000,
 });
 const page = await app.firstWindow();
+// the smallest window keeps software drawing quick
+await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(960, 540));
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
 // PARTS=launch,walk,look,restart runs a subset; give parallel runs their own --user-data-dir
