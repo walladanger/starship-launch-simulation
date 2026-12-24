@@ -33,12 +33,21 @@ Authored waypoint tracks (downrange east, altitude, pitch, throttle, mission
 clock, speed) for booster and ship: terminal count → liftoff → pitch-over →
 MECO (T+2:39, 7,600 km/h) → hot-stage separation → boostback burn → booster
 descent → **catch at the tower** — while the ship runs SECO → coast → re-entry
-plasma → landing burn → splashdown (~T+65 min, compressed). Webcast-style HUD
-with T-clock, altitude/speed, engine status, throttle bar. Flame length follows
+plasma → landing burn → splashdown (~T+65 min, compressed). Flame length follows
 the photo-measured curve: ≈1.2× booster at sea level, ≈2.9× with 2.4× width at
 45 km as the plume underexpands. Fully seek-deterministic —
 `node viewer/capture.mjs anim --gpu --fps 24` records it frame-exact, and
 `tools/mkvideo.bat` assembles the mp4.
+
+## Launch-day graphics (`viewer/webcast.js`, `viewer/timeline.js`)
+
+A timeline arc runs across the bottom of the screen: events slide right to left
+and the crest is "now". Under it sit the mission clock and the current stage,
+with a panel per vehicle for speed, altitude, engines lit, throttle, attitude
+and tank levels. `timeline.js` holds each event's real Flight 5 time and the
+time the scripted film shows it; the arc uses the film times until the flight
+follows real data. Tank levels are estimates. `npm test` checks the events
+against the flight script. The font is Barlow (SIL Open Font License).
 
 ## The site (`viewer/site.js`)
 
