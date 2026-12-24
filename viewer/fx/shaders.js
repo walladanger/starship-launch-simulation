@@ -58,15 +58,43 @@ float sat(float x) { return clamp(x, 0.0, 1.0); }
 float cloudShape(vec3 p, out float rr) {
   vec2 q = p.xz - uCloudC.xy - uCloudC.zw * sat(p.y / 60.0);
   float r = length(q), a = atan(q.y, q.x);
-  // six mount legs split the blast into lobes; the rest is slow raggedness
-  float hump = texture(uNoise, vec3(q / 520.0, 0.21)).b;
-  float lobe = 1.0 + 0.09 * cos(6.0 * a + 0.5) + 0.10 * sin(2.0 * a + 1.3) + 0.06 * sin(5.0 * a + 4.0);
+  // six mount legs split the blast into lobes, and the edge runs ahead or
+  // falls behind unevenly
+  vec2 u = vec2(cos(a), sin(a));
+  float rag = texture(uNoise, vec3(u * 0.31, 0.43)).b * 0.65 + texture(uNoise, vec3(u * 0.92, 0.77)).b * 0.35;
+  float lobe = 1.0 + 0.07 * cos(6.0 * a + 0.5) + 0.05 * sin(2.0 * a + 1.3) + 1.15 * (rag - 0.5);
   float R = uCloud.x * lobe;
   rr = r / R;
-  float H = uCloud.y * (0.35 + 1.3 * hump) * (0.44 + uCloudB.w * exp(-rr * rr * 7.0) + 0.42 * exp(-pow((rr - 0.70) / 0.20, 2.0)));
+  // open air above anything the cloud can reach here: skip the costly part.
+  // The offset of 10 marks this answer as a safe distance for the march.
+  float Hm = uCloud.y * (0.88 + 1.15 * (1.0 - 0.55 * min(rr, 1.0)) + max(uCloudB.w, 0.0) * exp(-rr * rr * 9.0) * 1.2 + 0.20);
+  float over = max((p.y - Hm) / 26.0, (rr - 1.15) * R / 34.0);
+  if (over > 0.5) return -10.0 - over;
+  // smoke towers: some patches boil up far higher than their neighbours
+  vec2 tq = q * mix(1.0, 200.0 / max(uCloud.x, 60.0), 0.6);
+  // pushing the lookup around with height keeps towers from being straight walls
+  vec3 wp = p / 430.0 + vec3(0.0, -uTime * 0.008, 0.3);
+  vec2 wob = vec2(texture(uNoise, wp).b, texture(uNoise, wp + vec3(0.47, 0.13, 0.29)).b) - 0.5;
+  tq += wob * (30.0 + 0.7 * min(p.y, 130.0));
+  float boil = texture(uNoise, vec3(tq / 470.0, 0.21 + uTime * 0.004)).b * 0.8
+             + texture(uNoise, vec3(tq / 210.0, 0.63 + uTime * 0.007)).b * 0.2;
+  float tower = smoothstep(0.44, 0.74, boil);
+  float H = uCloud.y * ((0.46 + 0.42 * boil) * (1.0 - 0.45 * rr * rr)
+          + 1.15 * tower * (1.0 - 0.55 * rr) * smoothstep(0.02, 0.24, rr)
+          + uCloudB.w * exp(-rr * rr * 9.0) * (0.80 + 0.4 * boil)
+          + 0.20 * exp(-pow((rr - 0.76) / 0.16, 2.0)));
   float side = (1.0 - rr) * min(R, 150.0) / 34.0;
   float top = (1.0 - p.y / H) * H / 26.0;
   return min(side, top);
+}
+
+// 0..1 share of dirt: thick at the skirt, dragged up in streaks, clean on top
+float cloudDirt(vec3 p, float rr) {
+  float n = texture(uNoise, vec3(p.x / 210.0, p.y / 95.0 - uTime * 0.02, p.z / 210.0) + 0.17).b;
+  float m = smoothstep(0.38, 0.66, n);
+  float low = exp(-p.y / (9.0 + 40.0 * m));
+  float edge = smoothstep(0.45, 1.0, rr) * exp(-p.y / 48.0);
+  return uCloud.w * sat(0.95 * low + 0.75 * edge * (0.35 + m) + 0.22 * m * exp(-p.y / 90.0));
 }
 
 vec3 cloudVel(vec3 p, float rr) {
@@ -79,8 +107,11 @@ vec3 cloudVel(vec3 p, float rr) {
 }
 
 float billow(vec3 q, bool fine) {
-  float n = texture(uNoise, q / 230.0).r * 0.60 + texture(uNoise, q / 97.0 + 0.37).r * 0.28;
-  if (fine) n += texture(uNoise, q / 41.0 + 0.71).g * 0.19 + (texture(uNoise, q / 15.0).g - 0.45) * 0.10;
+  float grown = sat((uCloudB.x - 9.0) / 18.0);
+  q /= 1.0 + 0.9 * grown;                 // billows swell as the cloud ages
+  float detail = 1.0 - 0.45 * grown;      // and their fine crumble mixes away
+  float n = texture(uNoise, q / 230.0).r * (0.60 + 0.12 * grown) + texture(uNoise, q / 97.0 + 0.37).r * (0.28 - 0.12 * grown);
+  if (fine) n += 0.085 + ((texture(uNoise, q / 41.0 + 0.71).g - 0.447) * 0.19 + (texture(uNoise, q / 15.0).g - 0.45) * 0.10) * detail;
   else n += 0.085;
   return n;
 }
@@ -99,7 +130,8 @@ float cloudDensity(vec3 p, bool fine, out float rr) {
   vec3 o1 = floor(ph) * vec3(37.0, 11.0, 71.0), o2 = floor(ph + 0.5) * vec3(53.0, 29.0, 17.0);
   if (fine) n = mix(billow(p - v * (f1 - 0.5) * P + o1, true), billow(p - v * (f2 - 0.5) * P + o2, true), w);
   else n = w < 0.5 ? billow(p - v * (f1 - 0.5) * P + o1, false) : billow(p - v * (f2 - 0.5) * P + o2, false);
-  float d = sh * 0.8 + (n - 0.515) * mix(1.5, 4.6, sat(uCloud.y / 45.0));
+  float d = sh * 0.8 + (n - 0.515) * mix(1.5, 4.6, sat(uCloud.y / 45.0)) * (1.0 - 0.25 * sat((uCloudB.x - 11.0) / 14.0));
+  d -= 0.6 * smoothstep(-0.10, -0.34, sh); // no scraps floating free of the cloud
   // crisp while it is being driven outward, wispy as it ages and mixes
   float old = sat((uCloudB.x - 9.0) / 32.0);
   return smoothstep(0.0, mix(0.20, 1.5, old), d) * uCloud.z * mix(1.0, 0.7, old);
@@ -209,7 +241,7 @@ vec2 boxHit(vec3 o, vec3 inv, vec3 lo, vec3 hi) {
 
 float sunThrough(vec3 p) {
   float tau = 0.0, st = 5.0, d = 2.5, rr;
-  for (int i = 0; i < 5; i++) {
+  for (int i = 0; i < 6; i++) {
     tau += cloudDensity(p + uSun * d, false, rr) * st;
     d += st * 1.3; st *= 1.75;
   }
@@ -235,11 +267,11 @@ void main() {
   float tScene = z >= 0.999999 ? 1e9 : (exp2(z / uLogFar) - 1.0) * rl;
   vec3 inv = 1.0 / (rd + vec3(1e-7));
 
-  float R = uCloud.x * 1.4 + 26.0;
+  float R = uCloud.x * 1.75 + 30.0;
   vec3 cc = vec3(uCloudC.x, 0.0, uCloudC.y);
   vec2 C = uCloud.z > 0.001
     ? boxHit(uCam, inv, cc + vec3(min(uCloudC.z, 0.0) - R, 0.0, min(uCloudC.w, 0.0) - R),
-                        cc + vec3(max(uCloudC.z, 0.0) + R, uCloud.y * 1.9 + 25.0, max(uCloudC.w, 0.0) + R))
+                        cc + vec3(max(uCloudC.z, 0.0) + R, uCloud.y * 3.2 + 25.0, max(uCloudC.w, 0.0) + R))
     : vec2(1.0, 0.0);
   C.y = min(C.y, tScene);
 
@@ -264,7 +296,7 @@ void main() {
   float mu = dot(rd, uSun);
   float phase = (mix(hg(mu, 0.55), hg(mu, -0.18), 0.55)) * 12.566;
   bool first = true;
-  float gap = 0.0;
+  float gap = 0.0, tauSun = 0.0, tNext = 0.0;
   for (int n = 0; n < 300; n++) {
     if (t >= end || T < 0.012) break;
     bool inC = C.y > C.x && t >= C.x && t < C.y;
@@ -279,7 +311,7 @@ void main() {
     if (inC) {
       float sh = cloudShape(p, rr);
       float st = 1.0 + 0.0032 * t;
-      dt = min(dt, sh < -0.4 ? max(st, min(-sh * 9.0, 28.0)) : st);
+      dt = min(dt, sh < -10.0 ? min((-10.0 - sh) * 16.0, 60.0) : sh < -0.4 ? max(st, min(-sh * 5.0, 14.0)) : st);
     } else if (C.y > C.x && t < C.x) dt = min(dt, C.x - t + 1e-3);
     if (!any) { t += max(dt, 1e-3); continue; }
     if (first) { t += dt * jit; first = false; p = uCam + rd * t; }
@@ -306,13 +338,16 @@ void main() {
       if (dens > 0.003) {
         float hgt = sat(p.y / max(uCloud.y, 1.0));
         // dirt at the skirt and leading edge, clean steam above
-        float dirt = uCloud.w * sat(0.80 * exp(-p.y / 17.0) + 0.38 * smoothstep(0.55, 1.0, rr) * (1.0 - hgt));
-        vec3 alb = mix(vec3(0.95, 0.955, 0.96), vec3(0.60, 0.485, 0.36), dirt);
-        float tau = sunThrough(p) * 0.20;
+        float dirt = cloudDirt(p, rr);
+        vec3 alb = mix(vec3(0.95, 0.955, 0.96), vec3(0.50, 0.375, 0.255), dirt);
+        alb = mix(vec3(0.66, 0.84, 0.93), alb, sat(uCloudB.x / 1.2)); // cool water mist until the engines light
+        // shade varies slowly: deeper in, reuse it for a few steps
+        if (t > tNext) { tauSun = sunThrough(p) * 0.20; tNext = t + dt * (T > 0.8 ? 0.5 : T > 0.35 ? 1.5 : 3.5); }
+        float tau = tauSun;
         // single scatter plus two softer octaves standing in for multiple scatter
-        float sun = exp(-tau) * (0.35 + 0.30 * phase) + exp(-tau * 0.25) * 0.24 + exp(-tau * 0.06) * 0.07;
+        float sun = exp(-tau) * (0.35 + 0.30 * phase) + exp(-tau * 0.25) * 0.20 + exp(-tau * 0.06) * 0.05;
         float powder = 1.0 - 0.45 * exp(-dens * 5.0);
-        vec3 amb = mix(uGndCol, uSkyCol, 0.35 + 0.65 * hgt) * (0.40 + 0.60 * exp(-tau * 0.12));
+        vec3 amb = mix(uGndCol, uSkyCol, 0.35 + 0.65 * hgt) * (0.30 + 0.70 * exp(-tau * 0.10));
         vec3 lit = uSunCol * sun * powder + amb;
         lit += uGlow * (jetLight(0, p) + jetLight(1, p));
         lit = mix(lit, uFog, smoothstep(uFogR.x, uFogR.y, t) * 0.8);
@@ -380,8 +415,7 @@ void main() {
   if (uMode == 0) {
     float rr;
     float d = cloudDensity(p, true, rr);
-    float hgt = sat(p.y / max(uCloud.y, 1.0));
-    float dirt = uCloud.w * sat(0.80 * exp(-p.y / 17.0) + 0.38 * smoothstep(0.55, 1.0, rr) * (1.0 - hgt));
+    float dirt = cloudDirt(p, rr);
     outColor = vec4(d, d * dirt, 0.0, 1.0);
   } else {
     float s;

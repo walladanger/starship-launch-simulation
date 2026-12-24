@@ -76,8 +76,10 @@ const PHASES = [
 /* [t, camera params; follow:'booster'|'ship' anchors tx/tz/look to the vehicle] */
 const CAMS = [
   [-12, { az: 150, el: 5, dist: 280, look: 55, fov: 34, tx: -12, tz: -6 }],
-  [-2, { az: 142, el: 7, dist: 230, look: 70, fov: 32, tx: -12, tz: -6 }],
-  [8, { az: 120, el: 16, dist: 560, look: 130, fov: 34, follow: 'booster' }],
+  [-4, { az: 142, el: 5, dist: 250, look: 62, fov: 34, tx: -12, tz: -6 }],
+  // back off faster than the smoke, which swallows anything within 400 m
+  [2, { az: 128, el: 4, dist: 760, look: 105, fov: 30, tx: 0, tz: 0 }],
+  [9, { az: 116, el: 8, dist: 980, look: 70, fov: 33, follow: 'booster' }],
   [26, { az: 100, el: 18, dist: 950, look: 150, fov: 35, follow: 'booster' }],
   [48, { az: 78, el: 12, dist: 2100, look: 170, fov: 36, follow: 'booster' }],
   [70, { az: 64, el: 9, dist: 2600, look: 190, fov: 37, follow: 'booster' }],
