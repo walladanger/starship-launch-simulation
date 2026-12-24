@@ -33,11 +33,40 @@ Authored waypoint tracks (downrange east, altitude, pitch, throttle, mission
 clock, speed) for booster and ship: terminal count → liftoff → pitch-over →
 MECO (T+2:39, 7,600 km/h) → hot-stage separation → boostback burn → booster
 descent → **catch at the tower** — while the ship runs SECO → coast → re-entry
-plasma → landing burn → splashdown (~T+65 min, compressed). Flame length follows
-the photo-measured curve: ≈1.2× booster at sea level, ≈2.9× with 2.4× width at
-45 km as the plume underexpands. Fully seek-deterministic —
+plasma → landing burn → splashdown (~T+65 min, compressed). Fully seek-deterministic —
 `node viewer/capture.mjs anim --gpu --fps 24` records it frame-exact, and
 `tools/mkvideo.bat` assembles the mp4.
+
+## Launch flame and smoke (`viewer/fx/`)
+
+The flame and ground cloud are true volumes, ray-marched through the finished
+scene, so they glow, cast shadows and hide the tower correctly.
+
+| file | role |
+|---|---|
+| `plumePhysics.js` | propellant colours and engine figures; shock-diamond spacing and plume width from chamber pressure and altitude |
+| `launchState.js` | what happens when: water, staggered ignition, engines lit, steering, cloud size |
+| `shaders.js` | the flame and cloud themselves |
+| `debris.js` | thrown grit and falling ice |
+| `bake.js` | voxel export for Blender |
+
+URL options: `&fxq=0.6` effect resolution (1 = sharpest, lower = faster) ·
+`&prop=methalox|kerolox|hydrolox` · `&fxt=7.5` moment shown with `?launch=1`.
+
+The same flame and smoke in Blender Cycles:
+
+```bash
+node viewer/capture.mjs vdb --gpu --url "file:///.../starship-viewer.html?anim=1&ui=0" --t0 7 --voxel 2 --out renders/fx
+viewer\blender\run_cycles.bat --glb renders/starship-launch.glb --fx renders/fx --only 31-smoke-billow
+```
+
+Give `--t0`, `--t1` and `--fps` a range to bake an animation, then call
+`fx_volumes.load("renders/fx")` inside Blender. Re-export the GLB first, because
+the stages are posed by the node names `Booster` and `Ship`.
+
+Figures behind it: the deluge starts 5 s before ignition and the observed cloud
+reached about 0.2 mile ([FAA, Nov 2023](https://www.faa.gov/media/72816)).
+Colours, timing and brightness are tuned by eye.
 
 ## Launch-day graphics (`viewer/webcast.js`, `viewer/timeline.js`)
 

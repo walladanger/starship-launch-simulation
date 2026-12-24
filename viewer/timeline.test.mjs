@@ -6,7 +6,7 @@ import { EVENTS, arcPosition, eventsFor, formatClock, stageAt } from './timeline
 
 const { outputFiles } = await esbuild.build({
   entryPoints: [new URL('./anim.js', import.meta.url).pathname],
-  bundle: true, format: 'esm', write: false, loader: { '.woff2': 'empty' },
+  bundle: true, format: 'esm', target: 'node20', write: false, loader: { '.woff2': 'empty', '.jpg': 'empty', '.png': 'empty', '.bin': 'binary' },
 });
 const { broadcastFrame } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`
@@ -54,7 +54,9 @@ test('film events agree with what the scripted flight is doing', () => {
     const c = f.clock;
     const where = `show-time ${t.toFixed(2)}, clock ${c.toFixed(1)}`;
     const between = (a, b) => c > at[a] + 1 && c < at[b] - 1;
-    if (c < 0) assert.equal(f.booster.engines + f.booster.kmh, 0, where);
+    if (c < 0) assert.equal(f.booster.kmh, 0, where);
+    if (c < at.IGNITION) assert.equal(f.booster.engines, 0, where);
+    if (between('IGNITION', 'MAX Q') && c > 0) assert.equal(f.booster.engines, 33, where);
     if (between('MAX Q', 'MECO')) assert.equal(f.booster.engines, 33, where);
     if (between('HOT-STAGING', 'SECO')) assert.equal(f.ship.engines, 6, where);
     if (between('BOOSTBACK BURN', 'BOOSTBACK END')) assert.equal(f.booster.engines, 13, where);

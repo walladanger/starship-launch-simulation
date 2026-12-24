@@ -11,6 +11,7 @@
  */
 import { eventsFor } from './timeline.js';
 import { createWebcast } from './webcast.js';
+import { boosterEngines as litRings } from './fx/launchState.js';
 import { setTowerArms } from './site.js';
 
 const D2R = Math.PI / 180;
@@ -165,8 +166,10 @@ function tankLevel(curve, mt) {
 const burning = (v) => v.thr > 0.04;
 
 function boosterEngines(v) {
-  if (v.mt <= 0) return 0;
-  if (v.mt < 159) return Math.min(33, Math.ceil((v.mt / 2.2) * 33)); // same start-up ramp as the plume
+  if (v.mt < 159) { // staggered start, exactly as the flame shows it
+    const [centre, middle, outer] = litRings(Math.min(v.mt, 0));
+    return Math.round(3 * centre + 10 * middle + 20 * outer);
+  }
   if (!burning(v)) return 0;
   if (v.mt < 172) return 3; // MECO leaves the centre three lit through hot-staging
   if (v.mt < 300) return 13; // boostback
@@ -213,7 +216,7 @@ export function broadcastFrame(t) {
 }
 
 export function createLaunchAnim(ctx) {
-  const { booster, ship, plumeB, plumeS, plasma, smoke, boiloff, earth, tower, dome, water, applyCam, view, dirtyFn, shakeFn } = ctx;
+  const { booster, ship, plasma, boiloff, earth, tower, dome, water, applyCam, view, dirtyFn, shakeFn, fx } = ctx;
 
   const S = { playing: false, t: -12, dur: 195, free: !!ctx.free, ended: false };
 
@@ -371,10 +374,6 @@ export function createLaunchAnim(ctx) {
 
     booster.position.set(b.east, b.alt, 0);
     booster.rotation.z = -b.pitch * D2R;
-    plumeB.setPlume(b.alt, b.thr, {
-      start: t <= 0 ? 0 : Math.min(t / 2.2, 1), // 33-engine ignition sequence
-      flick: t,
-    });
 
     if (t < 100) {
       // pre-separation the ship rides the booster: its base sits BOOSTER_H
@@ -388,10 +387,6 @@ export function createLaunchAnim(ctx) {
       ship.group.position.set(s.east, s.alt, 0);
       ship.group.rotation.z = -s.pitch * D2R;
     }
-    plumeS.setPlume(s.alt, s.thr, {
-      start: t <= 100 ? 0 : Math.min((t - 100) / 1.5, 1),
-      flick: t,
-    });
     if (boiloff) {
       boiloff.setBoiloff(t < -8 ? 0 : t < -3 ? (t + 8) / 5 : t < 8 ? 1 - Math.max(0, (t - 4) / 6) : 0);
     }
@@ -401,9 +396,15 @@ export function createLaunchAnim(ctx) {
     const pf = t < 158 ? 0 : t < 172 ? Math.min(1, (t - 158) / 6) : t < 180 ? 1 - (t - 172) / 10 : 0;
     plasma.setPlasma(Math.max(0, pf) * (s.thr > 0 ? 0.3 : 1));
 
-    // pad steam: builds during count, dies as the vehicle clears the area
-    const fade = t < -8 ? 0 : t < -3 ? (t + 8) / 5 : t < 70 ? 1 : Math.max(0, 1 - (t - 70) / 25);
-    smoke.setFade(fade);
+    // flame, ground cloud, debris and engine steering all live in viewer/fx
+    if (fx) {
+      fx.update({
+        t,
+        booster: { alt: b.alt, thr: b.thr, pitchAt: (x) => vehicleAt(BOOSTER, x).pitch * D2R },
+        ship: { alt: s.alt, thr: s.thr, pitchAt: (x) => vehicleAt(SHIP, x).pitch * D2R },
+        altAt: (x) => vehicleAt(BOOSTER, x).alt,
+      });
+    }
 
     const pi = phaseIndex(t);
 
