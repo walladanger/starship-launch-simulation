@@ -6,7 +6,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HEX_PATCH } from './materials.js';
-import { buildStarbase, setTowerArms } from './site.js';
+import { buildStarbase } from './site.js';
+import { setTowerArms, setTowerQD } from './tower.js';
 import { buildPlume, buildPadSmoke, buildPlasma, buildBoiloff } from './launchfx.js';
 import { buildEarth } from './earth.js';
 
@@ -791,6 +792,8 @@ export function buildWorld(MAT, rng, opts = {}) {
   root.add(site);
   const tower = site.getObjectByName('Tower1');
   if (opts.catch) setTowerArms(tower, 0);
+  if (opts.catch || opts.launch) setTowerQD(tower, 1);
+  setTowerQD(site.getObjectByName('Tower2'), 1); // nothing stacked there
 
   const olm = buildOLM(MAT);
   root.add(olm);

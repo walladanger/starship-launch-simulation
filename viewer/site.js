@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildGround, buildShrubs, groundY } from './terrain.js';
 import { TOWERS, buildFactory, buildLaunchSite } from './buildings.js';
+import { buildTower } from './tower.js';
 
 const TAU = Math.PI * 2;
 
@@ -253,175 +254,6 @@ function makeSiteMaterials(MAT, rng) {
 }
 
 /* ----------------------------------------------------------- launch core */
-
-function buildTower(M0, name, x, z, H, yaw) {
-  // galvanised launch tower: lattice column, chopstick arms, QD arm
-  const M = { ...M0, structure: M0.tower };
-  const g = new THREE.Group();
-  const S = 7.4;
-  const colW = 1.25;
-  const bay = 7.4;
-
-  for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-    const c = mark(box(colW, H, colW, M.structure));
-    c.position.set(sx * S, H / 2, sz * S);
-    g.add(c);
-  }
-
-  const nBays = Math.floor(H / bay);
-  for (let b = 0; b <= nBays; b++) {
-    const y = b * bay;
-    for (const [ax, az] of [[1, 0], [0, 1]]) {
-      const bx = mark(box(ax ? S * 2 : 0.55, 0.55, ax ? 0.55 : S * 2, M.structure));
-      bx.position.set(0, y, az ? S : 0);
-      g.add(bx.clone());
-      bx.position.set(0, y, az ? -S : 0);
-      g.add(bx.clone());
-      if (az) {
-        bx.position.set(S, y, 0);
-        g.add(bx.clone());
-        bx.position.set(-S, y, 0);
-        g.add(bx);
-      }
-    }
-    if (b === nBays) break;
-    for (const face of [0, 1, 2, 3]) {
-      const y0 = y;
-      const y1 = y + bay;
-      for (const dir of [1, -1]) {
-        const p0 = new THREE.Vector3();
-        const p1 = new THREE.Vector3();
-        if (face === 0) {
-          p0.set(-S * dir, y0, S);
-          p1.set(S * dir, y1, S);
-        } else if (face === 1) {
-          p0.set(S, y0, S * dir);
-          p1.set(S, y1, -S * dir);
-        } else if (face === 2) {
-          p0.set(S * dir, y0, -S);
-          p1.set(-S * dir, y1, -S);
-        } else {
-          p0.set(-S, y0, -S * dir);
-          p1.set(-S, y1, S * dir);
-        }
-        const mid = p0.clone().add(p1).multiplyScalar(0.5);
-        const d = p1.clone().sub(p0);
-        const br = mark(box(0.32, 0.32, d.length(), M.structure));
-        br.position.copy(mid);
-        br.lookAt(p1);
-        g.add(br);
-      }
-    }
-  }
-
-  const shaft = mark(box(1.9, H * 0.9, 1.9, M.greySteel));
-  shaft.position.set(0, H * 0.45, -S + 1.7);
-  g.add(shaft);
-  for (const yy of [29.6, 59.2, 88.8, 118.4]) {
-    const plat = mark(box(S * 2 + 0.5, 0.28, S * 2 + 0.5, M.greySteel));
-    plat.position.y = yy;
-    g.add(plat);
-  }
-
-  // Carriage + chopstick arms.  Each arm is its own named group, hinged at the
-  // tower corner: rotation.y = 0 is closed, setTowerArms() swings them open.
-  const moving = [];
-  const carY = 96;
-  for (const s of [-1, 1]) {
-    const a = mark(box(S * 2 + 1.3, 1.5, 1.3, M.structure));
-    a.position.set(0, carY, s * (S + 0.6));
-    g.add(a);
-    const b2 = mark(box(1.3, 1.5, S * 2 + 1.3, M.structure));
-    b2.position.set(s * (S + 0.6), carY, 0);
-    g.add(b2);
-
-    const L = 35;
-    const parts = [];
-    for (const dy of [0, 3.2]) for (const dx of [-0.9, 0.9]) {
-      const chord = box(0.42, 0.42, L);
-      chord.position.set(dx, dy, L / 2);
-      parts.push(chord);
-    }
-    for (let k = 0; k < 14; k++) {
-      for (const dx of [-0.9, 0.9]) {
-        const web = box(0.22, 0.22, Math.hypot(L / 14, 3.2));
-        web.position.set(dx, 1.6, ((k + 0.5) * L) / 14);
-        web.rotation.x = (k % 2 ? 1 : -1) * Math.atan2(3.2, L / 14);
-        parts.push(web);
-      }
-      const tie = box(1.8, 0.2, 0.2);
-      tie.position.set(0, k % 2 ? 0 : 3.2, ((k + 0.5) * L) / 14);
-      parts.push(tie);
-    }
-    const arm = new THREE.Group();
-    arm.name = `${name}_Arm${s < 0 ? 'Left' : 'Right'}`;
-    arm.add(merged(parts, M.structure, `${arm.name}_truss`));
-    const rail = mark(box(0.7, 0.5, 17, M.darkSteel)); // catch rail the lift points land on
-    rail.position.set(-s * 0.95, 3.6, L - 11);
-    arm.add(rail);
-    // closed arms run just clear of the 4.5 m radius hull
-    arm.position.set(s * 6.1, carY - 3.9, S);
-    moving.push(arm);
-  }
-
-  // quick-disconnect arm on the pad-facing (+local Z) face
-  {
-    const truss = mark(box(1.6, 1.6, 15, M.structure));
-    truss.position.set(0, 62, S + 7.5);
-    g.add(truss);
-    const qd = mark(cyl(1.7, 2.1, 13, 12, M.whitePaint));
-    qd.position.set(0, 66, S + 17);
-    g.add(qd);
-    const plate = mark(box(4.4, 5.2, 0.8, M.alu));
-    plate.position.set(0, 63.5, S + 12.5);
-    g.add(plate);
-  }
-
-  const crane = mark(box(3.0, 2.2, 8.0, M.structure));
-  crane.position.set(0, H + 1.0, 2.0);
-  g.add(crane);
-  const mast = mark(cyl(0.28, 0.42, 14, 10, M.structure));
-  mast.position.set(0, H + 7, 0);
-  g.add(mast);
-
-  for (const yy of [58, 118]) {
-    for (const s of [-1, 1]) {
-      const rig = mark(box(0.7, 3.2, 4.6, M.darkSteel));
-      rig.position.set(s * (S + 0.7), yy, 0);
-      g.add(rig);
-      for (let i = 0; i < 4; i++) {
-        const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.5, 0.5), M.light);
-        lamp.position.set(s * (S + 1.06), yy - 1.1 + i * 0.72, 0);
-        g.add(lamp);
-      }
-    }
-  }
-
-  // hundreds of fixed beams -> one mesh per material
-  const byMat = new Map();
-  for (const m of [...g.children]) {
-    if (!byMat.has(m.material)) byMat.set(m.material, []);
-    byMat.get(m.material).push(m);
-    g.remove(m);
-  }
-  let n = 0;
-  for (const [mat, list] of byMat) g.add(merged(list, mat, `${name}_fixed${n++}`));
-  g.add(...moving);
-
-  g.position.set(x, 0, z);
-  g.rotation.y = yaw;
-  g.name = name;
-  setTowerArms(g, 0.3);
-  // walk mode: the column is solid, the space under the arms is not
-  g.userData.solids = [new THREE.Box3(new THREE.Vector3(x - 8, -1, z - 8), new THREE.Vector3(x + 8, H, z + 8))];
-  return g;
-}
-
-/** Swing a tower's chopsticks: 0 = closed around the vehicle, radians outward. */
-export function setTowerArms(tower, open) {
-  tower.getObjectByName(`${tower.name}_ArmLeft`).rotation.y = -open;
-  tower.getObjectByName(`${tower.name}_ArmRight`).rotation.y = open;
-}
 
 /* Launch-pad extras that are not in the survey data: scorch and floodlights. */
 function buildLaunchCore(M) {
@@ -798,7 +630,7 @@ export function buildStarbase(MAT, rng) {
 
   TOWERS.forEach((t, i) => {
     const [fx, fz] = t.faces;
-    const tower = buildTower(M, `Tower${i + 1}`, t.x, t.z, t.h, Math.atan2(fx - t.x, fz - t.z));
+    const tower = buildTower(`Tower${i + 1}`, t.x, t.z, t.h, Math.atan2(fx - t.x, fz - t.z));
     tower.position.y = groundY(t.x, t.z);
     root.add(tower);
     root.add(contactShadow(M, t.x, t.z, 17, 0.38));

@@ -9,7 +9,7 @@
  * Flame scaling follows the photo-measured curve: bright core ≈ 1.2× booster
  * at sea level, ≈ 1.8-3× with heavy expansion at altitude.
  */
-import { setTowerArms } from './site.js';
+import { setTowerArms, setTowerQD } from './tower.js';
 
 const D2R = Math.PI / 180;
 
@@ -307,6 +307,8 @@ export function createLaunchAnim(ctx) {
 
     // chopsticks: open from the count, closing on the descending booster
     setTowerArms(tower, 0.3 * (1 - smooth(Math.min(Math.max((t - 185) / 3, 0), 1))));
+    // quick-disconnect arm lets go in the last seconds and is clear by liftoff
+    setTowerQD(tower, smooth(Math.min(Math.max((t + 5) / 5, 0), 1)));
 
     booster.position.set(b.east, b.alt, 0);
     booster.rotation.z = -b.pitch * D2R;
