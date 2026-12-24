@@ -1,0 +1,59 @@
+{
+  "about": "Launch site and factory structures in game metres (frame: tools/site/frame.py). Positions traced from the NOAA 2025 aerial photo; heights from the USGS 2023 laser scan where the structure stood then, otherwise estimated from shadow length ('est').",
+  "tower1": { "x": -30.5, "z": 9.5, "h": 148, "faces": [0, 0], "src": "lidar" },
+  "tower2": { "x": -376.3, "z": -18, "h": 146, "faces": [-362, 14], "src": "FAA site plan" },
+  "tanksZ": [
+    { "note": "main tank farm", "x": [-166.8, -160.4, -154.0, -143.8, -137.2, -130.6, -124.0, -117.4, -110.4, -103.4, -96.5, -89.6], "z": -89, "len": 49, "d": 6 },
+    { "note": "slim tanks", "x": [-81.2, -74.8, -69.2, -63.4, -57.6, -51.8], "z": -90, "len": 44, "d": 4.6 },
+    { "note": "tall pair", "x": [-41.4, -32.6], "z": -94, "len": 50, "d": 6.4 },
+    { "note": "east pair", "x": [30.6, 39.2], "z": -108, "len": 32, "d": 7.6 },
+    { "note": "pad 2 tanks", "x": [-334.0, -329.9, -325.9, -321.9], "z": -67.5, "len": 40, "d": 3.9 },
+    { "note": "pad 2 tanks", "x": [-309.2, -305.6, -302.0, -298.4], "z": -66.5, "len": 27, "d": 3.4 },
+    { "note": "tube trailers", "x": [46.8, 50.8, 54.6, 58.6], "z": -139, "len": 13, "d": 2.6 }
+  ],
+  "tanksX": [
+    { "note": "beside the berm", "x": -14, "z": [-74.2, -67.2], "len": 26, "d": 4.4 }
+  ],
+  "tanksV": [
+    { "x": [-163, -147.5, -130], "z": -123, "d": 4.2, "h": 14, "src": "est" },
+    { "x": [-311, -306.5, -293, -288.5], "z": -95.5, "d": 3.8, "h": 18, "src": "est" },
+    { "x": [-193, -187], "z": -67, "d": 3.4, "h": 15, "src": "est" }
+  ],
+  "waterFarm": [
+    { "x": -92.5, "z": 25, "yaw": -8, "n": 5, "pitch": 3.7, "len": 17, "d": 3.2 },
+    { "x": -77.5, "z": 22, "yaw": -8, "n": 4, "pitch": 4.2, "len": 26, "d": 3.8 }
+  ],
+  "boxes": [
+    { "note": "power bay 1", "x": 85.5, "z": -106, "w": 9, "d": 31, "h": 6, "mat": "white" },
+    { "note": "pad 2 power bay", "x": -318, "z": -117, "w": 38, "d": 9, "h": 5, "yaw": -8, "mat": "grey" },
+    { "note": "shed by the road", "x": -265, "z": -140, "w": 26, "d": 14, "h": 6, "mat": "grey" },
+    { "note": "pad 2 skid", "x": -326.5, "z": -98, "w": 14, "d": 7, "h": 4, "mat": "white" },
+    { "note": "pad 2 skid", "x": -278, "z": -97.5, "w": 15, "d": 6, "h": 4, "mat": "white" },
+    { "note": "fluid bunker modules", "x": 19, "z": -71.5, "w": 13, "d": 14, "h": 4.2, "mat": "white" },
+    { "note": "fluid bunker modules", "x": 34.5, "z": -71.5, "w": 9, "d": 14, "h": 4.2, "mat": "white" }
+  ],
+  "racks": [
+    { "x": -25, "z": -131.5, "len": 130 },
+    { "x": -145, "z": -121, "len": 112 },
+    { "x": -72, "z": -117.5, "len": 44 }
+  ],
+  "berm": { "note": "blast berm between tanks and pad", "x": 5, "z": -56, "w": 72, "d": 13, "h": 7 },
+  "walls": [
+    { "note": "highway wall", "h": 4.6, "pts": [[-262, -150], [-30, -150]] },
+    { "note": "pad 2 perimeter", "h": 2.6, "pts": [[-470, -75], [-383, 97], [-333, 42], [-234, -38], [-196, -38], [-135, -26], [-184, -5], [-184, 13], [-172, 28], [-124, 46], [-73, 38], [-53, 56], [-65, 64], [-38, 67], [-18, 57], [31, 10], [41, -22], [43, -50]] }
+  ],
+  "starhopper": { "x": -353.6, "z": -198.8, "note": "domed vehicle on the lot across the highway in the 2025 photo; matched by shape" },
+  "campus": [
+    { "name": "Starfactory", "h": 18, "roof": "photo", "wall": "white", "poly": [[-2928, 1460], [-2800, 1535], [-2784, 1509], [-2790, 1456], [-2736, 1447], [-2782, 1590], [-2925, 1829], [-3072, 1741], [-3064, 1722], [-3071, 1711]], "src": "lidar 2023 (west part)" },
+    { "name": "Starfactory front", "h": 31, "roof": "photo", "wall": "dark", "poly": [[-2718, 1436], [-2668, 1498], [-2694, 1560], [-2720, 1620], [-2863, 1876], [-2931, 1854], [-2777, 1592]], "src": "est" },
+    { "name": "Offices", "h": 20, "roof": "photo", "wall": "white", "poly": [[-3025, 1935], [-2924, 1988], [-2950, 2030], [-3048, 1965]], "src": "est" },
+    { "name": "Long tent", "h": 12, "roof": "photo", "wall": "white", "poly": [[-3034, 2000], [-3011, 2008], [-3072, 2116], [-3105, 2112]], "src": "est" },
+    { "name": "Dome tent", "h": 8, "roof": "photo", "wall": "white", "poly": [[-3046, 1600], [-3027, 1614], [-3048, 1649], [-3073, 1635]], "src": "est" },
+    { "name": "South shed", "h": 9, "roof": "photo", "wall": "white", "poly": [[-3207, 2352], [-3172, 2362], [-3206, 2420], [-3240, 2408]], "src": "est" }
+  ],
+  "bays": [
+    { "name": "Mega Bay 1", "x": -3050.7, "z": 1848.4, "w": 68.5, "d": 59.4, "yaw": -22.3, "h": 99, "src": "lidar" },
+    { "name": "Mega Bay 2", "x": -3079, "z": 1748, "w": 66, "d": 57, "yaw": -22.3, "h": 99, "src": "photo, height as Mega Bay 1" },
+    { "name": "High Bay", "x": -2968.4, "z": 1890.8, "w": 42.7, "d": 35.1, "yaw": -29.8, "h": 80.3, "src": "lidar" }
+  ]
+}

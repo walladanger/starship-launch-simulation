@@ -18,6 +18,7 @@ import { mulberry32, makeMaterials } from '../materials.js';
 import { makeSkyTexture, makeSkyDome, SUN } from '../sky.js';
 import { buildWorld, STACK_TOP, SHIP_BASE, OLM_TOP, BOOSTER_H, SHIP_H } from '../model.js';
 import { createLaunchAnim } from '../anim.js';
+import { groundY } from '../terrain.js';
 
 const P = new URLSearchParams(location.search);
 const SHOT = P.get('shot') === '1';
@@ -31,6 +32,7 @@ window.BRAIN = {
   ready: false,
   error: null,
   frames: 0,
+  invalidate: () => { dirty = true; }, // e.g. a ground photo finished decoding
   setCam: () => {},
   setSun: () => {},
   option: () => {},
@@ -107,54 +109,11 @@ const walk = {
 };
 let walkHint = null;
 let walkBtn = null;
-let walkGround = null; // { x0, z0, dx, dz, nx, nz, h } — sampled from the Terrain mesh
 let walkBoxes = []; // world-space AABBs of solid structures, for walk collision
-
-function captureWalkGround(root) {
-  const t = root.getObjectByName('Terrain');
-  const p = t && t.geometry && t.geometry.attributes.position;
-  if (!p) return;
-  // site.js builds the ground as a PlaneGeometry(W, D, SX, SZ) rotated flat
-  // and translated, so vertices are a row-major grid: x increases along a
-  // row, z increases down the rows.  Verify that shape before trusting it.
-  if (!(p.getX(1) > p.getX(0)) || p.getZ(1) !== p.getZ(0)) return;
-  let rowLen = 1;
-  while (rowLen < p.count && p.getX(rowLen) > p.getX(rowLen - 1)) rowLen++;
-  if (rowLen < 2 || p.count % rowLen !== 0) return;
-  const g = {
-    x0: p.getX(0),
-    z0: p.getZ(0),
-    dx: p.getX(1) - p.getX(0),
-    dz: p.getZ(p.count - rowLen) - p.getZ(0),
-    nx: rowLen,
-    nz: p.count / rowLen,
-    h: new Float32Array(p.count),
-  };
-  if (!(g.dx > 0) || !(g.dz > 0)) return;
-  for (let i = 0; i < p.count; i++) g.h[i] = p.getY(i);
-  walkGround = g;
-}
-
-function walkGroundY(x, z) {
-  const g = walkGround;
-  if (!g) return 0;
-  const fx = Math.min(Math.max((x - g.x0) / g.dx, 0), g.nx - 1);
-  const fz = Math.min(Math.max((z - g.z0) / g.dz, 0), g.nz - 1);
-  const ix = Math.min(Math.floor(fx), g.nx - 2);
-  const iz = Math.min(Math.floor(fz), g.nz - 2);
-  const tx = fx - ix;
-  const tz = fz - iz;
-  const i = iz * g.nx + ix;
-  const h00 = g.h[i];
-  const h10 = g.h[i + 1];
-  const h01 = g.h[i + g.nx];
-  const h11 = g.h[i + g.nx + 1];
-  return (h00 * (1 - tx) + h10 * tx) * (1 - tz) + (h01 * (1 - tx) + h11 * tx) * tz;
-}
 
 function groundEye() {
   if (walk.fly) return walk.pos.y;
-  return Math.max(walkGroundY(walk.pos.x, walk.pos.z), -0.8) + WALK_EYE;
+  return Math.max(groundY(walk.pos.x, walk.pos.z), -3.2) + WALK_EYE;
 }
 
 function updateWalkCam() {
@@ -211,8 +170,8 @@ function stepWalk(dt) {
   if (!mv.lengthSq()) return;
   mv.normalize().multiplyScalar(sp * dt);
   walk.pos.add(mv);
-  walk.pos.x = Math.max(-2580, Math.min(1380, walk.pos.x));
-  walk.pos.z = Math.max(-1080, Math.min(880, walk.pos.z));
+  walk.pos.x = Math.max(-4700, Math.min(1250, walk.pos.x));
+  walk.pos.z = Math.max(-2500, Math.min(3450, walk.pos.z));
   if (!walk.fly) {
     walk.pos.y = groundEye();
     resolveWalkCollisions();
@@ -226,7 +185,7 @@ function stepWalk(dt) {
 function resolveWalkCollisions() {
   const R = 0.45;
   for (const b of walkBoxes) {
-    const gy = walkGroundY(walk.pos.x, walk.pos.z);
+    const gy = groundY(walk.pos.x, walk.pos.z);
     if (b.max.y < gy + 0.4) continue; // buried or a floor slab
     if (walk.pos.y < b.min.y - 0.3 || walk.pos.y > b.max.y + 1.9) continue;
     const cx = Math.max(b.min.x, Math.min(walk.pos.x, b.max.x));
@@ -253,14 +212,30 @@ function resolveWalkCollisions() {
 function buildWalkColliders(root) {
   walkBoxes = [];
   root.updateMatrixWorld(true);
+  const add = (bb) => {
+    const dx = bb.max.x - bb.min.x;
+    const dy = bb.max.y - bb.min.y;
+    const dz = bb.max.z - bb.min.z;
+    if (dy < 1.1 || dy > 260 || dx < 0.25 || dz < 0.25) return;
+    if (bb.min.y > 40) return; // overhead trusses don't block a walk
+    walkBoxes.push(bb);
+  };
   root.traverse((o) => {
+    // merged groups (buildings.js) carry one box per original piece
+    if (o.userData.solids) {
+      o.userData.solids.forEach(add);
+      delete o.userData.solids; // userData is written into GLB exports
+      o.userData.merged = true;
+      return;
+    }
+    if (o.parent && o.parent.userData.merged) return;
     if (!o.isMesh || !o.geometry) return;
     if (o.material && o.material.transparent) return;
-    let p = o.parent;
+    let p = o;
     let skip = false;
     while (p) {
       const n = p.name || '';
-      if (n === 'Terrain' || n === 'Water' || n === 'Roads' || n === 'Scrub' || n === 'Boiloff' || n === 'PadSmoke') {
+      if (n === 'Ground' || n === 'Water' || n === 'Scrub' || n === 'Boiloff' || n === 'PadSmoke') {
         skip = true;
         break;
       }
@@ -268,13 +243,7 @@ function buildWalkColliders(root) {
     }
     if (skip) return;
     if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
-    const bb = o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld);
-    const dx = bb.max.x - bb.min.x;
-    const dy = bb.max.y - bb.min.y;
-    const dz = bb.max.z - bb.min.z;
-    if (dy < 1.1 || dy > 260 || dx < 0.25 || dz < 0.25) return;
-    if (bb.min.y > 40) return; // overhead trusses don't block a walk
-    walkBoxes.push(bb);
+    add(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld));
   });
 }
 
@@ -351,7 +320,7 @@ function init() {
   scene.environmentIntensity = 0.85;
   pmrem.dispose();
 
-  scene.fog = new THREE.Fog(0xd3d8dc, 950, 3600);
+  scene.fog = new THREE.Fog(0xd3d8dc, 2500, 26000);
 
   // ---------------- lights
   const sunDir = new THREE.Vector3(
@@ -422,6 +391,7 @@ function init() {
       smoke: world.smoke,
       boiloff: world.boiloff,
       earth: world.earth,
+      tower: world.tower,
       dome,
       water: world.root.getObjectByName('Water'),
       applyCam,
@@ -441,18 +411,19 @@ function init() {
   const tileMeshes = TILE_GEO;
   const tileShell = TILE_SHELL;
   WORLD = world;
-  captureWalkGround(world.root); // heightfield for walk-mode ground clamping
   buildWalkColliders(world.root); // solid AABBs so walk mode can't pass through structures
 
   // ?export=glb  ->  bake the scene into a single GLB for an external renderer
-  if (P.get('export') === 'glb') {
+  // ?export=site ->  ground and buildings only, for Blender / Unity
+  const exporting = P.get('export');
+  if (exporting === 'glb' || exporting === 'site') {
     // the export uses the geometric tiles, never the distance shell
     tileMeshes.forEach((m) => {
       m.visible = true;
     });
     tileShell.visible = false;
     setTimeout(() => {
-      exportGLB(world.root)
+      exportGLB(exporting === 'site' ? world.root.getObjectByName('Starbase') : world.root)
         .then(() => {
           window.BRAIN.exported = true;
         })
@@ -682,7 +653,7 @@ async function exportGLB(root) {
   const blob = new Blob([glb], { type: 'model/gltf-binary' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = P.get('catch') === '1' ? 'starship-catch.glb' : P.get('launch') === '1' ? 'starship-launch.glb' : 'starship.glb';
+  a.download = P.get('export') === 'site' ? 'starbase-site.glb' : P.get('catch') === '1' ? 'starship-catch.glb' : P.get('launch') === '1' ? 'starship-launch.glb' : 'starship.glb';
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -690,6 +661,10 @@ async function exportGLB(root) {
 }
 
 function render() {
+  // haze thins with height, or the ground turns white seen from altitude
+  const up = Math.max(camera.position.y, 0);
+  scene.fog.near = 2500 + up * 2;
+  scene.fog.far = 26000 + up * 12;
   composer.render();
   window.BRAIN.frames++;
   dirty = false;
@@ -701,6 +676,7 @@ function loop() {
   const dt = (now - lastT) / 1000;
   lastT = now;
   if (ANIM) ANIM.tick(dt);
+  stepWalk(Math.min(dt, 0.1));
   if (!SHOT || dirty) render();
   requestAnimationFrame(loop);
 }

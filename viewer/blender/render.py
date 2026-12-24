@@ -58,7 +58,7 @@ for m in bpy.data.materials:
 # angles; hide it and let a noise-shaded desert plane carry the far field.
 # The displaced Starbase Terrain is the real ground now — never hide it.
 for o in bpy.data.objects:
-    if o.name == "Terrain":
+    if o.name.startswith("Terrain"):
         continue
     if o.type == "MESH" and o.data.vertices:
         co = [o.matrix_world @ v.co for v in o.data.vertices]
@@ -69,7 +69,7 @@ for o in bpy.data.objects:
             print(f"[ground] hiding {o.name} ({dx:.0f} m)")
 
 # horizon backstop: desert plane far beyond the exported ground
-bpy.ops.mesh.primitive_circle_add(vertices=200, radius=45000, fill_type="NGON", location=(0, 0, -0.6))
+bpy.ops.mesh.primitive_circle_add(vertices=200, radius=45000, fill_type="NGON", location=(0, 0, -16))
 backstop = bpy.context.active_object
 backstop.name = "HorizonBackstop"
 bmat = bpy.data.materials.new("Desert")

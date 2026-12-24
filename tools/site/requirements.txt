@@ -1,0 +1,7 @@
+numpy
+scipy
+opencv-python-headless
+rasterio
+pyproj
+requests
+laspy[lazrs]
