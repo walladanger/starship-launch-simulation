@@ -21,8 +21,11 @@ const readViewer = () =>
 function addOverlay() {
   const bar = document.createElement('div');
   bar.id = 'desktopBar';
+  // The launch display uses the right-hand corner; the other scenes use the left.
+  const side = location.search.includes('anim=1') ? 'left' : 'right';
   bar.style.cssText =
-    'position:fixed;top:64px;right:18px;z-index:60;display:flex;gap:8px;align-items:center;' +
+    `position:fixed;top:64px;${side}:18px;z-index:60;` +
+    'display:flex;gap:8px;align-items:center;' +
     'font:12px "Segoe UI",system-ui,sans-serif;color:#e9edf2';
   const chip = 'background:rgba(8,10,14,.6);border:0;border-radius:4px;padding:6px 10px;color:inherit;font:inherit';
 
