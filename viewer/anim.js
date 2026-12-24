@@ -9,6 +9,8 @@
  * Flame scaling follows the photo-measured curve: bright core ≈ 1.2× booster
  * at sea level, ≈ 1.8-3× with heavy expansion at altitude.
  */
+import { setTowerArms } from './site.js';
+
 const D2R = Math.PI / 180;
 
 /* [t, east(m), alt(m), pitchDeg(from vertical, toward +X east), throttle,
@@ -29,9 +31,9 @@ const BOOSTER = [
   [148, 11200, 71500, 168, 0, 300, 900], // apogee drift
   [166, 4200, 42000, 118, 0, 372, 3600], // descending engines-first
   [176, 900, 12000, 100, 1, 400, 4300], // landing burn
-  [184, -20, 1200, 88, 1, 414, 900],
-  [188, -38, 27, 0, 1, 420, 60], // catch — hot-stage ring into the arms
-  [195, -38, 27, 0, 0, 420, 0],
+  [184, 18, 1200, 88, 1, 414, 900],
+  [188, 0, 27, 0, 1, 420, 60], // catch — hot-stage ring into the arms
+  [195, 0, 27, 0, 0, 420, 0],
 ];
 
 const SHIP = [
@@ -122,7 +124,7 @@ function fmtClock(mt) {
 }
 
 export function createLaunchAnim(ctx) {
-  const { booster, ship, plumeB, plumeS, plasma, smoke, boiloff, earth, dome, water, applyCam, view, dirtyFn, shakeFn } = ctx;
+  const { booster, ship, plumeB, plumeS, plasma, smoke, boiloff, earth, tower, dome, water, applyCam, view, dirtyFn, shakeFn } = ctx;
 
   const S = { playing: false, t: -12, dur: 195, free: !!ctx.free, ended: false };
 
@@ -303,6 +305,9 @@ export function createLaunchAnim(ctx) {
     const b = vehicleAt(BOOSTER, t);
     const s = vehicleAt(SHIP, t);
 
+    // chopsticks: open from the count, closing on the descending booster
+    setTowerArms(tower, 0.3 * (1 - smooth(Math.min(Math.max((t - 185) / 3, 0), 1))));
+
     booster.position.set(b.east, b.alt, 0);
     booster.rotation.z = -b.pitch * D2R;
     plumeB.setPlume(b.alt, b.thr, {
@@ -371,9 +376,13 @@ export function createLaunchAnim(ctx) {
         dome.visible = fade < 0.999;
       }
       if (water) {
+        water.visible = fade < 0.99;
         water.traverse((o) => {
           if (o.isMesh && o.material) {
-            o.material.transparent = true;
+            if (o.material.transparent !== fade > 0) {
+              o.material.transparent = fade > 0;
+              o.material.needsUpdate = true; // opaque shaders ignore opacity
+            }
             o.material.opacity = 1 - fade;
           }
         });

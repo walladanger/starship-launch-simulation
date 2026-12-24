@@ -40,23 +40,44 @@ the photo-measured curve: ≈1.2× booster at sea level, ≈2.9× with 2.4× wid
 `node viewer/capture.mjs anim --gpu --fps 24` records it frame-exact, and
 `tools/mkvideo.bat` assembles the mp4.
 
-## The site (`viewer/site.js`)
+## The site (`viewer/terrain.js`, `buildings.js`, `site.js`)
 
-Laid out from the FAA Boca Chica site plan (140 ft = 115 px → **0.3711 m/px**,
-origin at the OLM-1 mount centre, +X east, −Z north toward Highway 4): both
-pads + towers (chopsticks + QD arms), tank farms, water farms, ASU, truck
-offload, fluid bunker, flame-diverter ponds, blast berms, Highway 4 with gates
-D1–D3 — plus the production campus north of the highway: Mega Bays 1/2,
-Starfactory, high bay, rocket garden with crawler crane, Starhopper, and the
-roadside details (Elon "Memelord" bust, Ad Astra billboard, STARBASE /
-GATEWAY TO MARS / City of Starbase signs, Cybertruck + Tesla lots, palms).
+Real ground, from public survey data rather than invented:
+
+| layer | source | detail |
+|---|---|---|
+| ground photo | NOAA National Geodetic Survey aerial photos, 2025 | 25 cm/px at the pads, 34 cm at the factory, 1.5 m out to 6 km, 12 m out to 25 km |
+| ground height | USGS 3DEP laser scan, Lower Rio Grande, 2023 | 2 m grid at the pads |
+| far gaps | Copernicus Sentinel-2, 21 Nov 2024 | only where NOAA did not fly |
+| layout check | FAA Boca Chica site plan | matches the photo to about 0.3 m |
+
+Origin = launch mount 1, metres, y = 0 at the pad concrete, +X = compass 103.4°
+(the FAA plan's axes). `tools/site/frame.py` converts to latitude/longitude and
+`tools/site/build.py` rebuilds everything in `viewer/assets/site/`.
+
+Tanks, walls and factory outlines are hand-traced from the photo into
+`viewer/assets/site/structures.json`; each entry says whether its height was
+measured (`lidar`) or estimated (`est`). Village houses are extracted from the
+laser scan (`tools/site/buildings.py`). Towers, pipework, facades and roadside
+props are still procedural approximations. Pad 2 is shown as in the 2025 photo:
+tower up, launch mount unfinished.
+
+Tower arms are separate pieces, `Tower1_ArmLeft` / `Tower1_ArmRight` (same for
+`Tower2`), hinged at their own origin: rotation 0 = closed.
+
+`?export=site` downloads `starbase-site.glb` (ground and buildings only, real
+scale) for Blender or Unity.
+
+**Credits:** aerial photos NOAA National Geodetic Survey; elevation U.S.
+Geological Survey 3D Elevation Program; contains modified Copernicus Sentinel
+data 2024.
 
 ## Deliverables
 
 | path | what |
 |---|---|
 | `starship-viewer.html` | the whole scene inlined in one file (walkthrough + animation) |
-| `renders/starship.glb` | full complex + stacked vehicle, engine-ready |
+| `renders/starship.glb` | (predates the real terrain, re-export to update) full complex + stacked vehicle, engine-ready |
 | `renders/starship-catch.glb` | booster hanging in the chopsticks |
 | `renders/starship-launch.glb` | lifted stack with flame/smoke FX |
 | `renders/starship-launch.mp4` | recorded launch cycle (24 fps) |
@@ -77,8 +98,8 @@ command line carrying a `.py` argument. The Python lives in
 
 ## Known limitations
 
-- Geometry is procedural approximation matched to public references (FAA plan,
-  press photos), not surveyed; surface detail is invented at plausible scale.
+- Vehicle, tower and facade geometry is procedural approximation matched to public
+  references, not surveyed (the ground and layout are); surface detail is invented at plausible scale.
 - Real-time WebGL (three.js) is the interactive renderer; the path-traced
   Cycles stills remain the photoreal ceiling.
 - SSAO is disabled by default — its normal pass breaks on the instanced hex

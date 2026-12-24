@@ -145,17 +145,20 @@ export function buildEarth(rng) {
   // rotate the globe so the texture position of Boca Chica (26°N, -97°W)
   // lands at our world's top (the pad). Longitude about Y, latitude about Z.
   g.position.set(0, -R, 0);
-  const lat = 25.99;
-  const lon = -97.15;
-  const lonR = ((-lon - 90) * Math.PI) / 180; // align texture meridian
-  const latR = ((90 - lat) * Math.PI) / 180;
+  const lat = (25.996 * Math.PI) / 180;
+  const lon = (-97.154 * Math.PI) / 180;
+  const cl = Math.cos(lat);
+  const sl = Math.sin(lat);
+  // three's sphere UVs put lon/lat at (cos lat cos lon, sin lat, -cos lat sin lon)
+  const up = new THREE.Vector3(cl * Math.cos(lon), sl, -cl * Math.sin(lon));
+  const east = new THREE.Vector3(-Math.sin(lon), 0, -Math.cos(lon));
+  const north = new THREE.Vector3(-sl * Math.cos(lon), cl, sl * Math.sin(lon));
+  const h = (103.437 * Math.PI) / 180; // compass heading of the game's +X axis
+  const px = east.clone().multiplyScalar(Math.sin(h)).addScaledVector(north, Math.cos(h));
   const spin = new THREE.Group();
-  spin.rotation.y = lonR;
+  spin.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(px, up, px.clone().cross(up)).transpose());
   spin.add(globe, clouds, atmo);
   g.add(spin);
-  globe.rotation.z = latR;
-  clouds.rotation.z = latR;
-  atmo.rotation.z = latR;
 
   function setFade(f01, tShow = 0) {
     const on = f01 > 0.01;
