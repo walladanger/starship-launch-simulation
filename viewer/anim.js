@@ -95,9 +95,11 @@ const CAMS = [
   [156, { az: 12, el: 30, dist: 15000, look: 120, fov: 44, follow: 'ship' }],
   [158, { az: 82, el: 16, dist: 850, look: 90, fov: 34, follow: 'booster', cut: true }],
   [170, { az: 118, el: 10, dist: 420, look: 80, fov: 34, follow: 'booster' }],
-  [176, { az: 140, el: 4, dist: 290, look: 70, fov: 33, tx: -30, tz: -10 }],
-  [184, { az: 142, el: 9, dist: 230, look: 75, fov: 34, tx: -30, tz: -10 }],
-  [188, { az: 76, el: 12, dist: 2400, look: 80, fov: 35, follow: 'ship' }],
+  // stay on the pad until the arms have closed, then cut to the ship
+  [176, { az: 140, el: 4, dist: 290, look: 70, fov: 33, tx: -12, tz: -6 }],
+  [184, { az: 142, el: 9, dist: 300, look: 75, fov: 34, tx: -12, tz: -6 }],
+  [189.9, { az: 138, el: 9, dist: 260, look: 70, fov: 34, tx: -12, tz: -6 }],
+  [190, { az: 76, el: 12, dist: 2400, look: 80, fov: 35, follow: 'ship', cut: true }],
   [192, { az: 86, el: 3, dist: 1100, look: 40, fov: 33, follow: 'ship' }],
 ];
 
