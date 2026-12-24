@@ -29,8 +29,8 @@ jobs:
       - name: Install it and drive every scene
         working-directory: desktop
         env:
-          # The runner has no graphics card, so draw in software.
-          ELECTRON_ARGS: --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader
+          # No graphics card here: draw in software, and let slow frames finish.
+          ELECTRON_ARGS: --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader --disable-gpu-watchdog
         run: |
           $setup = Get-Item dist/Starship-Setup-*.exe
           $target = "$env:RUNNER_TEMP\StarshipApp"

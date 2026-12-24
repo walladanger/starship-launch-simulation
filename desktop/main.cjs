@@ -61,6 +61,7 @@ function createWindow() {
 ipcMain.on('open-scene', (_e, name) => {
   if (Object.hasOwn(SCENES, name)) win.loadFile(VIEWER, { query: SCENES[name] });
 });
+ipcMain.on('reload-scene', () => win.webContents.reload());
 ipcMain.on('show-menu', () => showMenu());
 ipcMain.on('quit', () => app.quit());
 
