@@ -28,7 +28,8 @@ in `viewer/`, plus an in-progress **Unity migration** (user's explicit choice).
 | `viewer/terrain.js` | photo ground + heights, `groundY(x,z)`; data built by `tools/site/build.py` |
 | `viewer/buildings.js` | tanks, walls, factory, village from `assets/site/*.json` |
 | `viewer/model.js` | the stack + OLM + mount clamps (exports `buildWorld(MAT, rng, opts)`) |
-| `viewer/site.js` | assembles the Starbase site (`buildStarbase`), towers with `setTowerArms`, pad lights, entrance props |
+| `viewer/site.js` | assembles the Starbase site (`buildStarbase`), pad lights, entrance props |
+| `viewer/tower.js` | textured launch tower; `setTowerArms` (chopsticks), `setTowerQD` (quick-disconnect arm). Source licence unknown, see README |
 | `viewer/materials.js` | material library + all canvas textures (steel, tiles, slab, tank paint, panel seams…) |
 | `viewer/fx/` | volumetric flame, ground cloud, deluge water, debris, steering, Blender bake (see README) |
 | `viewer/launchfx.js` | re-entry plasma, boiloff, and the mesh flame/smoke used only in GLB exports |

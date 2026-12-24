@@ -99,12 +99,17 @@ Origin = launch mount 1, metres, y = 0 at the pad concrete, +X = compass 103.4°
 Tanks, walls and factory outlines are hand-traced from the photo into
 `viewer/assets/site/structures.json`; each entry says whether its height was
 measured (`lidar`) or estimated (`est`). Village houses are extracted from the
-laser scan (`tools/site/buildings.py`). Towers, pipework, facades and roadside
+laser scan (`tools/site/buildings.py`). Pipework, facades and roadside
 props are still procedural approximations. Pad 2 is shown as in the 2025 photo:
 tower up, launch mount unfinished.
 
 Tower arms are separate pieces, `Tower1_ArmLeft` / `Tower1_ArmRight` (same for
 `Tower2`), hinged at their own origin: rotation 0 = closed.
+
+The tower (truss, carriage, chopsticks, quick-disconnect arm, crane) is cut out of
+a downloaded model by `tools/site/tower.py` and placed by `viewer/tower.js`.
+**The source and licence of that model are not known.** Settle them before making
+this repo public or sharing builds that contain `viewer/assets/tower/`.
 
 `?export=site` downloads `starbase-site.glb` (ground and buildings only, real
 scale) for Blender or Unity.
