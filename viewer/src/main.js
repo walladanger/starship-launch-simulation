@@ -183,7 +183,8 @@ function showFlyHelp() {
   const line = [
     ['W A S D', 'move'], ['E / Q', 'up / down'], ['Drag', 'look around'],
     ['Scroll', `speed: ${v < 10 ? v.toFixed(1) : Math.round(v)} m/s`], ['Shift', 'faster'],
-    ['G', `ride with rocket: ${who}`], ['P', 'play / pause'], ['T', 'slow motion'],
+    ['G', `ride with rocket: ${who}`], ['P', 'play / pause'], ['T', 'speed'],
+    ['1 to 0', 'named cameras'], ['K', 'next sky'],
     ['X', 'swap ship and booster'], ['L', 'small picture / side by side'],
     ['B', 'follow birds and drones'],
     ['H', 'hide the graphics'], ['V', 'leave fly camera'],
@@ -625,7 +626,7 @@ function init() {
     if (ANIM) {
       // the launch graphics fill the bottom, so the key list sits at the left
       walkHint.style.cssText =
-        'position:fixed;left:18px;top:64px;padding:10px 14px;border-radius:6px;background:rgba(8,10,14,.6);' +
+        'position:fixed;left:18px;top:104px;padding:10px 14px;border-radius:6px;background:rgba(8,10,14,.6);' +
         'color:#e9edf2;font:12px/1.7 "Segoe UI",system-ui,sans-serif;pointer-events:none;display:none;z-index:41;';
     }
     document.body.appendChild(walkHint);

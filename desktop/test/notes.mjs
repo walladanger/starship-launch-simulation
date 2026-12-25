@@ -187,8 +187,8 @@ try {
     assert.equal(n.target.kind, '3d-object');
     assert.ok(n.target.code.line > 0 && n.target.position.length === 3);
   }
-  assert.match(three[0].target.code.file, /viewer\/model/);
-  assert.equal(three[1].target.code.file, 'viewer/buildings.js');
+  assert.match(three.find((t) => /panel/.test(t.comment)).target.code.file, /viewer\/(model|vehicle\/)/); // the rocket
+  assert.equal(three.find((t) => /one/.test(t.comment)).target.code.file, 'viewer/farm.js'); // not the shape helper in kit.js
 
   // a button from index.html, with its CSS
   const sun = await page.locator('#hide').boundingBox();

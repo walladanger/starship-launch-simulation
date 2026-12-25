@@ -18,7 +18,7 @@ const traceOf = (stack) => (stack ? codeMap().trace(stack, firstLine) : []);
 
 // small helpers such as box() or el() only draw the thing; the line that called them says what it is for
 const HELPERS = new Set(['box', 'cyl', 'tube', 'barrel', 'merged', 'mark', 'add', 'done', 'el', 'text', 'chip', 'cv']);
-const useful = (trace) => trace.find((p) => !HELPERS.has(p.function)) || trace[0];
+const useful = (trace) => trace.find((p) => !HELPERS.has(p.function) && p.file !== 'viewer/kit.js') || trace[0];
 
 const words = (s) => {
   const w = s.replace(/_\d+$/, '').replace(/[_-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().trim();
