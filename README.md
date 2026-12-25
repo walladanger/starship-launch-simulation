@@ -30,13 +30,24 @@ Open `starship-viewer.html` in Chrome (double-click works — it runs from
 
 ## The flight cycle (`viewer/anim.js`)
 
-Authored waypoint tracks (downrange east, altitude, pitch, throttle, mission
-clock, speed) for booster and ship: terminal count → liftoff → pitch-over →
-MECO (T+2:39, 7,600 km/h) → hot-stage separation → boostback burn → booster
-descent → **catch at the tower** — while the ship runs SECO → coast → re-entry
-plasma → landing burn → splashdown (~T+65 min, compressed). Fully seek-deterministic —
-`node viewer/capture.mjs anim --gpu --fps 24` records it frame-exact, and
-`tools/mkvideo.bat` assembles the mp4.
+The flight follows SpaceX's Flight 15 (13 Nov 2026). `viewer/flight.js` gives
+both vehicles' position, attitude, speed, engines and tanks at any moment, on
+one shared mission clock. The first 8.5 minutes run in real time; the 22-hour
+coast is a time-lapse; the landing is in real time again. The whole show lasts
+12 min 22 s. It is a pure function of time, so any moment can be recorded:
+`node viewer/capture.mjs anim --gpu --fps 24` does it frame by frame.
+
+- `tools/flight15/telemetry.csv`: chart readings every 5 s to T+595.
+- `node tools/flight15/build.mjs`: turns them into smooth tracks. Its header
+  says what is measured and what is estimated.
+- `viewer/flights/flight15.js`: engines, attitudes, tanks, time-lapse. To fly
+  another flight, add a file like it and point `viewer/flight.js` at it.
+
+Two things differ from the real flight on purpose: its booster called off the
+catch, and its ship was caught by the tower.
+
+Keys during the launch: `P` play/pause · `T` speed · `[` `]` previous/next event
+· `V` fly camera · `H` hide the graphics.
 
 ## Launch flame and smoke (`viewer/fx/`)
 
@@ -96,9 +107,8 @@ round it, scroll to go closer, `Esc` to leave. `?life=0` leaves them out.
 A timeline arc runs across the bottom of the screen: events slide right to left
 and the crest is "now". Under it sit the mission clock and the current stage,
 with a panel per vehicle for speed, altitude, engines lit, throttle, attitude
-and tank levels. `timeline.js` holds each event's real Flight 5 time and the
-time the scripted film shows it; the arc uses the film times until the flight
-follows real data. Tank levels are estimates. `npm test` checks the events
+and tank levels. `timeline.js` holds each event's real time on Flight 15 and
+Flight 5; the game flies Flight 15. Tank levels are estimates. `npm test` checks the events
 against the flight script. The font is Barlow (SIL Open Font License).
 
 ## The site (`viewer/terrain.js`, `buildings.js`, `site.js`)
