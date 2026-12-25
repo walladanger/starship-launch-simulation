@@ -416,6 +416,7 @@ function buildBooster(MAT, rng) {
     { n: 20, r: 3.44, tilt: false },
   ];
   const boosterEngine = makeEngine(MAT, 0.62, 2.12, false);
+  const gimbals = [];
   for (const ring of rings) {
     for (let i = 0; i < ring.n; i++) {
       const a = (i / ring.n) * TAU + (ring.n === 3 ? Math.PI / 2 : 0.12);
@@ -427,8 +428,10 @@ function buildBooster(MAT, rng) {
       }
       e.rotation.y = a;
       g.add(e);
+      if (ring.n < 20) gimbals.push({ obj: e, base: e.rotation.clone() }); // inner 13 steer
     }
   }
+  g.userData.gimbals = gimbals;
   void rng;
   return g;
 }
@@ -612,12 +615,14 @@ function buildShip(MAT, rng) {
 
   // ---- six engines: 3 sea level (centre) + 3 vacuum (outer)
   const sl = makeEngine(MAT, 0.62, 1.95, true);
+  const gimbals = [];
   for (let i = 0; i < 3; i++) {
     const a = (i / 3) * TAU + Math.PI / 2;
     const e = sl.clone();
     e.position.set(1.45 * Math.sin(a), 0.02, 1.45 * Math.cos(a));
     e.rotation.z = 0.03 * Math.cos(a);
     g.add(e);
+    gimbals.push({ obj: e, base: e.rotation.clone() });
   }
   const vac = makeEngine(MAT, 1.15, 3.15, true);
   for (let i = 0; i < 3; i++) {
@@ -633,7 +638,7 @@ function buildShip(MAT, rng) {
   baseRing.position.y = 0.04;
   g.add(baseRing);
 
-  return { group: g, tiles: t1.count + t2.count, tileMeshes: [t1, t2], tileShell: shell };
+  return { group: g, tiles: t1.count + t2.count, tileMeshes: [t1, t2], tileShell: shell, gimbals };
 }
 
 /* ------------------------------------------------------------ launch mount */
@@ -809,9 +814,11 @@ export function buildWorld(MAT, rng, opts = {}) {
   } else {
     booster.position.y = OLM_TOP;
   }
+  booster.name = 'Booster'; // Blender finds and moves the stages by name
   root.add(booster);
 
   const ship = buildShip(MAT, rng);
+  ship.group.name = 'Ship';
   if (!opts.catch) {
     ship.group.position.y = SHIP_BASE + (opts.launch ? 70 : 0);
     root.add(ship.group);
@@ -831,12 +838,16 @@ export function buildWorld(MAT, rng, opts = {}) {
     plumeS = buildPlume(MAT, rng, 0.55);
     plasma = buildPlasma(MAT);
     boiloff = buildBoiloff(MAT, rng);
-    booster.add(plumeB.group);
-    ship.group.add(plumeS.group);
+    // mesh cones and puffs exist only for the GLB; on screen the flame and
+    // smoke are ray-marched (viewer/fx)
+    if (opts.meshFx) {
+      booster.add(plumeB.group);
+      ship.group.add(plumeS.group);
+    }
     ship.group.add(plasma.group);
     booster.add(boiloff.group); // rides the stack; wispy pre-launch vent
     smoke = buildPadSmoke(MAT, rng);
-    root.add(smoke.group);
+    if (opts.meshFx) root.add(smoke.group);
     if (opts.launch) {
       plumeB.setPlume(2000, 1);
       plumeS.setPlume(2000, 1);

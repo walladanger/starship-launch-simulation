@@ -33,12 +33,53 @@ Authored waypoint tracks (downrange east, altitude, pitch, throttle, mission
 clock, speed) for booster and ship: terminal count → liftoff → pitch-over →
 MECO (T+2:39, 7,600 km/h) → hot-stage separation → boostback burn → booster
 descent → **catch at the tower** — while the ship runs SECO → coast → re-entry
-plasma → landing burn → splashdown (~T+65 min, compressed). Webcast-style HUD
-with T-clock, altitude/speed, engine status, throttle bar. Flame length follows
-the photo-measured curve: ≈1.2× booster at sea level, ≈2.9× with 2.4× width at
-45 km as the plume underexpands. Fully seek-deterministic —
+plasma → landing burn → splashdown (~T+65 min, compressed). Fully seek-deterministic —
 `node viewer/capture.mjs anim --gpu --fps 24` records it frame-exact, and
 `tools/mkvideo.bat` assembles the mp4.
+
+## Launch flame and smoke (`viewer/fx/`)
+
+The flame and ground cloud are true volumes, ray-marched through the finished
+scene, so they glow, cast shadows and hide the tower correctly.
+
+| file | role |
+|---|---|
+| `plumePhysics.js` | propellant colours and engine figures; shock-diamond spacing and plume width from chamber pressure and altitude |
+| `launchState.js` | what happens when: water, staggered ignition, engines lit, steering, cloud size |
+| `shaders.js` | the flame and cloud themselves |
+| `water.js` | deluge droplets: jets, gravity, then blown away by the exhaust |
+| `debris.js` | thrown grit and falling ice |
+| `bake.js` | voxel export for Blender |
+
+URL options: `&fxq=0.6` effect resolution (1 = sharpest, lower = faster) ·
+`&prop=methalox|kerolox|hydrolox` · `&fxt=7.5` moment shown with `?launch=1`.
+
+The same flame and smoke in Blender Cycles:
+
+```bash
+node viewer/capture.mjs vdb --gpu --url "file:///.../starship-viewer.html?anim=1&ui=0" --t0 7 --voxel 2 --out renders/fx
+viewer\blender\run_cycles.bat --glb renders/starship-launch.glb --fx renders/fx --only 31-smoke-billow
+```
+
+Give `--t0`, `--t1` and `--fps` a range to bake an animation, then call
+`fx_volumes.load("renders/fx")` inside Blender. Re-export the GLB first, because
+the stages are posed by the node names `Booster` and `Ship`.
+
+Figures behind it: the deluge starts 5 s before ignition and the observed cloud
+reached about 0.2 mile ([FAA, Nov 2023](https://www.faa.gov/media/72816)).
+The two smoke walls follow a liftoff photo scaled from the 146 m tower: about
+175 m high 265 m out, low beside the rocket. `WALL_DIR` in `launchState.js`
+turns them. Colours, timing and the long sinking spread are tuned by eye.
+
+## Launch-day graphics (`viewer/webcast.js`, `viewer/timeline.js`)
+
+A timeline arc runs across the bottom of the screen: events slide right to left
+and the crest is "now". Under it sit the mission clock and the current stage,
+with a panel per vehicle for speed, altitude, engines lit, throttle, attitude
+and tank levels. `timeline.js` holds each event's real Flight 5 time and the
+time the scripted film shows it; the arc uses the film times until the flight
+follows real data. Tank levels are estimates. `npm test` checks the events
+against the flight script. The font is Barlow (SIL Open Font License).
 
 ## The site (`viewer/terrain.js`, `buildings.js`, `site.js`)
 
