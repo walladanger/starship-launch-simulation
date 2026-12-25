@@ -11,7 +11,7 @@
  * averages the clouds over earlier frames (live: false turns that off). */
 import * as THREE from 'three';
 import { createAtmosphere, sunThroughAir, SKY_GLSL } from './atmosphere.js';
-import { makeCloudNoise, createShadowMap, CLOUD_GLSL } from './clouds.js';
+import { makeCloudNoise, createShadowMap, CLOUD_GLSL, SUNLIT_GLSL } from './clouds.js';
 import { ScenePass, SkyPass, GlarePass } from './pass.js';
 
 /* az: degrees from the world's +Z towards +X (the sea, east). el: height of the
@@ -198,7 +198,7 @@ export function buildSky({ renderer, scene, preset = DEFAULT_SKY, live = true, c
 
   relight();
   return {
-    light, look, uniforms: U, GLSL: SKY_GLSL, dome, update,
+    light, look, uniforms: U, GLSL: SKY_GLSL, SUNLIT_GLSL, dome, update,
     set(name) {
       if (!SKIES[name]) return false;
       Object.assign(look, SKIES[name]);
