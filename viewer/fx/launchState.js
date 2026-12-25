@@ -53,7 +53,7 @@ export function cloudAt(t) {
     const a = t - T_CATCH_BURN;
     return {
       radius: 14 + 120 * (1 - Math.exp(-a / 4)), height: 6 + 34 * (1 - Math.exp(-a / 5)),
-      density: ss(0, 1.5, a) * 0.8, dust: 0.5, age: a, grow: 30 * Math.exp(-a / 4),
+      density: ss(0, 1.5, a) * 0.8 * (1 - ss(35, 90, a)), dust: 0.5, age: a, grow: 30 * Math.exp(-a / 4),
       lift: 6, dome: 0.1, drift: [a * 1.5, -a * 0.8],
     };
   }
@@ -147,7 +147,7 @@ let catchFlow = null;
 export function smokeLayers(t) {
   const late = t >= T_CATCH_BURN;
   launchFlow ||= flowTable(cloudAt, T_DELUGE, T_CATCH_BURN - 0.1);
-  catchFlow ||= flowTable(cloudAt, T_CATCH_BURN, T_CATCH_BURN + 60);
+  catchFlow ||= flowTable(cloudAt, T_CATCH_BURN, T_CATCH_BURN + 95);
   const tab = late ? catchFlow : launchFlow;
   const now = rowAt(tab, t);
   const k = Math.floor(now.strain);

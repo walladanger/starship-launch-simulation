@@ -258,6 +258,86 @@ vec3 plumeField(Plume P, vec3 p, out float sigma) {
 }
 `;
 
+export const PLASMA_GLSL = /* glsl */ `
+/* ---------------------------------------------------------- re-entry plasma
+ * Ship frame: +Y nose, +Z heat shield, flaps along X. The air is squeezed into
+ * a hot layer standing off everything that faces it, spills over the edges of
+ * hull and flaps, and streams away behind as torn glowing sheets. All of it is
+ * measured from the hull's own outline, so it can only ever wrap the ship. */
+uniform mat3 uQRot;  // world -> ship
+uniform vec3 uQCam;  // camera in the ship frame
+uniform vec3 uQDir;  // where the air is going, ship frame
+uniform vec4 uQ;     // heat, seconds, wake length, flow speed
+
+float hullR(float y) { float k = max(y - 35.0, 0.0) / 15.4; return 4.5 * sqrt(max(1.0 - pow(k, 1.75), 0.0)); }
+float box2(vec2 p, vec2 b) { vec2 d = abs(p) - b; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }
+float smin(float a, float b, float k) { float h = max(k - abs(a - b), 0.0) / k; return min(a, b) - h * h * k * 0.25; }
+// outline of the ship as the oncoming air sees it
+float outline(vec2 q) {
+  float x = abs(q.x);
+  float h = max(x - hullR(q.y), max(-q.y, q.y - 50.3));
+  float f = min(box2(vec2(x - 6.4, q.y - 7.2), vec2(2.0, 2.7)), box2(vec2(x - 6.1, q.y - 36.6), vec2(1.7, 2.1)));
+  return smin(h, f, 1.2);
+}
+// distance to the hull and flaps themselves
+float shipDist(vec3 p) {
+  float y = clamp(p.y, 0.0, 50.2);
+  float h = length(vec2(max(length(p.xz) - hullR(y), 0.0), p.y - y));
+  vec3 a = vec3(abs(p.x), p.y, p.z);
+  vec3 f1 = max(abs(a - vec3(6.4, 7.2, 0.0)) - vec3(2.1, 2.7, 0.15), 0.0);
+  vec3 f2 = max(abs(a - vec3(6.1, 36.6, 0.0)) - vec3(1.8, 2.1, 0.15), 0.0);
+  return smin(h, min(length(f1), length(f2)), 1.0);
+}
+vec3 hotColor(float k) { // 1 = just shocked, 0 = nearly gone
+  vec3 c = mix(vec3(0.24, 0.12, 0.58), vec3(0.92, 0.22, 0.33), smoothstep(0.04, 0.34, k));
+  c = mix(c, vec3(1.0, 0.36, 0.13), smoothstep(0.30, 0.62, k));
+  return mix(c, vec3(1.0, 0.80, 0.60), smoothstep(0.62, 1.0, k));
+}
+vec3 plasmaField(vec3 p) {
+  float back = max(-uQDir.z, 0.35);
+  float s = -p.z / back;                         // metres downstream of the ship's middle
+  vec2 q = p.xy + uQDir.xy * -s;                 // where this gas crossed the ship
+  float heat = uQ.x, sec = uQ.y, V = uQ.w;
+  float d = shipDist(p);
+  vec3 em = vec3(0.0);
+
+  // squeezed layer on everything facing the wind, thinnest at the middle
+  float y = clamp(p.y, 0.0, 50.0);
+  float face = smoothstep(-0.30, 0.75, p.z / max(length(vec2(p.xz)), 0.5));
+  float thick = 0.55 + 0.9 * (1.0 - face);
+  float curl = texture(uNoise, vec3(q / 11.0, sec * 0.9)).b;
+  float lay = exp(-pow(d / thick, 2.0) * 1.6) * face * step(0.0, p.y + 1.5);
+  em += hotColor(0.44 + 0.26 * face * heat + 0.30 * (curl - 0.4)) * lay * (0.35 + 1.3 * curl) * 3.4;
+
+  if (s > -5.0) {
+    float sp = max(s, 0.0);
+    // sheets flap like cloth, more the further they trail
+    vec3 wp = vec3(q / 46.0, (s - sec * V * 0.55) / 120.0);
+    vec2 wav = vec2(texture(uNoise, wp).b, texture(uNoise, wp + vec3(0.37, 0.61, 0.13)).b) - 0.5;
+    vec2 u = q + wav * min(sp * 0.42, 17.0);
+    float o = outline(u);
+    // the flow closes in behind the ship, then slowly widens
+    float mid = 0.55 - 3.6 * smoothstep(3.0, 40.0, sp) + 0.012 * sp;
+    float wide = 0.42 + 0.075 * sp;
+    float sheet = exp(-pow((o - mid) / wide, 2.0));
+    // fine threads drawn out along the stream
+    float th = texture(uNoise, vec3(u / 6.5, (s - sec * V) / 75.0)).b * 0.6
+             + texture(uNoise, vec3(u / 2.6, (s - sec * V * 1.25) / 48.0) + 0.41).b * 0.4;
+    float gust = texture(uNoise, vec3(q / 70.0 + 0.2, (s - sec * V * 0.8) / 210.0)).b;
+    float torn = pow(smoothstep(0.34, 0.70, th), 1.5 + sp * 0.014) * smoothstep(0.30, 0.62, gust + 0.16 * exp(-sp / 25.0));
+    float fade = exp(-sp / uQ.z) * smoothstep(-5.0, 0.0, s);
+    float edge = exp(-sp / 9.0);                 // white-hot where it leaves the edge
+    em += hotColor((0.20 + 0.50 * edge + 0.44 * exp(-sp / 48.0)) * (0.55 + 0.45 * heat) * (0.80 + 0.35 * th)) * sheet * torn * fade * (0.40 + 2.0 * edge);
+    // thin glow filling the wake
+    float inside = smoothstep(4.0 + 0.10 * sp, -3.0, o);
+    em += hotColor(0.10 + 0.20 * exp(-sp / 45.0)) * inside * exp(-sp / (uQ.z * 0.8)) * smoothstep(0.0, 9.0, s) * (0.25 + 1.2 * gust) * 0.055;
+  }
+  // faint outer halo: ultraviolet-looking air just outside the shock
+  em += vec3(0.50, 0.20, 0.75) * exp(-d / 2.6) * smoothstep(-0.7, 0.6, face - 0.3) * 0.035;
+  return em * heat * heat;
+}
+`;
+
 export const MARCH_FRAG = /* glsl */ `
 precision highp float;
 precision highp sampler3D;
@@ -274,6 +354,7 @@ uniform vec4 uJet[2];   // engine-plane centre xyz, glow strength
 uniform vec4 uJetB[2];  // unit exhaust direction xyz, lit length
 uniform float uSteps;
 ${FIELD_GLSL}
+${PLASMA_GLSL}
 
 vec2 boxHit(vec3 o, vec3 inv, vec3 lo, vec3 hi) {
   vec3 a = (lo - o) * inv, b = (hi - o) * inv;
@@ -333,6 +414,26 @@ void main() {
 
   float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   jit = fract(jit + uFrame * 0.61803399);
+  if (uQ.x > 0.002) {
+    // re-entry: nothing else is burning, so the plasma gets the pass to itself
+    vec3 pd = uQRot * rd, g = vec3(0.0);
+    vec2 B = boxHit(uQCam, 1.0 / (pd + vec3(1e-7)), vec3(-30.0, -48.0, -uQ.z * 3.2), vec3(30.0, 64.0, 9.0));
+    B.y = min(B.y, tScene);
+    float s = B.x, far = 0.0, w = 1e-5, grain = 1.0 + 0.0012 * B.x;
+    for (int i = 0; i < 220 && s < B.y; i++) {
+      vec3 p = uQCam + pd * s;
+      float dn = max(-p.z, 0.0);
+      // fine beside the hull, coarser down the wake and in empty air
+      float dt = min(grain * clamp(0.30 * shipDist(p), 0.14, 0.45 + 0.030 * dn), B.y - s + 1e-3);
+      if (i == 0) dt *= jit;
+      vec3 e = plasmaField(p + pd * dt * (jit - 0.5));
+      g += e * dt; float k = e.r * dt; far += s * k; w += k;
+      s += dt;
+    }
+    outColor = vec4(g * 0.26, 1.0);
+    outDist = vec4(w > 2e-5 ? far / w : min(tScene, 1e5), 0.0, 0.0, 1.0);
+    return;
+  }
   vec3 L = vec3(0.0);
   float T = 1.0, t = 1e9, end = 0.0, seen = 0.0, seenW = 1e-5;
   if (C.y > C.x) { t = C.x; end = C.y; }

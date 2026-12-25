@@ -68,9 +68,12 @@ export class VolumetricPass extends Pass {
     this.past = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false }));
     this.live = false; // set for playback on screen; recorded frames must not depend on the one before
     this.fresh = true;
+    this.toShip = new THREE.Matrix4();
     this.u = {
       ...field,
       uFrame: { value: 0 },
+      uQ: { value: v4() }, uQRot: { value: new THREE.Matrix3() }, uQDir: { value: new THREE.Vector3(0, 0, -1) }, uQCam: { value: new THREE.Vector3() },
+      
       tDepth: { value: null }, uCam: { value: new THREE.Vector3() },
       uCx: { value: new THREE.Vector3() }, uCy: { value: new THREE.Vector3() }, uCz: { value: new THREE.Vector3() },
       uLogFar: { value: 1 }, uSteps: { value: steps },
@@ -154,6 +157,7 @@ export class VolumetricPass extends Pass {
     this.u.uCx.value.set(e[0], e[1], e[2]).multiplyScalar(ty * cam.aspect);
     this.u.uCy.value.set(e[4], e[5], e[6]).multiplyScalar(ty);
     this.u.uCz.value.set(-e[8], -e[9], -e[10]);
+    if (u.uQ.value.x > 0) u.uQCam.value.copy(u.uCam.value).applyMatrix4(this.toShip); // in full precision, 70 km up
     // three's logarithmic depth: z = log2(1 + w) / log2(far + 1)
     this.u.uLogFar.value = this.cu.uLogFar.value = 1 / Math.log2(cam.far + 1);
     this.u.tDepth.value = this.cu.tDepth.value = readBuffer.depthTexture;
