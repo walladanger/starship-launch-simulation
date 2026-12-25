@@ -11,6 +11,7 @@ import { createOcean } from '../viewer/ocean/index.js';
 import { FLIGHT, shipAt, showTimeOf } from '../viewer/flight.js';
 import { makeMaterials } from '../viewer/materials.js';
 import { buildShip } from '../viewer/model.js';
+import { makeSkin } from '../viewer/vehicle/skin.js';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true, preserveDrawingBuffer: true });
 renderer.debug.onShaderError = (gl, p, v, f) => { window.ERR = gl.getShaderInfoLog(v) + gl.getShaderInfoLog(f); console.error(window.ERR); };
@@ -42,7 +43,8 @@ comp.addPass(new RenderPass(scene, cam));
 comp.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.2, 0.55, 1.15));
 comp.addPass(new OutputPass());
 const sea = createOcean({ renderer, scene, sunDir, rng: mulberry32(5), shipAt, touchdown: showTimeOf(FLIGHT.touchdown) });
-const ship = buildShip(makeMaterials(mulberry32(3)), mulberry32(4)).group;
+const rng = mulberry32(4);
+const ship = buildShip({ ...makeMaterials(mulberry32(3)), ...makeSkin(rng) }, rng).group;
 scene.add(ship);
 window.sea = sea; window.THREE = THREE; window.scene = scene;
 window.shot = (o) => {
