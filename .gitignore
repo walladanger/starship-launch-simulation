@@ -4,6 +4,7 @@ node_modules/
 renders/anim/
 renders/raw/
 renders/cycles/
+renders/fx/
 tools/georef_out/
 
 # local tooling noise

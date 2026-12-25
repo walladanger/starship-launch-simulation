@@ -79,8 +79,10 @@ const PHASES = [
 /* [t, camera params; follow:'booster'|'ship' anchors tx/tz/look to the vehicle] */
 const CAMS = [
   [-12, { az: 150, el: 5, dist: 280, look: 55, fov: 34, tx: -12, tz: -6 }],
-  [-2, { az: 142, el: 7, dist: 230, look: 70, fov: 32, tx: -12, tz: -6 }],
-  [8, { az: 120, el: 16, dist: 560, look: 130, fov: 34, follow: 'booster' }],
+  [-4, { az: 142, el: 5, dist: 250, look: 62, fov: 34, tx: -12, tz: -6 }],
+  // back off faster than the smoke, which swallows anything within 400 m
+  [2, { az: 128, el: 4, dist: 760, look: 105, fov: 30, tx: 0, tz: 0 }],
+  [9, { az: 116, el: 8, dist: 980, look: 70, fov: 33, follow: 'booster' }],
   [26, { az: 100, el: 18, dist: 950, look: 150, fov: 35, follow: 'booster' }],
   [48, { az: 78, el: 12, dist: 2100, look: 170, fov: 36, follow: 'booster' }],
   [70, { az: 64, el: 9, dist: 2600, look: 190, fov: 37, follow: 'booster' }],
@@ -212,7 +214,7 @@ export function broadcastFrame(t) {
 }
 
 export function createLaunchAnim(ctx) {
-  const { booster, ship, plumeB, plumeS, plasma, smoke, boiloff, earth, dome, water, applyCam, view, dirtyFn, shakeFn } = ctx;
+  const { booster, ship, plasma, boiloff, earth, dome, water, applyCam, view, dirtyFn, shakeFn, fx } = ctx;
 
   const S = { playing: false, t: -12, dur: 195, free: !!ctx.free, ended: false };
 
@@ -367,10 +369,6 @@ export function createLaunchAnim(ctx) {
 
     booster.position.set(b.east, b.alt, 0);
     booster.rotation.z = -b.pitch * D2R;
-    plumeB.setPlume(b.alt, b.thr, {
-      start: t <= 0 ? 0 : Math.min(t / 2.2, 1), // 33-engine ignition sequence
-      flick: t,
-    });
 
     if (t < 100) {
       // pre-separation the ship rides the booster: its base sits BOOSTER_H
@@ -384,10 +382,6 @@ export function createLaunchAnim(ctx) {
       ship.group.position.set(s.east, s.alt, 0);
       ship.group.rotation.z = -s.pitch * D2R;
     }
-    plumeS.setPlume(s.alt, s.thr, {
-      start: t <= 100 ? 0 : Math.min((t - 100) / 1.5, 1),
-      flick: t,
-    });
     if (boiloff) {
       boiloff.setBoiloff(t < -8 ? 0 : t < -3 ? (t + 8) / 5 : t < 8 ? 1 - Math.max(0, (t - 4) / 6) : 0);
     }
@@ -397,9 +391,15 @@ export function createLaunchAnim(ctx) {
     const pf = t < 158 ? 0 : t < 172 ? Math.min(1, (t - 158) / 6) : t < 180 ? 1 - (t - 172) / 10 : 0;
     plasma.setPlasma(Math.max(0, pf) * (s.thr > 0 ? 0.3 : 1));
 
-    // pad steam: builds during count, dies as the vehicle clears the area
-    const fade = t < -8 ? 0 : t < -3 ? (t + 8) / 5 : t < 70 ? 1 : Math.max(0, 1 - (t - 70) / 25);
-    smoke.setFade(fade);
+    // flame, ground cloud, debris and engine steering all live in viewer/fx
+    if (fx) {
+      fx.update({
+        t,
+        booster: { alt: b.alt, thr: b.thr, pitchAt: (x) => vehicleAt(BOOSTER, x).pitch * D2R },
+        ship: { alt: s.alt, thr: s.thr, pitchAt: (x) => vehicleAt(SHIP, x).pitch * D2R },
+        altAt: (x) => vehicleAt(BOOSTER, x).alt,
+      });
+    }
 
     const pi = phaseIndex(t);
 

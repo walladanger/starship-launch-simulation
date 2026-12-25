@@ -18,6 +18,7 @@ import { mulberry32, makeMaterials } from '../materials.js';
 import { makeSkyTexture, makeSkyDome, SUN } from '../sky.js';
 import { buildWorld, STACK_TOP, SHIP_BASE, OLM_TOP, BOOSTER_H, SHIP_H } from '../model.js';
 import { createLaunchAnim } from '../anim.js';
+import { createLaunchFx } from '../fx/index.js';
 
 const P = new URLSearchParams(location.search);
 const SHOT = P.get('shot') === '1';
@@ -50,6 +51,7 @@ let bloomOn = P.get('bloom') !== '0';
 let WORLD = null;
 let TILE_GEO = [];
 let TILE_SHELL = null;
+let FX = null; // volumetric flame, smoke and debris (?anim=1, ?launch=1)
 let ANIM = null; // launch-cycle animation (?anim=1)
 const view = {
   az: num('az', 0),
@@ -394,9 +396,34 @@ function init() {
     catch: P.get('catch') === '1',
     launch: P.get('launch') === '1',
     anim: P.get('anim') === '1',
+    meshFx: P.get('export') === 'glb',
   });
   scene.add(world.root);
   window.__tiles = world.tiles;
+
+  // camera first: the volumetric flame/smoke pass and the animation both use it
+  camera = new THREE.PerspectiveCamera(18, window.innerWidth / window.innerHeight, 1.0, 3000000);
+  if (P.get('export') !== 'glb' && (P.get('anim') === '1' || P.get('launch') === '1')) {
+    FX = createLaunchFx({
+      renderer, scene, camera, sunDir,
+      rng: mulberry32(33),
+      booster: { group: world.booster, gimbals: world.booster.userData.gimbals },
+      ship: { group: world.ship.group, gimbals: world.ship.gimbals },
+      scale: num('fxq', 0.6), // share of screen resolution: 1 = sharpest
+      steps: num('fxsteps', 80),
+      propellant: P.get('prop') || 'methalox', // methalox | kerolox | hydrolox
+    });
+    window.BRAIN.fx = FX;
+    if (P.get('launch') === '1') {
+      const alt = world.booster.position.y;
+      FX.update({
+        t: num('fxt', 7.5),
+        booster: { alt, thr: 1, pitchAt: () => 0 },
+        ship: { alt, thr: 0, pitchAt: () => 0 },
+        altAt: () => alt,
+      });
+    }
+  }
 
   // launch-cycle animation: deterministic seek(t), webcast HUD, auto camera
   if (P.get('anim') === '1') {
@@ -416,10 +443,8 @@ function init() {
     ANIM = createLaunchAnim({
       booster: world.booster,
       ship: world.ship,
-      plumeB: world.plumeB,
-      plumeS: world.plumeS,
+      fx: FX,
       plasma: world.plasma,
-      smoke: world.smoke,
       boiloff: world.boiloff,
       earth: world.earth,
       dome,
@@ -464,11 +489,15 @@ function init() {
   }
 
   // ---------------- camera
-  camera = new THREE.PerspectiveCamera(18, window.innerWidth / window.innerHeight, 1.0, 3000000);
   applyCam();
 
   // ---------------- post
-  composer = new EffectComposer(renderer);
+  // half-float colour plus a readable depth texture for the volumetric pass
+  const sceneRT = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, {
+    type: THREE.HalfFloatType,
+    depthTexture: new THREE.DepthTexture(window.innerWidth, window.innerHeight, THREE.FloatType),
+  });
+  composer = new EffectComposer(renderer, sceneRT);
   composer.setPixelRatio(1);
   composer.setSize(window.innerWidth, window.innerHeight);
   // SSAOPass renders the scene itself (OUTPUT.Default), so it replaces the
@@ -484,6 +513,7 @@ function init() {
   } else {
     composer.addPass(new RenderPass(scene, camera));
   }
+  if (FX) composer.addPass(FX.pass);
   const bloom = new UnrealBloomPass(
     new THREE.Vector2(window.innerWidth, window.innerHeight),
     0.20,
