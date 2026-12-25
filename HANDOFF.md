@@ -106,6 +106,7 @@ in the address bar for the flight.
 20. `render.py` re-shows scenery for every shot; objects the volumes replace carry `fx_replaced` so they stay hidden.
 21. **Never animate smoke by sliding noise and wrapping it back** (the usual two-phase flow loop): every wrap reads as a jolt. Use the layers from `smokeLayers`. If `cloudAt` changes shape, `tools/fxtest.mjs` checks that nothing jumps.
 22. `VolumetricPass.live` must stay off for recorded frames, or each frame depends on the one before.
+23. A burn on a few engines (`P.c.x` near 1) is drawn as separate jets, not as one merged plume. Change both looks when changing the flame.
 
 ## Flight profile (anim.js)
 

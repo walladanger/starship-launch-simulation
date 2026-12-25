@@ -65,9 +65,11 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
     // about 1.7x the 71 m booster at sea level, about 4x in thin air
     const len = deq * (16.5 + 26 * Math.pow(1 - air, 1.6)) * (0.45 + 0.55 * thr);
     const cellBig = jet.cell * deq * 0.62; // merged jet is part-mixed, so shorter than ideal
+    const lit3 = rings.reduce((a, r, k) => a + r[0] * lit[k], 0);
+    P.c.x = Math.min(Math.max((8 - lit3) / 4, 0), 1) * (rings.length === 3 || air > 0.5 ? 1 : 0.4);
     P.lit.w = Math.min(1, 0.25 + 0.75 * share) * Math.min(1, share * 4);
     P.a.set(len, thr, jet.expansion, air);
-    const bound = reach * jet.expansion * 1.25 + 0.12 * len + Math.hypot(gx, gz) * len + 2;
+    const bound = reach * jet.expansion * 1.25 + 0.12 * len + Math.hypot(gx, gz) * len + 2 + 0.55 * len * Math.pow(1 - air, 6);
     P.b.set(jet.cell * re * 2, reach, cellBig, bound);
     P.gim.set(gim[0], gim[1], gx, gz);
     group.updateMatrixWorld(true);
