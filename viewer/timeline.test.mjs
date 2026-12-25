@@ -1,12 +1,13 @@
 // The flight script imports the broadcast fonts, so it is bundled before import.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
 import esbuild from 'esbuild';
 import { EVENTS, arcPosition, eventsFor, formatClock, stageAt } from './timeline.js';
 
 const { outputFiles } = await esbuild.build({
-  entryPoints: [new URL('./anim.js', import.meta.url).pathname],
-  bundle: true, format: 'esm', write: false, loader: { '.woff2': 'empty' },
+  entryPoints: [fileURLToPath(new URL('./anim.js', import.meta.url))],
+  bundle: true, format: 'esm', write: false, logLevel: 'error', loader: { '.woff2': 'empty', '.jpg': 'empty', '.bin': 'empty' },
 });
 const { broadcastFrame } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`

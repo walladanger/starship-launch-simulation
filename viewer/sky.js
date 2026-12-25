@@ -144,7 +144,7 @@ export function makeSkyDome(THREE, sun = SUN) {
       mid: { value: new THREE.Color('#2f6ba8') },
       horizon: { value: new THREE.Color('#c6d9e6') },
       haze: { value: new THREE.Color('#efe9d8') },
-      ground: { value: new THREE.Color('#5b5442') },
+      ground: { value: new THREE.Color('#aab0b0') }, // haze past the last ground mesh
       sunCol: { value: new THREE.Color('#fff4dd') },
     },
     vertexShader: `

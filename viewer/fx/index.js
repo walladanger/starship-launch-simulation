@@ -100,10 +100,9 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
     steer(ship.gimbals, h.on ? gs : [0, 0]);
 
     const c = cloudAt(t);
-    const cx = t > 150 ? -38 : 0;
     U.uCloud.value.set(c.radius, c.height, c.density, c.dust);
     U.uCloudB.value.set(c.age, c.grow, c.lift, c.dome);
-    U.uCloudC.value.set(cx, 0, c.drift[0], c.drift[1]);
+    U.uCloudC.value.set(0, 0, c.drift[0], c.drift[1]);
 
     // flame reaching the pad spreads sideways as a sheet of fire
     const e = booster.group.matrixWorld.elements;

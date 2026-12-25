@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HEX_PATCH } from './materials.js';
 import { buildStarbase } from './site.js';
+import { setTowerArms, setTowerQD } from './tower.js';
 import { buildPlume, buildPadSmoke, buildPlasma, buildBoiloff } from './launchfx.js';
 import { buildEarth } from './earth.js';
 
@@ -792,7 +793,12 @@ function buildOLM(MAT) {
 export function buildWorld(MAT, rng, opts = {}) {
   const root = new THREE.Group();
 
-  root.add(buildStarbase(MAT, rng));
+  const site = buildStarbase(MAT, rng);
+  root.add(site);
+  const tower = site.getObjectByName('Tower1');
+  if (opts.catch) setTowerArms(tower, 0);
+  if (opts.catch || opts.launch) setTowerQD(tower, 1);
+  setTowerQD(site.getObjectByName('Tower2'), 1); // nothing stacked there
 
   const olm = buildOLM(MAT);
   root.add(olm);
@@ -864,6 +870,6 @@ export function buildWorld(MAT, rng, opts = {}) {
 
   return {
     root, tiles: ship.tiles, tileMeshes: ship.tileMeshes, tileShell: ship.tileShell,
-    booster, ship, plumeB, plumeS, plasma, smoke, boiloff, earth,
+    booster, ship, plumeB, plumeS, plasma, smoke, boiloff, earth, tower,
   };
 }
