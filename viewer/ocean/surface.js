@@ -143,7 +143,9 @@ export function createSurface({ waves, wash, shared, rng, sky }) {
         vRest = rest; vPos = transformed; vLift = push.y;`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
-        ${sky ? sky.GLSL : ''}
+        ${sky ? `${sky.GLSL}
+        uniform vec4 uCloud; uniform vec3 uShade;
+        ${sky.SUNLIT_GLSL}` : ''}
         uniform sampler2D uFoamTex;
         uniform float uSeaT; uniform vec4 uShip; uniform vec4 uShipAxis; uniform vec4 uFlame;${sky ? '' : ' uniform vec3 uSunDir;'}
         ${SEA_GLSL}${HULL_GLSL}${TANK_GLSL}${COAST_GLSL}
@@ -271,6 +273,13 @@ export function createSurface({ waves, wash, shared, rng, sky }) {
         outgoingLight += gGlow * mix(pow(1.0 - max(dot(fn, V), 0.0), 4.0) * 0.8 + 0.02, 1.0, gFoam);
         // a glint can outshine the camera a thousand times; cap it or the glow turns to blocks
         outgoingLight = min(outgoingLight, vec3(5.0));
+        ${sky ? `
+        // A cloud takes the sun off the water but leaves the sky mirrored in it,
+        // which is most of what the sea shows. The sky pass darkens whatever lies
+        // under a cloud as if it were dry land (sky/pass.js), so undo that here.
+        float lit = sunlit(vPos * 1e-3);
+        outgoingLight = max(outgoingLight - (reflectedLight.directDiffuse + reflectedLight.directSpecular) * (1.0 - lit), vec3(0.0));
+        outgoingLight /= mix(uShade, vec3(1.0), lit);` : ''}
         #include <opaque_fragment>`);
     if (!s.fragmentShader.includes('skyRadiance(R)') && !s.fragmentShader.includes('vec3 mir')) throw new Error('sea shader: three.js changed its chunks');
   };

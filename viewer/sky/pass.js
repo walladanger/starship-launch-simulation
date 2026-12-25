@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { quadMat } from './atmosphere.js';
-import { CLOUD_GLSL, SHADOW_KM } from './clouds.js';
+import { CLOUD_GLSL, SUNLIT_GLSL } from './clouds.js';
 
 const VIEW = /* glsl */ `
 uniform vec3 uCam, uCx, uCy, uCz; // camera position km, basis scaled by tan(half fov)
@@ -20,16 +20,7 @@ float sceneKm(vec2 uv, float rl) {
   float z = texture(tDepth, uv).r;
   return z >= 0.999999 ? 1e9 : (exp2(z / uLogFar) - 1.0) * rl * 1e-3;
 }
-uniform sampler2D tShadow;
-uniform vec2 uShadowAt;
-float sunlit(vec3 p) { // cloud shadow at a world point, km
-  float sy = max(uSunDir.y, 0.04);
-  vec2 g = (p.xz - uSunDir.xz / sy * p.y - uShadowAt) / ${SHADOW_KM}.0;
-  vec2 e = smoothstep(0.5, 0.42, abs(g));
-  float in1 = e.x * e.y * smoothstep(uCloud.y + uCloud.z * 0.5, uCloud.y, p.y);
-  return in1 <= 0.0 ? 1.0 : mix(1.0, texture(tShadow, g + 0.5).r, in1);
-}
-// where the ray crosses the low cloud layer: x start, y end
+${SUNLIT_GLSL}// where the ray crosses the low cloud layer: x start, y end
 vec2 layer(vec3 d) {
   vec2 a = shell(uR, uCamH, d.y, uCloud.y), b = shell(uR, uCamH, d.y, uCloud.y + uCloud.z);
   vec2 g = shell(uR, uCamH, d.y, 0.0);
