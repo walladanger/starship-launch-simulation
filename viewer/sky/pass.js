@@ -244,6 +244,11 @@ export class ScenePass extends Pass {
     this.rt = new THREE.WebGLRenderTarget(1, 1, { samples, type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(1, 1, THREE.FloatType) });
   }
   setSize(w, h) { this.rt.setSize(w, h); }
+  setSamples(n) {
+    if (this.rt.samples === n) return;
+    this.rt.samples = n;
+    this.rt.dispose(); // made again, with the new count, at the next draw
+  }
   render(renderer) {
     renderer.setRenderTarget(this.rt);
     renderer.clear();
@@ -274,6 +279,12 @@ export class SkyPass extends Pass {
     this.at = new THREE.Vector3();
     this.m = new THREE.Matrix4();
     this.still = new THREE.Matrix4();
+  }
+
+  /** Takes effect at the next setSize. */
+  setQuality({ scale, steps }) {
+    this.scale = scale;
+    this.mu.uSteps.value = steps;
   }
 
   setSize(w, h) {

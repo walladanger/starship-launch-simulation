@@ -63,9 +63,11 @@ export function createPictures({ renderer, camera, composer, fx, addScene, prepa
     comp.setSize(w, h);
   }
 
-  // three measures viewports from the bottom of the canvas
-  function blit(comp, r) {
-    const y = renderer.domElement.height - r.y - r.h;
+  // three measures viewports from the bottom of the canvas, in CSS pixels
+  function blit(comp, px) {
+    const k = renderer.getPixelRatio();
+    const r = scaled(px, 1 / k);
+    const y = renderer.domElement.height / k - r.y - r.h;
     renderer.setRenderTarget(null);
     renderer.setViewport(r.x, y, r.w, r.h);
     renderer.setScissor(r.x, y, r.w, r.h);
@@ -73,11 +75,16 @@ export function createPictures({ renderer, camera, composer, fx, addScene, prepa
     copy.material.uniforms.tex.value = comp.readBuffer.texture;
     copy.render(renderer);
     renderer.setScissorTest(false);
-    renderer.setViewport(0, 0, renderer.domElement.width, renderer.domElement.height);
+    renderer.setViewport(0, 0, renderer.domElement.width / k, renderer.domElement.height / k);
   }
 
-  /** p: { main: rect, second: rect | null, layout, view, vehicle } */
-  function render(p) {
+  const scaled = (r, k) => ({ x: r.x * k, y: r.y * k, w: r.w * k, h: r.h * k });
+  const whole = (r) => ({ x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.w), h: Math.round(r.h) });
+
+  /** css: { main: rect, second: rect | null, layout, view, vehicle }, in CSS pixels */
+  function render(css) {
+    const dpr = renderer.getPixelRatio();
+    const p = { ...css, main: whole(scaled(css.main, dpr)), second: css.second && whole(scaled(css.second, dpr)) };
     const split = p.second && p.layout === 'split';
     resize('main', composer, p.main.w, p.main.h);
     composer.renderToScreen = !split;
@@ -117,5 +124,5 @@ export function createPictures({ renderer, camera, composer, fx, addScene, prepa
     blit(comp2, p.second);
   }
 
-  return { render, invalidate: () => { size.main = ''; } };
+  return { render, invalidate: () => { size.main = size.second = drawn = ''; } };
 }

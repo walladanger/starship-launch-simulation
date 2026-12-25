@@ -86,7 +86,9 @@ const CAMS_BARGE = [
 /* The tower ending: Tower 1 stands at x -30, Tower 2 at x -376. */
 const T2 = { tx: -363, tz: 11 };
 const CAMS_TOWER = [
-  ...CAMS,
+  // no booster catch on the way up in this ending: one long shot of the ship,
+  // staying on its sunlit side
+  ...CAMS.filter(([t]) => t < 339 || t >= 400).map(([t, c]) => (t === 400 ? [t, { ...c, cut: false }] : [t, c])),
   [646.9, { az: 24, el: 10, dist: 330, fov: 34, follow: 'ship' }],
   // the arms start up from the foot of the tower
   [647, { az: 62, el: -6, dist: 105, look: 22, fov: 46, tx: -366, tz: 4, cut: true }],
@@ -118,6 +120,9 @@ const CAMS_TOWER = [
 ];
 const FILMS = { barge: CAMS_BARGE, tower: CAMS_TOWER };
 const film = () => FILMS[landing];
+
+/** The camera list of an ending, for the tests. */
+export const filmOf = (id) => FILMS[id];
 
 /** Show times where the film really cuts to another shot, in the ending on show. */
 export const cutsNow = () => film().filter(([, c]) => c.cut).map(([t]) => t);
@@ -190,7 +195,7 @@ export function broadcastFrame(t) {
 }
 
 export function createLaunchAnim(ctx) {
-  const { booster, ship, boiloff, earth, tower, tower2, olm, water, applyCam, view, dirtyFn, shakeFn, fx, setFly, flyHeight, flyVehicle, placeCam, sea } = ctx;
+  const { booster, ship, boiloff, earth, tower, tower2, olm, water, applyCam, view, dirtyFn, shakeFn, fx, setFly, flyHeight, flyVehicle, placeCam, sea, quality } = ctx;
 
   const S = { playing: false, t: T_START, dur: T_END, free: !!ctx.free, ended: false, rate: 1, fly: false, layout: 'pip', pin: null, view: 'film' };
 
@@ -257,6 +262,7 @@ export function createLaunchAnim(ctx) {
     };
     bar.addMenu({ id: 'views', group: 'camera', icon: 'views', label: 'Camera views (1 to 0)', items: () => api.views, current: () => S.view, onPick: setView });
     bar.addMenu({ id: 'landing', group: 'camera', icon: 'landing', label: 'Choose the landing', items: () => LANDINGS, current: () => landing, onPick: chooseLanding });
+    if (quality) bar.addMenu({ id: 'quality', group: 'screen', icon: 'quality', label: 'Picture quality', key: 'F4', items: () => quality.levels, current: quality.current, onPick: quality.pick });
     // end-of-mission overlay
     hud.replay = chip(
       'position:absolute;top:42%;left:50%;transform:translateX(-50%);font-size:24px;font-weight:700;pointer-events:auto;cursor:pointer;user-select:none;display:none;padding:12px 26px;border-radius:6px;border:1px solid rgba(255,90,60,.55);background:rgba(8,10,14,.78);letter-spacing:.18em'

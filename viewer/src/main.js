@@ -21,6 +21,7 @@ import { createLaunchAnim } from '../anim.js';
 import { groundY, setGroundCurve } from '../terrain.js';
 import { createLaunchFx } from '../fx/index.js';
 import { aimCamera, createPictures } from '../views.js';
+import { LEVELS, levelOf, nextLevel, settingsFor, savedLevel, saveLevel } from '../quality.js';
 import { createOcean } from '../ocean/index.js';
 import { seaOn } from '../ocean/coast.js';
 import { FLIGHT, landing, setLanding, shipAt, showTimeOf } from '../flight.js';
@@ -70,6 +71,10 @@ let SEA = null; // ocean and landing barge (?anim=1)
 let shadowAt = 'pad'; // where the sun's shadow map is aimed, see aimSun()
 let LIFE = null; // birds and drones (?life=0 leaves them out)
 let FOLLOW = null; // camera that flies beside one of them (B)
+// recorded pictures never depend on what someone picked in the menu
+let quality = levelOf(P.get('quality') || (SHOT ? 'high' : savedLevel())).id;
+let Q = settingsFor(quality, P);
+const skyViews = []; // each picture's scene and cloud passes
 let lifeClock = num('lifet', 40); // seconds; stands still in ?shot=1
 const view = {
   az: num('az', 0),
@@ -184,7 +189,7 @@ function showFlyHelp() {
     ['W A S D', 'move'], ['E / Q', 'up / down'], ['Drag', 'look around'],
     ['Scroll', `speed: ${v < 10 ? v.toFixed(1) : Math.round(v)} m/s`], ['Shift', 'faster'],
     ['G', `ride with rocket: ${who}`], ['P', 'play / pause'], ['T', 'speed'],
-    ['1 to 0', 'named cameras'], ['K', 'next sky'],
+    ['1 to 0', 'named cameras'], ['K', 'next sky'], ['F4', 'picture quality'],
     ['X', 'swap ship and booster'], ['L', 'small picture / side by side'],
     ['B', 'follow birds and drones'],
     ['H', 'hide the graphics'], ['V', 'leave fly camera'],
@@ -336,6 +341,10 @@ function installWalk() {
     const t = e.target;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
     const k = e.key.toLowerCase();
+    if (k === 'f4' && !e.repeat && !e.altKey) {
+      e.preventDefault();
+      return pickQuality(nextLevel(quality));
+    }
     if (k === 'v') {
       setWalk(!walk.on);
       return;
@@ -413,7 +422,7 @@ function init() {
     logarithmicDepthBuffer: true, // the planet is 637 km in radius — linear depth dies at that range
   });
   renderer.info.autoReset = false;
-  renderer.setPixelRatio(1);
+  renderer.setPixelRatio(pixelRatio());
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -436,7 +445,7 @@ function init() {
   sunLight.target.position.set(0, 60, 0);
   sunLight.castShadow = true;
   const sc = sunLight.shadow;
-  sc.mapSize.set(4096, 4096);
+  sc.mapSize.set(Q.shadows, Q.shadows);
   sc.camera.left = -235;
   sc.camera.right = 235;
   sc.camera.top = 275;
@@ -477,8 +486,8 @@ function init() {
       rng: mulberry32(33),
       booster: { group: world.booster, gimbals: world.booster.userData.gimbals },
       ship: { group: world.ship.group, gimbals: world.ship.gimbals },
-      scale: num('fxq', 0.6), // share of screen resolution: 1 = sharpest
-      steps: num('fxsteps', 80),
+      scale: Q.smoke, // share of screen resolution: 1 = sharpest
+      steps: Q.smokeSteps,
       propellant: P.get('prop') || 'methalox', // methalox | kerolox | hydrolox
     });
     window.BRAIN.fx = FX;
@@ -536,6 +545,7 @@ function init() {
       // a camera that stands or flies on its own sees the sky of its own height
       flyHeight: () => (walk.on || FOLLOW?.state.on || (ANIM && ANIM.state.view !== 'film' && !ANIM.state.free) ? camera.position.y : null),
       placeCam,
+      quality: { levels: LEVELS.map((l) => ({ id: l.id, name: `${l.name}: ${l.about}` })), current: () => quality, pick: pickQuality },
       flyVehicle: () => ((walk.ride || nearestVehicle()) === WORLD.booster ? 'booster' : 'ship'),
       dirtyFn: () => {
         dirty = true;
@@ -595,7 +605,7 @@ function init() {
   composer = new EffectComposer(renderer);
   composer.setPixelRatio(1);
   composer.setSize(window.innerWidth, window.innerHeight);
-  glarePass = addScene(composer, camera, FX && FX.pass, { scale: num('skyq', 0.5), steps: num('skysteps', 48) });
+  glarePass = addScene(composer, camera, FX && FX.pass);
   const bloom = new UnrealBloomPass(
     new THREE.Vector2(window.innerWidth, window.innerHeight),
     0.20,
@@ -607,7 +617,7 @@ function init() {
   if (ANIM) {
     PICTURES = createPictures({
       renderer, camera, composer, fx: FX, steady: SHOT,
-      addScene: (comp, cam, fxPass) => addScene(comp, cam, fxPass, SHOT ? {} : { scale: 0.35, steps: 28 }),
+      addScene: (comp, cam, fxPass) => addScene(comp, cam, fxPass, !SHOT),
       prepare: (cam, picture) => {
         ANIM.api.updateSky(picture ? picture.vehicle : null);
         setSurroundings(cam, !picture, picture ? picture.second.h : renderer.domElement.height);
@@ -667,6 +677,8 @@ function init() {
   window.BRAIN.sky = SKY;
   window.BRAIN.skies = Object.fromEntries(Object.entries(SKIES).map(([k, v]) => [k, v.label]));
   window.BRAIN.setSky = setSky;
+  window.BRAIN.quality = () => ({ level: quality, ...Q, smokeNow: FX ? FX.pass.scale : null, pixelRatio: renderer.getPixelRatio() });
+  window.BRAIN.setQuality = pickQuality;
   window.BRAIN.option = (k, v) => {
     if (k === 'bloom') {
       bloomOn = !!v;
@@ -889,10 +901,62 @@ function aimSun(where) {
   placeSun();
 }
 
+function cloudQuality(inset) {
+  const { clouds, cloudSteps } = inset ? Q.inset : Q;
+  return { scale: clouds, steps: cloudSteps };
+}
+function pixelRatio() {
+  return SHOT ? 1 : Math.min(Math.max(window.devicePixelRatio || 1, 1), Q.pixels);
+}
+
+/** Switch the picture quality while everything keeps running. */
+function setQuality(id) {
+  quality = levelOf(id).id;
+  Q = settingsFor(quality, P);
+  if (FX) FX.setQuality({ scale: Q.smoke, steps: Q.smokeSteps, adapts: Q.adapts });
+  for (const v of skyViews) {
+    v.scenePass.setSamples(Q.edges);
+    v.clouds.setQuality(cloudQuality(v.inset));
+  }
+  const s = sunLight.shadow;
+  if (s.mapSize.x !== Q.shadows) {
+    s.mapSize.set(Q.shadows, Q.shadows);
+    if (s.map) s.map.dispose();
+    s.map = null; // made again at the new size
+  }
+  onResize();
+  const pick = document.getElementById('quality');
+  if (pick) pick.value = quality;
+}
+function pickQuality(id) {
+  setQuality(id);
+  saveLevel(quality);
+  showToast(`Quality: ${levelOf(quality).name}`, levelOf(quality).about);
+}
+
+let toast = null;
+function showToast(title, text) {
+  if (!toast) {
+    toast = document.createElement('div');
+    toast.id = 'toast';
+    toast.setAttribute('role', 'status');
+    toast.style.cssText = 'position:fixed;left:50%;top:70px;transform:translateX(-50%);z-index:70;padding:9px 16px;border-radius:6px;' +
+      'background:rgba(8,10,14,.8);color:#e9edf2;font:14px/1.4 "Segoe UI",system-ui,sans-serif;text-align:center;pointer-events:none';
+    document.body.appendChild(toast);
+  }
+  const b = document.createElement('b');
+  b.textContent = title;
+  toast.replaceChildren(b, document.createElement('br'), text);
+  toast.style.display = '';
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => { toast.style.display = 'none'; }, 3000);
+}
+
 /** First passes of a picture: the scene, clouds and haze, flame and smoke, glare.
  *  Returns the glare pass; call its aim() before each draw. */
-function addScene(comp, cam, fxPass, options) {
-  const [scenePass, clouds] = SKY.makePasses(cam, { samples: num('aa', 4), ...options });
+function addScene(comp, cam, fxPass, inset = false) {
+  const [scenePass, clouds] = SKY.makePasses(cam, { samples: Q.edges, ...cloudQuality(inset) });
+  skyViews.push({ scenePass, clouds, inset });
   comp.addPass(scenePass);
   comp.addPass(clouds);
   if (fxPass) {
@@ -973,10 +1037,12 @@ function loop(now) {
 function onResize() {
   const w = window.innerWidth;
   const h = window.innerHeight;
+  const k = pixelRatio(); // changes when the window moves to another screen
+  if (renderer.getPixelRatio() !== k) renderer.setPixelRatio(k);
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
-  composer.setSize(w, h);
+  composer.setSize(w * k, h * k);
   if (PICTURES) PICTURES.invalidate();
   dirty = true;
 }
@@ -1089,6 +1155,10 @@ function wireUI() {
   for (const [k, v] of Object.entries(SKIES)) pick.add(new Option(v.label, k));
   pick.value = P.get('sky') || DEFAULT_SKY;
   pick.onchange = () => { setSky(pick.value); sun.value = SKY.look.az; };
+  const level = document.getElementById('quality');
+  for (const l of LEVELS) level.add(new Option(l.name, l.id));
+  level.value = quality;
+  level.onchange = () => { pickQuality(level.value); level.blur(); };
   const exp = document.getElementById('exp');
   exp.oninput = () => window.BRAIN.option('exposure', parseFloat(exp.value));
 }

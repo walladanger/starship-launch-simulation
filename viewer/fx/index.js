@@ -173,11 +173,18 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
   };
 
   /** The same flame and smoke, drawn for another camera. */
+  const views = [pass];
   const viewFrom = (cam) => {
-    const v = new VolumetricPass(cam, field, { scale, share: U });
+    const v = new VolumetricPass(cam, field, { scale: pass.asked, share: U });
     v.toShip = pass.toShip;
+    views.push(v);
     return v;
   };
+  /** Sharpness of every view; they are redrawn at the new size after a resize. */
+  const setQuality = ({ scale, steps, adapts }) => {
+    U.uSteps.value = steps;
+    for (const v of views) v.setQuality({ scale, adapts });
+  };
 
-  return { pass, update, uniforms: U, prop, bake, viewFrom };
+  return { pass, update, uniforms: U, prop, bake, viewFrom, setQuality };
 }
