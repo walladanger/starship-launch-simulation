@@ -18,6 +18,7 @@ import nearBin from './assets/site/near.bin';
 import prodBin from './assets/site/prod.bin';
 import midBin from './assets/site/mid.bin';
 import farBin from './assets/site/far.bin';
+import { giveWay } from './ocean/coast.js';
 import shrubBin from './assets/site/shrubs.bin';
 
 const IMG = { near: nearImg, prod: prodImg, mid: midImg, far: farImg };
@@ -270,10 +271,11 @@ function apron(side, color, rough) {
   const w = line.length;
   zs.forEach((z, j) => {
     line.forEach((u, i) => {
-      const x = side * u + 0.3186 * z + 590; // the coast, as a straight line
+      // the coast, as a straight line; land and sea overlap and coast.js draws the real shore
+      const x = (side > 0 ? u - 1200 : 1200 - u) + 0.3186 * z + 590;
       const under = inside(t, x, z, -1200);
       const drop = Math.max(0, Math.hypot(x, z) - 25000) ** 2 / (2 * R);
-      pos.push(x, (under ? -14 : -2.6) - drop, z);
+      pos.push(x, (under ? -14 : side > 0 ? -3.4 : -2.6) - drop, z);
       if (!i || !j) return;
       const a = (j - 1) * w + i - 1;
       if (side > 0) idx.push(a, a + w, a + 1, a + 1, a + w, a + w + 1);
@@ -297,9 +299,11 @@ export function buildGround(rng) {
 
   const wide = new THREE.Group();
   wide.name = 'Water'; // anim.js fades this group as the planet takes over
-  wide.add(tierMesh('mid', rng), tierMesh('far', rng));
-
-  wide.add(apron(1, 0x5f7a72, 0.45), apron(-1, 0x77705f, 0.97));
+  const [mid, far, land] = [tierMesh('mid', rng), tierMesh('far', rng), apron(-1, 0xffffff, 0.97)];
+  giveWay(mid.material);
+  giveWay(far.material);
+  giveWay(land.material, true);
+  wide.add(mid, far, apron(1, 0x5f7a72, 0.45), land);
   return { near, wide };
 }
 
