@@ -57,7 +57,9 @@ export const VIEWS = [
     const mid = who === 'ship' ? MIDDLE.ship : f.separated ? MIDDLE.booster : MIDDLE.stack;
     const target = frame(who, [0, mid, 0]);
     const d = who === 'ship' && f.separated ? 125 : f.separated ? 165 : 270;
-    const pos = [target[0] - d * 0.72, target[1] + d * 0.16, target[2] + d * 0.68];
+    // high up it looks down a little, so the Earth is behind the vehicle
+    const rise = 0.16 + 0.34 * smooth(clamp((target[1] - 20000) / 40000, 0, 1));
+    const pos = [target[0] - d * 0.72, target[1] + d * rise, target[2] + d * 0.68];
     pos[1] = Math.max(pos[1], 6);
     return { pos, target, up: [0, 1, 0], fov: 38 };
   } },

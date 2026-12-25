@@ -20,7 +20,7 @@ try {
   p.setDefaultTimeout(200000);
   const errs = [];
   p.on('pageerror', (e) => errs.push(e.stack));
-  await p.goto(`${pathToFileURL(path.join(root, 'starship-viewer.html'))}?anim=1&fly=1&ui=0&fxq=0.4`, { waitUntil: 'commit' });
+  await p.goto(`${pathToFileURL(path.join(root, 'starship-viewer.html'))}?anim=1&fly=1&ui=0&fxq=0.4&skyq=0.25&aa=0`, { waitUntil: 'commit' });
   await p.waitForFunction('window.BRAIN && (BRAIN.ready || BRAIN.error)', null, { polling: 500 });
   assert.equal(await p.evaluate('BRAIN.error'), null);
   const st = () => p.evaluate(() => {
@@ -29,6 +29,8 @@ try {
     return { ...BRAIN.walkState(), t, playing, flying: fly, free, rate, ride };
   });
   const go = (o) => p.evaluate((o) => BRAIN.walkTo({ fly: true, ...o }), o);
+  // slow drawing must not decide the result, so wait for frames, not seconds
+  const frames = async (k) => p.waitForFunction((n) => BRAIN.frames >= n, (await p.evaluate('BRAIN.frames')) + k, { polling: 100 });
   const seek = (t) => p.evaluate((t) => BRAIN.anim.seek(t), t);
   const key = (k) => p.keyboard.press(k);
   const snap = async (n) => { if (shots) { await p.waitForTimeout(1500); await p.screenshot({ path: path.join(shots, `fly-${n}.jpg`), type: 'jpeg' }); } };
@@ -37,7 +39,7 @@ try {
   assert.ok(s.on && s.fly && s.flying && !s.playing && s.t === -12);
   await snap(1);
   await p.keyboard.down('w');
-  await p.waitForTimeout(4000);
+  await frames(8);
   await p.keyboard.up('w');
   let a = await st();
   assert.ok(Math.hypot(a.x - s.x, a.z - s.z) > 5, 'W moves');
@@ -46,7 +48,7 @@ try {
   await go({ x: 40, y: 120, z: 60, yaw: 35, pitch: -10 });
   await snap(2);
   await key('p');
-  await p.waitForTimeout(6000);
+  await frames(8);
   a = await st();
   assert.ok(a.playing && a.t > 5 && a.x === 40 && a.y === 120, 'the camera stays put while the launch plays');
   await key('t');

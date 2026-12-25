@@ -26,6 +26,10 @@ import { FLIGHT, shipAt, showTimeOf } from '../flight.js';
 import { buildLife } from '../life/index.js';
 import { createFollow } from '../life/follow.js';
 
+// Smoothed edges sample a surface slightly outside its triangles, where a
+// highlight can come out thousands of times too bright and flood the picture.
+THREE.ShaderChunk.opaque_fragment = `outgoingLight = clamp(outgoingLight, 0.0, 16.0);\n${THREE.ShaderChunk.opaque_fragment}`;
+
 const P = new URLSearchParams(location.search);
 const SHOT = P.get('shot') === '1';
 const SHOW_UI = P.get('ui') !== '0' && !SHOT;

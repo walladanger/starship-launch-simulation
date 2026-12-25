@@ -10,7 +10,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
-const INSET_SHARPNESS = 1.5; // drawn larger, then scaled down: there is no other anti-aliasing
+const INSET_SHARPNESS = 1.5; // drawn larger, then scaled down, so a small picture stays crisp
 
 /** Point `cam` at view.{tx, look, tz} from the view's angle and distance. */
 export function aimCamera(cam, view, aspect) {
