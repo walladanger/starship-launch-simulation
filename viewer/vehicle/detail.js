@@ -48,7 +48,7 @@ export function createDetail(booster, ship) {
       ship.group.worldToLocal(local);
       local.y -= Math.min(50, Math.max(0, local.y)); // nearest point of the hull axis
       const px = (0.29 / Math.max(local.length() - 4.5, 1)) * pxPerRad;
-      setTiles(px > (tilesNear ? 5.2 : 6)); // a little slack, so it never flickers
+      setTiles(px > (tilesNear ? 6.5 : 7.5)); // a little slack, so it never flickers
     }
 
     // ice and soot follow from where the stages are, never from the clock, so
