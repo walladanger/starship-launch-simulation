@@ -62,6 +62,24 @@ Keys during the launch: `P` play/pause · `T` speed · `[` `]` previous/next eve
 · `1` to `0` named cameras (`viewer/cameras.js`): film, tracking, pad, tower top,
 wide, chase, on the booster, on the ship, engines, ship landing.
 
+## Picture quality (`viewer/quality.js`)
+
+Three levels, picked on the desktop start menu, with the sliders icon during the
+launch, or with `F4` in any scene. The choice is remembered.
+
+| | Performance | High (default) | Ultra |
+|---|---|---|---|
+| smoke and flame sharpness | 40 % | 60 % | 100 %, as in a rendered video |
+| when frames run slow | smoke softens | smoke softens | stays sharp |
+| cloud sharpness | 35 % | 50 % | 75 % |
+| edge smoothing samples | 2 | 4 | 4 |
+| shadow map | 2048 | 4096 | 4096 |
+| scaled Windows displays | drawn at the scaled size | same | drawn at the screen's real resolution |
+
+`?quality=ultra` picks one by address, and `fxq`, `skyq`, `skysteps`, `aa` still
+override single settings. Recordings (`?shot=1`) ignore the menu.
+Check: `node tools/qualitytest.mjs`.
+
 ## Sky, haze and clouds (`viewer/sky/`)
 
 Sky colour is worked out from the real air (Rayleigh, aerosol, ozone), so the

@@ -59,7 +59,8 @@ export class VolumetricPass extends Pass {
   constructor(camera, field, { scale = 0.6, steps = 80, share = null } = {}) {
     super();
     this.camera = camera;
-    this.scale = this.wanted = scale;
+    this.scale = this.wanted = this.asked = scale;
+    this.adapts = true; // pace() may lower the sharpness
     this.held = 0;
     this.avg = 0;
     this.active = false;
@@ -113,10 +114,19 @@ export class VolumetricPass extends Pass {
     this.su.uTexel.value.set(1 / W, 1 / H);
   }
 
+  /** Takes effect at the next setSize. */
+  setQuality({ scale, adapts }) {
+    this.scale = this.wanted = this.asked = scale;
+    this.adapts = adapts;
+    this.settled = false;
+    this.before = null;
+    this.held = this.avg = 0;
+  }
+
   /** Called every live frame. Trades smoke sharpness for a steady frame rate:
    *  slow, clear-cut steps, because every change of size shows a little. */
   pace(dt) {
-    if (!this.active || this.settled || !(dt < 0.25)) return;
+    if (!this.adapts || !this.active || this.settled || !(dt < 0.25)) return;
     this.avg = this.avg ? this.avg + (dt - this.avg) * 0.04 : dt;
     if (++this.held < 50) return;
     if (this.before && this.avg > this.before.avg * 0.95) {

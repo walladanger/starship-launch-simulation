@@ -7,7 +7,7 @@
 <style>
   html, body { margin: 0; height: 100%; }
   body {
-    display: grid; place-content: center; justify-items: start; gap: 10px;
+    display: grid; place-content: safe center; justify-items: start; gap: 10px;
     background: linear-gradient(#05070b 0%, #0d1626 62%, #3a2a26 100%);
     color: #e9edf2; font: 16px/1.45 "Segoe UI", system-ui, sans-serif;
   }
@@ -22,23 +22,66 @@
   button:hover { background: rgba(255,255,255,.15); }
   button:focus-visible { outline: 2px solid #ff8a5c; outline-offset: 2px; }
   button span { display: block; color: #a9b4c0; font-size: 13px; }
-  p { margin: 14px 0 0; color: #a9b4c0; font-size: 13px; }
+  fieldset { display: flex; gap: 0; margin: 8px 0 0; padding: 0; border: 0; width: 420px; }
+  legend { padding: 0 0 6px; color: #a9b4c0; font-size: 13px; }
+  fieldset label { flex: 1; padding: 8px 0; text-align: center; cursor: pointer; font-size: 14px;
+    background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.16); }
+  fieldset label + label { border-left: 0; }
+  fieldset label:first-of-type { border-radius: 8px 0 0 8px; }
+  fieldset label:last-of-type { border-radius: 0 8px 8px 0; }
+  fieldset label:hover { background: rgba(255,255,255,.15); }
+  fieldset label:has(:checked) { background: rgba(255,90,60,.85); }
+  fieldset label:has(:focus-visible) { outline: 2px solid #ff8a5c; outline-offset: 2px; }
+  fieldset input { position: absolute; opacity: 0; }
+  #about { margin: 0; min-height: 1.45em; }
+  p { max-width: 420px; margin: 14px 0 0; color: #a9b4c0; font-size: 13px; }
+  @media (max-height: 760px) {
+    body { gap: 7px; }
+    h1 { margin-bottom: 4px; font-size: 32px; }
+    button { padding: 8px 14px; }
+    p, fieldset { margin-top: 4px; }
+    legend { padding-bottom: 3px; }
+    fieldset label { padding: 5px 0; }
+  }
 </style>
 </head>
 <body>
 <h1>STARSHIP</h1>
 <div class="pair" role="group" aria-label="Watch the launch">
-  <button data-scene="launch" autofocus>Watch: barge landing<span>Booster catch, then Starship on the barge with the launch site on the horizon</span></button>
-  <button data-scene="tower">Watch: double tower catch<span>Two towers catch Starship and the booster at the same moment</span></button>
+  <button data-scene="launch" autofocus>Watch: barge landing<span>Booster catch, then the ship lands at sea</span></button>
+  <button data-scene="tower">Watch: double catch<span>Two towers catch both at the same moment</span></button>
 </div>
 <button data-scene="fly">Fly around the launch<span>Go anywhere, pause, slow it down, ride with the rocket</span></button>
-<button data-scene="walk">Walk around Starbase<span>W A S D to move, F to fly, V to leave walking</span></button>
-<button data-scene="look">Look over the rocket<span>Drag to turn, scroll to zoom</span></button>
+<div class="pair" role="group" aria-label="Explore">
+  <button data-scene="walk">Walk around Starbase<span>W A S D to move, F to fly</span></button>
+  <button data-scene="look">Look over the rocket<span>Drag to turn, scroll to zoom</span></button>
+</div>
+<fieldset>
+  <legend>Picture quality</legend>
+  <label><input type="radio" name="quality" value="performance" />Performance</label>
+  <label><input type="radio" name="quality" value="high" checked />High</label>
+  <label><input type="radio" name="quality" value="ultra" />Ultra</label>
+</fieldset>
+<p id="about"></p>
 <button id="quit">Quit</button>
-<p>F2 menu · F3 frame rate · F11 full screen · N add a note during any scene</p>
+<p>F2 menu · F3 frame rate · F4 quality · F11 full screen · N add a note during any scene</p>
 <p id="gpu"></p>
 <script>
   for (const b of document.querySelectorAll('[data-scene]')) b.onclick = () => shell.open(b.dataset.scene);
+  // the scenes read this choice (viewer/quality.js), and F4 there changes it too
+  const KEY = 'starship.quality';
+  const ABOUT = {
+    performance: 'Fastest. Softer smoke and clouds.',
+    high: 'Sharp. Smoke softens a little if frames run slow.',
+    ultra: 'Smoke as sharp as rendered video. Needs a strong card.',
+  };
+  const levels = [...document.querySelectorAll('[name=quality]')];
+  const about = () => { document.getElementById('about').textContent = ABOUT[levels.find((r) => r.checked).value]; };
+  for (const r of levels) {
+    if (r.value === localStorage.getItem(KEY)) r.checked = true;
+    r.onchange = () => { localStorage.setItem(KEY, r.value); about(); };
+  }
+  about();
   document.getElementById('quit').onclick = () => shell.quit();
   const gl = document.createElement('canvas').getContext('webgl2');
   const info = gl && gl.getExtension('WEBGL_debug_renderer_info');
