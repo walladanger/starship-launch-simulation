@@ -17,7 +17,7 @@ const D2R = Math.PI / 180;
 
 /* [t, east(m), alt(m), pitchDeg(from vertical, toward +X east), throttle,
  *    missionT(s), speedKm/h] */
-const BOOSTER = [
+export const BOOSTER = [
   [-12, 0, 18, 0, 0, -12, 0],
   [-3, 0, 18, 0, 0.25, -3, 0],
   [0, 0, 18, 0, 1, 0, 40],
@@ -38,16 +38,15 @@ const BOOSTER = [
   [195, 0, 27, 0, 0, 420, 0],
 ];
 
-const SHIP = [
-  // stacked on the booster (base at booster alt + 89) until separation
-  [-12, 0, 89, 0, 0, -12, 40],
-  [0, 0, 89, 0, 0, 0, 40],
-  [10, 2, 181, 0, 0, 10, 180],
-  [25, 60, 1471, 18, 0, 34, 850],
-  [45, 900, 11789, 42, 0, 72, 2300],
-  [70, 5800, 42789, 62, 0, 120, 4900],
-  [95, 13600, 64789, 72, 0, 159, 7600],
-  [100, 15450, 60571, 74, 1, 167, 7650], // separation + ignition
+// until separation the ship sits STACK metres up the booster's tilted axis
+const STACK = 71;
+const T_SEPARATION = 100;
+
+export const SHIP = [
+  ...BOOSTER.filter(([t]) => t <= T_SEPARATION).map(([t, east, alt, pitch, , mt, kmh]) => [
+    t, east + STACK * Math.sin(pitch * D2R), alt + STACK * Math.cos(pitch * D2R), pitch,
+    t === T_SEPARATION ? 1 : 0, mt, kmh, // ignition at separation
+  ]),
   [112, 17800, 68000, 70, 1, 200, 8300],
   [130, 25000, 88000, 58, 1, 330, 26800], // SECO
   [131, 25400, 88800, 55, 0, 336, 26900],
@@ -105,6 +104,28 @@ const CAMS = [
 const lerp = (a, b, u) => a + (b - a) * u;
 const smooth = (u) => u * u * (3 - 2 * u);
 
+/* Slope at waypoint i, column k: the Fritsch-Carlson weighted harmonic mean.
+ * Zero at turning points, so the curve never overshoots. The ends run straight,
+ * which keeps the countdown clock at one second per second. */
+function slope(track, i, k) {
+  if (i === 0 || i === track.length - 1) {
+    const [p, q] = i === 0 ? [track[0], track[1]] : [track[i - 1], track[i]];
+    return (q[k] - p[k]) / (q[0] - p[0]);
+  }
+  const [p, q, r] = [track[i - 1], track[i], track[i + 1]];
+  const h0 = q[0] - p[0];
+  const h1 = r[0] - q[0];
+  const d0 = (q[k] - p[k]) / h0;
+  const d1 = (r[k] - q[k]) / h1;
+  if (d0 * d1 <= 0) return 0;
+  const w0 = 2 * h1 + h0;
+  const w1 = h1 + 2 * h0;
+  return (w0 + w1) / (w0 / d0 + w1 / d1);
+}
+
+const THROTTLE = 4; // column; engines ease between settings instead of carrying momentum
+
+/* Vehicles keep their speed through each waypoint (monotone cubic curve). */
 function sample(track, t) {
   if (t <= track[0][0]) return track[0].slice(1); // drop the time column
   const last = track[track.length - 1];
@@ -113,13 +134,21 @@ function sample(track, t) {
   while (track[i][0] < t) i++;
   const a = track[i - 1];
   const b = track[i];
-  const u = smooth((t - a[0]) / (b[0] - a[0]));
+  const h = b[0] - a[0];
+  const u = (t - a[0]) / h;
+  const e = smooth(u);
   const out = [];
-  for (let k = 1; k < a.length; k++) out.push(lerp(a[k], b[k], u));
+  for (let k = 1; k < a.length; k++) {
+    let v = lerp(a[k], b[k], e);
+    if (k !== THROTTLE) {
+      v += h * u * (1 - u) * ((1 - u) * slope(track, i - 1, k) - u * slope(track, i, k));
+    }
+    out.push(v);
+  }
   return out; // [east, alt, pitch, thr, mt, kmh]
 }
 
-function vehicleAt(track, t) {
+export function vehicleAt(track, t) {
   const v = sample(track, t);
   return { east: v[0], alt: v[1], pitch: v[2], thr: v[3], mt: v[4], kmh: v[5] };
 }
@@ -151,7 +180,7 @@ function atMissionTime(track, mt) {
 }
 
 // Tank levels over mission time. Estimates: no propellant figures are published.
-const BOOSTER_TANKS = [[0, 1], [159, 0.1], [173, 0.1], [229, 0.035], [375, 0.035], [420, 0.005]];
+const BOOSTER_TANKS = [[0, 1], [159, 0.1], [173, 0.1], [223, 0.035], [378, 0.035], [420, 0.005]];
 const SHIP_TANKS = [[SEPARATION, 1], [330, 0.05], [2849, 0.05], [3900, 0.01]];
 
 function tankLevel(curve, mt) {
@@ -376,14 +405,12 @@ export function createLaunchAnim(ctx) {
     booster.position.set(b.east, b.alt, 0);
     booster.rotation.z = -b.pitch * D2R;
 
-    if (t < 100) {
-      // pre-separation the ship rides the booster: its base sits BOOSTER_H
-      // (71 m) along the STACK's tilted axis. Rotating each group about its
-      // own origin leaves a vertical offset that visually tears the stack
-      // apart as pitch grows (the early-separation bug).
+    // before separation the SHIP track rides the booster's tilted axis; follow
+    // it exactly there, since interpolation would drift between waypoints
+    if (t < T_SEPARATION) {
       const pr = b.pitch * D2R;
-      ship.group.position.set(b.east + 71 * Math.sin(pr), b.alt + 71 * Math.cos(pr), 0);
-      ship.group.rotation.z = -b.pitch * D2R;
+      ship.group.position.set(b.east + STACK * Math.sin(pr), b.alt + STACK * Math.cos(pr), 0);
+      ship.group.rotation.z = -pr;
     } else {
       ship.group.position.set(s.east, s.alt, 0);
       ship.group.rotation.z = -s.pitch * D2R;
@@ -391,8 +418,6 @@ export function createLaunchAnim(ctx) {
     if (boiloff) {
       boiloff.setBoiloff(t < -8 ? 0 : t < -3 ? (t + 8) / 5 : t < 8 ? 1 - Math.max(0, (t - 4) / 6) : 0);
     }
-    if (shakeFn) shakeFn(t);
-
     // plasma ramps in over entry interface and dies as the burn starts
     const pf = t < 158 ? 0 : t < 172 ? Math.min(1, (t - 158) / 6) : t < 180 ? 1 - (t - 172) / 10 : 0;
     plasma.setPlasma(Math.max(0, pf) * (s.thr > 0 ? 0.3 : 1));
@@ -422,6 +447,8 @@ export function createLaunchAnim(ctx) {
       Object.assign(view, c);
       applyCam();
     }
+
+    if (shakeFn) shakeFn(t); // after the camera is placed, or it is overwritten
 
     // planet handoff: above ~15 km the flat world cross-fades to the Earth
     // sphere (1/10 scale — curvature reads dramatically at 100 km)
