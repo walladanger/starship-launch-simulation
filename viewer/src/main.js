@@ -500,6 +500,7 @@ function init() {
       boiloff: world.boiloff,
       earth: world.earth,
       tower: world.tower,
+      olm: world.olm,
       dome,
       water: world.root.getObjectByName('Water'),
       applyCam,
