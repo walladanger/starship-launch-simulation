@@ -21,6 +21,9 @@ import { createLaunchAnim } from '../anim.js';
 import { groundY } from '../terrain.js';
 import { createLaunchFx } from '../fx/index.js';
 import { aimCamera, createPictures, sceneTarget } from '../views.js';
+import { createOcean } from '../ocean/index.js';
+import { seaOn } from '../ocean/coast.js';
+import { FLIGHT, shipAt, showTimeOf } from '../flight.js';
 
 const P = new URLSearchParams(location.search);
 const SHOT = P.get('shot') === '1';
@@ -58,6 +61,8 @@ let TILE_SHELL = null;
 let tilesNear = false; // the main picture is close enough for real hexagons
 let FX = null; // volumetric flame, smoke and debris (?anim=1, ?launch=1)
 let ANIM = null; // launch-cycle animation (?anim=1)
+let SEA = null; // ocean and landing barge (?anim=1)
+let shadowAt = 'pad'; // where the sun's shadow map is aimed, see aimSun()
 const view = {
   az: num('az', 0),
   el: num('el', 2),
@@ -305,7 +310,7 @@ function buildWalkColliders(root) {
     let skip = false;
     while (p) {
       const n = p.name || '';
-      if (n === 'Ground' || n === 'Water' || n === 'Scrub' || n === 'Boiloff' || n === 'PadSmoke') {
+      if (n === 'Ground' || n === 'Water' || n === 'Scrub' || n === 'Boiloff' || n === 'PadSmoke' || n === 'Ocean') {
         skip = true;
         break;
       }
@@ -503,7 +508,10 @@ function init() {
         camera.position.z += amp * 0.5 * Math.sin(t * 47 + 2.6);
       }
     };
+    SEA = createOcean({ renderer, scene, sunDir, rng: mulberry32(71), shipAt, touchdown: showTimeOf(FLIGHT.touchdown) });
+    window.BRAIN.sea = SEA;
     ANIM = createLaunchAnim({
+      sea: SEA,
       booster: world.booster,
       ship: world.ship,
       fx: FX,
@@ -592,7 +600,7 @@ function init() {
     PICTURES = createPictures({
       renderer, scene, camera, composer, fx: FX, steady: SHOT,
       prepare: (cam, picture) => {
-        setHaze(cam);
+        setSurroundings(cam, !picture);
         ANIM.api.updateSky(picture ? picture.vehicle : null);
         if (TILE_GEO.length) showTiles(picture ? picture.view.dist < 200 : tilesNear);
       },
@@ -648,7 +656,7 @@ function init() {
     const a = (azDeg * Math.PI) / 180;
     const e = (elDeg * Math.PI) / 180;
     sunLight.position.set(
-      Math.cos(e) * Math.sin(a) * 420,
+      (shadowAt === 'sea' ? 17000 : 0) + Math.cos(e) * Math.sin(a) * 420,
       Math.sin(e) * 420,
       Math.cos(e) * Math.cos(a) * 420
     );
@@ -821,8 +829,29 @@ async function exportGLB(root) {
   console.log(`glb: ${(glb.byteLength / 1e6).toFixed(1)} MB, baked ${baked} instances`);
 }
 
-// haze thins with height, or the ground turns white seen from altitude
-function setHaze(cam) {
+/* The sun's shadow map covers a few hundred metres, so it moves out to the
+ * barge when the camera is there. */
+function aimSun(where) {
+  if (where === shadowAt) return;
+  shadowAt = where;
+  const sea = where === 'sea';
+  sunLight.position.x += sea ? 17000 : -17000;
+  sunLight.target.position.set(sea ? 17000 : 0, sea ? 25 : 60, 0);
+  const c = sunLight.shadow.camera;
+  [c.left, c.right, c.top, c.bottom] = sea ? [-85, 85, 95, -75] : [-235, 235, 275, -150];
+  c.updateProjectionMatrix();
+}
+
+// the sea around the camera, and haze that thins with height, or the ground
+// turns white seen from altitude. The shadow map follows the main picture.
+function setSurroundings(cam, main) {
+  if (SEA) {
+    const { active, nearBarge } = SEA.update(ANIM.state.t, cam);
+    if (main) aimSun(nearBarge ? 'sea' : 'pad');
+    // the flat stand-in sea and the photo's open water give way to the real one
+    WORLD.root.getObjectByName('Terrain_sea').visible = !active;
+    seaOn.value = active ? 1 : 0;
+  }
   const up = Math.max(cam.position.y, 0);
   scene.fog.near = 2500 + up * 2;
   scene.fog.far = 26000 + up * 12;
@@ -839,7 +868,7 @@ function render() {
     }
     PICTURES.render(pictures);
   } else {
-    setHaze(camera);
+    setSurroundings(camera, true);
     composer.render();
   }
   window.BRAIN.frames++;
@@ -852,6 +881,10 @@ function loop() {
   const dt = (now - lastT) / 1000;
   lastT = now;
   if (ANIM) ANIM.tick(dt);
+  if (SEA && !SHOT && ANIM.state.t >= ANIM.state.dur) {
+    SEA.runOn(ANIM.state.t, dt);
+    ANIM.api.resettle();
+  }
   stepWalk(Math.min(dt, 0.1));
   if (!SHOT || dirty) render();
   requestAnimationFrame(loop);
