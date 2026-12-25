@@ -10,6 +10,7 @@
  *             https://thespaceroad.com/launches/starship-flight-15/
  *   flight5   13 Oct 2024. Source: event table at
  *             https://en.wikipedia.org/wiki/Starship_flight_test_5
+ * Both ships really splashed down; the show lands on a barge at that moment.
  * null = the flight did not have, or we have no time for, this event.
  *
  * `label` is the dot on the arc, `stage` is the phase that starts there, and
@@ -41,7 +42,7 @@ export const EVENTS = [
   { label: 'TRANSONIC', stage: 'SHIP DESCENT', vehicle: 'ship', flight5: 3754, flight15: 80974 },
   { label: 'LANDING FLIP', stage: 'LANDING FLIP', vehicle: 'ship', flight5: 3915, flight15: 81138 },
   { label: 'SHIP LANDING BURN', stage: 'SHIP LANDING BURN', vehicle: 'ship', flight5: 3920, flight15: 81136 },
-  { label: 'SPLASHDOWN', stage: 'SPLASHDOWN', vehicle: 'ship', flight5: 3940, flight15: 81154 },
+  { label: 'BARGE LANDING', stage: 'SHIP ON DECK', vehicle: 'ship', flight5: 3940, flight15: 81154 },
 ];
 
 /** Events of one flight profile ('flight15' | 'flight5') in time order. */
