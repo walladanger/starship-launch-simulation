@@ -79,7 +79,7 @@ function paintCanvas(rng, base, scorch) {
   return c;
 }
 
-function paint(rng, base, { scorch = 0.25, metalness = 0.15, roughness = 0.72, bump = 0.35 } = {}) {
+export function paint(rng, base, { scorch = 0.25, metalness = 0.15, roughness = 0.72, bump = 0.35 } = {}) {
   const map = new THREE.CanvasTexture(paintCanvas(rng, base, scorch));
   map.colorSpace = THREE.SRGBColorSpace;
   map.wrapS = map.wrapT = THREE.RepeatWrapping;

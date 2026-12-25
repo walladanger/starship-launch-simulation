@@ -263,11 +263,13 @@ function resolveWalkCollisions() {
     const d2 = dx * dx + dz * dz;
     if (d2 >= R * R) continue;
     if (d2 < 1e-9) {
-      // dead centre: push out along the smallest box dimension
-      const ex = (b.max.x - b.min.x) / 2;
-      const ez = (b.max.z - b.min.z) / 2;
-      if (ex < ez) walk.pos.x = b.max.x + R;
-      else walk.pos.z = b.max.z + R;
+      // inside the box: leave through the nearest side
+      const { x, z } = walk.pos;
+      const [out, axis, to] = [
+        [x - b.min.x, 'x', b.min.x - R], [b.max.x - x, 'x', b.max.x + R],
+        [z - b.min.z, 'z', b.min.z - R], [b.max.z - z, 'z', b.max.z + R],
+      ].reduce((a, c) => (c[0] < a[0] ? c : a));
+      if (out >= 0) walk.pos[axis] = to;
       continue;
     }
     const d = Math.sqrt(d2);

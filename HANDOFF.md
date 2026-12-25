@@ -26,7 +26,10 @@ in `viewer/`, plus an in-progress **Unity migration** (user's explicit choice).
 | file | role |
 |---|---|
 | `viewer/terrain.js` | photo ground + heights, `groundY(x,z)`; data built by `tools/site/build.py` |
-| `viewer/buildings.js` | tanks, walls, factory, village from `assets/site/*.json` |
+| `viewer/buildings.js` | factory, village, Starhopper from `assets/site/*.json`; calls the detail files below |
+| `viewer/kit.js` | shared parts (pipe, flange, valve, ladder, stairs) and their materials, one mesh per material |
+| `viewer/farm.js`, `padworks.js` | tank yard and water farm; blast berm, walls, fences, light masts |
+| `viewer/towerbase.js`, `factory.js` | tower base and the building at its foot; factory and house detail |
 | `viewer/model.js` | the stack + OLM + mount clamps (exports `buildWorld(MAT, rng, opts)`) |
 | `viewer/site.js` | assembles the Starbase site (`buildStarbase`), pad lights, entrance props |
 | `viewer/vehicle/` | hull, frost, tiles, Raptors, fins and flaps, and the detail switch (see README) |

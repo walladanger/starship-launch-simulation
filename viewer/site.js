@@ -14,6 +14,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildGround, buildShrubs, groundY } from './terrain.js';
 import { TOWERS, buildFactory, buildLaunchSite } from './buildings.js';
 import { buildTower } from './tower.js';
+import { buildTowerHouse } from './towerbase.js';
 
 const TAU = Math.PI * 2;
 
@@ -255,7 +256,7 @@ function makeSiteMaterials(MAT, rng) {
 
 /* ----------------------------------------------------------- launch core */
 
-/* Launch-pad extras that are not in the survey data: scorch and floodlights. */
+/* Launch-pad extras that are not in the survey data: the scorch mark. */
 function buildLaunchCore(M) {
   const g = new THREE.Group();
   g.name = 'LaunchCore';
@@ -264,27 +265,6 @@ function buildLaunchCore(M) {
   scorch.rotation.x = -Math.PI / 2;
   scorch.position.set(0, 0.09, 0);
   g.add(scorch);
-
-  // floodlight masts around the pad and tank farm
-  const mastLight = (x, z, h = 26) => {
-    const m = new THREE.Group();
-    const pole = mark(cyl(0.42, 0.6, h, 8, M.structure));
-    pole.position.y = h / 2;
-    m.add(pole);
-    const head = mark(box(4.4, 1.3, 0.9, M.darkSteel));
-    head.position.y = h + 0.4;
-    m.add(head);
-    for (let k = -1; k <= 1; k++) {
-      const lamp = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.9, 0.14), M.light);
-      lamp.position.set(k * 1.4, h + 0.4, 0.5);
-      m.add(lamp);
-    }
-    m.position.set(x, groundY(x, z), z);
-    return m;
-  };
-  for (const [x, z] of [[-60, -58], [34, -68], [-132, -58], [-58, 44], [118, -62], [-230, -70]]) {
-    g.add(mastLight(x, z));
-  }
 
   return g;
 }
@@ -636,6 +616,7 @@ export function buildStarbase(MAT, rng) {
     root.add(contactShadow(M, t.x, t.z, 17, 0.38));
   });
 
+  root.add(buildTowerHouse(TOWERS[0].x, TOWERS[0].z));
   root.add(buildFactory(M));
   root.add(buildEntranceProps(M));
   root.add(buildShrubs(rng));
