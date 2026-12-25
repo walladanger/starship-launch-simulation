@@ -13,6 +13,7 @@ import { eventsFor } from './timeline.js';
 import { createWebcast } from './webcast.js';
 import { boosterEngines as litRings } from './fx/launchState.js';
 import { setTowerArms, setTowerQD } from './tower.js';
+import { setOLMRelease } from './olm.js';
 
 const D2R = Math.PI / 180;
 
@@ -259,7 +260,7 @@ export function broadcastFrame(t) {
 }
 
 export function createLaunchAnim(ctx) {
-  const { booster, ship, plasma, boiloff, earth, tower, dome, water, applyCam, view, dirtyFn, shakeFn, fx, setFly, flyHeight } = ctx;
+  const { booster, ship, plasma, boiloff, earth, tower, olm, dome, water, applyCam, view, dirtyFn, shakeFn, fx, setFly, flyHeight } = ctx;
 
   const S = { playing: false, t: -12, dur: 195, free: !!ctx.free, ended: false, rate: 1, fly: false };
 
@@ -447,6 +448,7 @@ export function createLaunchAnim(ctx) {
     setTowerArms(tower, 0.3 * (1 - smooth(Math.min(Math.max((t - 185) / 3, 0), 1))));
     // quick-disconnect arm lets go in the last seconds and is clear by liftoff
     setTowerQD(tower, smooth(Math.min(Math.max((t + 5) / 5, 0), 1)));
+    setOLMRelease(olm, smooth(Math.min(Math.max((t + 0.8) / 0.8, 0), 1)));
 
     booster.position.set(b.east, b.alt, 0);
     booster.rotation.z = -b.pitch * D2R;
