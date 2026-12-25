@@ -82,6 +82,18 @@ The two smoke walls follow a liftoff photo scaled from the 146 m tower: about
 175 m high 265 m out, low beside the rocket. `WALL_DIR` in `launchState.js`
 turns them. Colours, timing and the long sinking spread are tuned by eye.
 
+Smoke never loops. Each layer of billows rides the cloud's own growth and is
+wound up by eddies, and is swapped for a fresh one only after the gas has been
+stretched out of shape (`smokeLayers` in `launchState.js`). It stays a pure
+function of show-time, so seeking and recordings are exact. In live view only,
+smoke is blended with the last few frames, and its resolution drops if the frame
+rate falls below about 45.
+
+Re-entry plasma (`PLASMA_GLSL` in `shaders.js`) is measured from the outline of
+the hull and flaps: a hot layer on the heat shield, then torn sheets leaving
+every edge. It follows `ship.heat` from the flight data. A first version, tuned
+by eye; it does not bake to Blender yet.
+
 ## Launch-day graphics (`viewer/webcast.js`, `viewer/timeline.js`)
 
 A timeline arc runs across the bottom of the screen: events slide right to left
