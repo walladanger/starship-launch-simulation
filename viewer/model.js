@@ -439,7 +439,7 @@ function buildBooster(MAT, rng) {
 
 /* --------------------------------------------------------------------- ship */
 
-function buildShip(MAT, rng) {
+export function buildShip(MAT, rng) {
   const g = new THREE.Group();
   const skirtTop = 2.0;
   const noseBase = 35.7;

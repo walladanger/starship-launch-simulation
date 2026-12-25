@@ -66,7 +66,7 @@ export function cloudAt(t) {
   // the engines drive it. Then the heavy dust and droplets sink: the cloud
   // slumps, runs outward along the ground and thins as it takes in clean air.
   const settle = 1 - Math.exp(-Math.pow(Math.max(a - 21, 0) / 38, 1.4));
-  const radius = 11 + 12 * mist + 330 * blast + 520 * settle;
+  const radius = 11 + 12 * mist + (290 + 110 * (1 - Math.exp(-Math.max(a - 4, 0) / 9))) * blast + 480 * settle;
   const height = (4 + 5 * mist + 178 * (1 - Math.exp(-Math.pow(a / 3.9, 1.5)))) * (1 - 0.76 * settle);
   const thin = 1 / (1 + 2.6 * settle);
   return {
@@ -91,7 +91,7 @@ export function cloudAt(t) {
  * anyway; `strain` counts how often that has happened. Two layers overlap.
  */
 const STEP = 0.05;
-const TURNOVER = 0.1; // layers per second from stirring alone, at full strength
+const TURNOVER = 0.13; // layers per second from stirring alone, at full strength
 const STRETCH = 1.25; // e-folds of stretching per layer
 
 function flowTable(cloud, t0, t1) {
