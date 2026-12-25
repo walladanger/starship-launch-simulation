@@ -69,7 +69,7 @@ float cloudShape(vec3 p, out float rr) {
   // walls with an open gap between them until the vehicle has gone.
   float bowl = sat(-uCloudB.w);
   float way = mix(1.0, smoothstep(0.30, 0.80, abs(cos(a - uWallDir) + 0.30 * (rag - 0.5))), bowl);
-  float R = uCloud.x * lobe * mix(0.30, 1.0, way);
+  float R = uCloud.x * lobe * mix(0.36, 1.0, way) * (1.0 - 0.13 * bowl * cos(a - uWallDir));
   rr = r / R;
   // While the jet fires at the pad it sweeps the middle low and piles the smoke
   // into walls further out (dome < 0). Once it has gone, the middle fills in.
@@ -281,11 +281,13 @@ vec2 boxHit(vec3 o, vec3 inv, vec3 lo, vec3 hi) {
   return vec2(max(max(m.x, m.y), max(m.z, 0.0)), min(M.x, min(M.y, M.z)));
 }
 
-float sunThrough(vec3 p) {
-  float tau = 0.0, st = 5.0, d = 2.5, rr;
+// off: 0..1, a different start per pixel, so the few samples never line up
+// into visible bands across the shaded side
+float sunThrough(vec3 p, float off) {
+  float tau = 0.0, st = 5.0, d = 5.0 * off + 0.5, rr;
   for (int i = 0; i < 6; i++) {
     tau += cloudDensity(p + uSun * d, false, rr) * st;
-    d += st * 1.3; st *= 1.75;
+    d += st * (0.55 + 0.75 * (1.0 - off)) + st * 1.75 * 0.75 * off; st *= 1.75;
   }
   return tau;
 }
@@ -386,7 +388,7 @@ void main() {
         vec3 alb = mix(vec3(0.95, 0.955, 0.96), mix(vec3(0.50, 0.375, 0.255), vec3(0.47, 0.41, 0.36), sat(p.y / 60.0)), dirt);
         alb = mix(vec3(0.66, 0.84, 0.93), alb, sat(uCloudB.x / 1.2)); // cool water mist until the engines light
         // shade varies slowly: deeper in, reuse it for a few steps
-        if (t > tNext) { tauSun = sunThrough(p) * 0.20; tNext = t + dt * (T > 0.8 ? 0.5 : T > 0.35 ? 1.5 : 3.5); }
+        if (t > tNext) { tauSun = sunThrough(p, jit) * 0.20; tNext = t + dt * (T > 0.8 ? 0.5 : T > 0.35 ? 1.5 : 3.5); }
         float tau = tauSun;
         // single scatter plus two softer octaves standing in for multiple scatter
         float sun = exp(-tau) * (0.35 + 0.30 * phase) + exp(-tau * 0.25) * 0.20 + exp(-tau * 0.06) * 0.05;
@@ -414,7 +416,7 @@ void main() {
 
   // the cloud's shadow on whatever solid surface sits behind it
   if (uCloud.z > 0.05 && tScene < 6000.0 && T > 0.02) {
-    float tau = sunThrough(uCam + rd * tScene + vec3(0.0, 0.5, 0.0)) * 0.20;
+    float tau = sunThrough(uCam + rd * tScene + vec3(0.0, 0.5, 0.0), jit) * 0.20;
     T *= mix(1.0, exp(-tau), 0.62);
   }
   outColor = vec4(L, T);

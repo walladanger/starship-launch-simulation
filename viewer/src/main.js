@@ -325,6 +325,8 @@ function installWalk() {
     if (ANIM && !e.repeat && !e.ctrlKey && !e.altKey) {
       if (k === 'p') return ANIM.api.toggle();
       if (k === 't') return ANIM.api.cycleRate();
+      if (k === ']') return ANIM.api.skip(1);
+      if (k === '[') return ANIM.api.skip(-1);
       if (k === 'h') {
         const on = !ANIM.api.graphicsShown();
         ANIM.api.showGraphics(on);
@@ -481,11 +483,10 @@ function init() {
   if (P.get('anim') === '1') {
     // camera shake: pad-view rumble at liftoff and at the catch — pure
     // deterministic sines of t, so recorded frames stay reproducible
-    const shakeFn = (t) => {
-      let amp = 0;
-      if (t >= 0 && t <= 12) amp = 2.4 * Math.exp(-t * 0.28); // liftoff rumble
-      else if (t >= 182 && t <= 191) amp = 1.3 * Math.min(1, t - 182, 191 - t); // catch
-      else if (t >= 168 && t <= 176) amp = 0.5 * Math.min(1, t - 168, 176 - t); // re-entry buffet
+    const shakeFn = (t, heat) => {
+      let amp = 0.5 * heat; // re-entry buffet
+      if (t >= -2 && t <= 14) amp = 2.4 * Math.min((t + 2) / 2, 1) * Math.exp(-Math.max(t, 0) * 0.28); // liftoff rumble
+      else if (t >= 380 && t <= 397) amp = 1.3 * Math.min(1, (t - 380) / 3, 397 - t); // catch
       if (amp > 0.001) {
         camera.position.x += amp * 0.5 * Math.sin(t * 61);
         camera.position.y += amp * 0.35 * Math.sin(t * 73 + 1.1);
