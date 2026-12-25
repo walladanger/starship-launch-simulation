@@ -24,7 +24,7 @@ Open `starship-viewer.html` in Chrome (double-click works — it runs from
 | open the file | orbit camera around the full complex |
 | **WALK** button (or `V`) | first-person walkthrough, WASD + mouse look, Shift sprint, F fly |
 | `?anim=1&autoplay=1&free=1` | the launch animation, live, with a free camera that tracks the vehicle |
-| HUD chips | CAM free/auto toggle · PLAY/PAUSE · RESTART · click the bottom bar to scrub |
+| corner icons in the launch | restart, event skip, play, speed · film camera, orbit, fly · small picture, side by side, swap · hide graphics; hover for names and keys. Click the bottom bar to scrub |
 | `V` while walking | exit walkthrough |
 
 ## The flight cycle (`viewer/anim.js`)
@@ -90,6 +90,13 @@ with a panel per vehicle for speed, altitude, engines lit, throttle, attitude
 and tank levels. `timeline.js` holds each event's real time on Flight 15 and
 Flight 5; the game flies Flight 15. Tank levels are estimates. `npm test` checks the events
 against the flight script. The font is Barlow (SIL Open Font License).
+
+After stage separation both vehicles stay on screen. By default the one with the
+action is full screen and the other is a small picture above its own panel;
+click it (or `X`) to swap them. `L` switches to SpaceX's own arrangement, booster
+left and ship right. `viewer/director.js` holds the layout and second camera,
+`viewer/views.js` draws both pictures, and `focus` in `viewer/flights/` says whose
+moment it is. `viewer/icons.js` is the icon set and corner bar.
 
 ## The site (`viewer/terrain.js`, `buildings.js`, `site.js`)
 

@@ -55,13 +55,15 @@ export function makeFieldUniforms(noise) {
 }
 
 export class VolumetricPass extends Pass {
-  constructor(camera, field, { scale = 0.6, steps = 80 } = {}) {
+  constructor(camera, field, { scale = 0.6, steps = 80, share = null } = {}) {
     super();
     this.camera = camera;
     this.scale = scale;
     this.active = false;
     this.rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
-    this.u = {
+    // a second view of the same flame and smoke shares every value; the ones
+    // that belong to a camera are set again before each draw
+    this.u = share || {
       ...field,
       tDepth: { value: null }, uCam: { value: new THREE.Vector3() },
       uCx: { value: new THREE.Vector3() }, uCy: { value: new THREE.Vector3() }, uCz: { value: new THREE.Vector3() },
