@@ -2,7 +2,7 @@
  * debris, engine steering and flame light. */
 import * as THREE from 'three';
 import { PROPELLANTS, jetAt, ambientPressure } from './plumePhysics.js';
-import { boosterEngines, shipEngines, boosterThrottle, gimbalAt, cloudAt } from './launchState.js';
+import { boosterEngines, shipEngines, boosterThrottle, gimbalAt, cloudAt, smokeLayers } from './launchState.js';
 import { VolumetricPass, makeNoise, makeFieldUniforms } from './volumetrics.js';
 import { bakeFields } from './bake.js';
 import { buildDebris } from './debris.js';
@@ -103,6 +103,11 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
     U.uCloud.value.set(c.radius, c.height, c.density, c.dust);
     U.uCloudB.value.set(c.age, c.grow, c.lift, c.dome);
     U.uCloudC.value.set(0, 0, c.drift[0], c.drift[1]);
+
+    smokeLayers(t).forEach((l, i) => {
+      U.uLayA.value[i].set(l.sx, l.sy, l.turn, l.w);
+      U.uLayB.value[i].set(...l.seed, l.grown);
+    });
 
     // flame reaching the pad spreads sideways as a sheet of fire
     const e = booster.group.matrixWorld.elements;

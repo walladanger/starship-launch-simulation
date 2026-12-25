@@ -93,3 +93,84 @@ export function cloudAt(t) {
     drift: [Math.max(a - 6, 0) * 1.8, -Math.max(a - 6, 0) * 1.1],
   };
 }
+
+/* ------------------------------------------------------------ smoke motion
+ * The billows have to travel with the gas. Wrapping their motion on a short
+ * loop reads as a jolt every loop, so each layer of billows instead rides the
+ * cloud's own growth and is slowly wound up by eddies. A layer is replaced only
+ * once the gas has been stretched or stirred enough to have lost its old shape
+ * anyway; `strain` counts how often that has happened. Two layers overlap.
+ */
+const STEP = 0.05;
+const TURNOVER = 0.1; // layers per second from stirring alone, at full strength
+const STRETCH = 1.25; // e-folds of stretching per layer
+
+function flowTable(cloud, t0, t1) {
+  const n = Math.round((t1 - t0) / STEP) + 1;
+  const rows = [];
+  let strain = 0;
+  let eddy = 0;
+  for (let i = 0; i < n; i++) {
+    const t = t0 + i * STEP;
+    const c = cloud(t);
+    const p = rows[i - 1];
+    if (p && !c.density) { rows.push(p); continue; } // smoke gone: hold still
+    const sx = Math.max(c.radius, 1);
+    const sy = Math.max(c.height, 1);
+    if (p) {
+      const stir = 1 / (1 + Math.max(c.age - 8, 0) / 45); // eddies die down
+      eddy += stir * STEP;
+      strain += (Math.abs(Math.log(sx / p.sx)) + Math.abs(Math.log(sy / p.sy))) / STRETCH + TURNOVER * stir * STEP;
+    }
+    rows.push({ sx, sy, eddy, strain, age: c.age });
+  }
+  return { t0, rows };
+}
+const mixRow = (a, b, u) => {
+  const o = {};
+  for (const k in a) o[k] = a[k] + (b[k] - a[k]) * u;
+  return o;
+};
+function rowAt(tab, t) {
+  const x = Math.min(Math.max((t - tab.t0) / STEP, 0), tab.rows.length - 1);
+  const i = Math.min(Math.floor(x), tab.rows.length - 2);
+  return mixRow(tab.rows[i], tab.rows[i + 1], x - i);
+}
+function rowAtStrain(tab, e) {
+  const r = tab.rows;
+  if (e <= 0) return r[0];
+  if (e >= r[r.length - 1].strain) return r[r.length - 1];
+  let lo = 0;
+  let hi = r.length - 1;
+  while (hi - lo > 1) {
+    const m = (lo + hi) >> 1;
+    if (r[m].strain <= e) lo = m;
+    else hi = m;
+  }
+  return mixRow(r[lo], r[hi], (e - r[lo].strain) / Math.max(r[hi].strain - r[lo].strain, 1e-9));
+}
+
+let launchFlow = null;
+let catchFlow = null;
+/** The two overlapping billow layers at time t. sx, sy: how to scale a position
+ *  back to where that gas was at the layer's own moment. turn: seconds of
+ *  stirring since then (negative before it). w: weight, adds to 1. */
+export function smokeLayers(t) {
+  const late = t >= T_CATCH_BURN;
+  launchFlow ||= flowTable(cloudAt, T_DELUGE, T_CATCH_BURN - 0.1);
+  catchFlow ||= flowTable(cloudAt, T_CATCH_BURN, T_CATCH_BURN + 40);
+  const tab = late ? catchFlow : launchFlow;
+  const now = rowAt(tab, t);
+  const k = Math.floor(now.strain);
+  const w = ss(0.12, 0.88, now.strain - k);
+  return [k, k + 1].map((id, i) => {
+    const ref = rowAtStrain(tab, id);
+    const s = id * 1.7 + (late ? 40 : 0);
+    const f = (x) => (x - Math.floor(x)) * 230;
+    return {
+      id, sx: ref.sx / now.sx, sy: ref.sy / now.sy, turn: now.eddy - ref.eddy, w: i ? w : 1 - w,
+      seed: [f(Math.sin(s + 1) * 437.5), f(Math.sin(s + 2) * 437.5), f(Math.sin(s + 3) * 437.5)],
+      grown: clamp01((ref.age - 9) / 18),
+    };
+  });
+}

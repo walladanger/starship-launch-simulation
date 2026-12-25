@@ -807,11 +807,17 @@ function render() {
 }
 
 let lastT = performance.now();
-function loop() {
-  const now = performance.now();
-  const dt = (now - lastT) / 1000;
+let flowDt = 1 / 60;
+/* Show-time follows the screen's own frame clock. One late frame must not make
+ * the smoke and vehicle leap ahead, so the step is evened out over a few frames
+ * and a long stall is dropped rather than caught up. */
+function loop(now) {
+  const dt = Math.max(now - lastT, 0) / 1000;
   lastT = now;
-  if (ANIM) ANIM.tick(dt);
+  if (dt < 0.25) flowDt += (dt - flowDt) * 0.12;
+  if (ANIM) ANIM.tick(flowDt);
+  if (FX) FX.pass.live = !SHOT;
+  if (FX && !SHOT) FX.pass.pace(dt);
   stepWalk(Math.min(dt, 0.1));
   if (!SHOT || dirty) render();
   requestAnimationFrame(loop);

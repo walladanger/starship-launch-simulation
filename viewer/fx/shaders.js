@@ -83,9 +83,11 @@ float cloudShape(vec3 p, out float rr) {
   float over = max((p.y - Hm) / 26.0, (rr - 1.15) * R / 34.0);
   if (over > 0.5) return -10.0 - over;
   // smoke towers: some patches boil up far higher than their neighbours
-  vec2 tq = q * mix(1.0, 200.0 / max(uCloud.x, 60.0), 0.6);
+  // Looked up in the cloud's own coordinates, so towers ride outward with it.
+  vec2 tq = q * 260.0 / uCloud.x;
+  float ty = p.y * min(260.0 / uCloud.x, 1.4);
   // pushing the lookup around with height keeps towers from being straight walls
-  vec3 wp = p / 430.0 + vec3(0.0, -uTime * 0.008, 0.3);
+  vec3 wp = vec3(tq.x, ty, tq.y) / 320.0 + vec3(0.0, -uTime * 0.008, 0.3);
   vec2 wob = vec2(texture(uNoise, wp).b, texture(uNoise, wp + vec3(0.47, 0.13, 0.29)).b) - 0.5;
   tq += wob * (30.0 + 0.7 * min(p.y, 130.0));
   float boil = texture(uNoise, vec3(tq / 470.0, 0.21 + uTime * 0.004)).b * 0.8
@@ -100,7 +102,8 @@ float cloudShape(vec3 p, out float rr) {
 
 // 0..1 share of dirt: thick at the skirt, dragged up in streaks, clean on top
 float cloudDirt(vec3 p, float rr) {
-  float n = texture(uNoise, vec3(p.x / 190.0, p.y / 170.0 - uTime * 0.012, p.z / 190.0) + 0.17).b;
+  vec2 q = (p.xz - uCloudC.xy - uCloudC.zw * sat(p.y / 60.0)) * 300.0 / uCloud.x;
+  float n = texture(uNoise, vec3(q.x / 190.0, p.y * 130.0 / uCloud.y / 170.0 - uTime * 0.006, q.y / 190.0) + 0.17).b;
   float m = smoothstep(0.38, 0.66, n);
   float low = exp(-p.y / (9.0 + 40.0 * m));
   float edge = smoothstep(0.45, 1.0, rr) * exp(-p.y / 48.0);
@@ -109,17 +112,32 @@ float cloudDirt(vec3 p, float rr) {
   return uCloud.w * sat(0.55 * low + 0.45 * edge * (0.35 + m) + 0.62 * pocket);
 }
 
-vec3 cloudVel(vec3 p, float rr) {
-  vec2 q = p.xz - uCloudC.xy;
-  float r = max(length(q), 1.0);
-  float roll = exp(-pow((rr - 0.85) / 0.25, 2.0)) * uCloudB.y * 0.12; // head rolls over
-  float yy = p.y / max(uCloud.y, 1.0);
-  return vec3(q / r * uCloudB.y * min(rr, 1.1) * (0.75 + 0.5 * yy), 0.0).xzy
-       + vec3(0.0, uCloudB.z * (0.5 + yy) + roll * (1.0 - yy), 0.0);
+/* Where the gas now at p sat at a billow layer's own moment. Undo the cloud's
+ * growth, then unwind the eddies: sine shears keep volume, and composed they
+ * curl the billows over instead of rocking them back and forth. */
+uniform vec4 uLayA[2]; // scale xz, scale y, stirring time, weight
+uniform vec4 uLayB[2]; // noise offset, how far billows have grown
+vec3 carried(vec3 p, float rr, vec4 A) {
+  vec3 q = p;
+  q.xz -= uCloudC.xy + uCloudC.zw * sat(p.y / 60.0);
+  float size = min(uCloud.x / 260.0, 1.0), turn = A.z * size;
+  // the head of the cloud rolls: up its outer face, back over the top
+  float yy = sat(p.y / max(uCloud.y, 1.0));
+  float face = exp(-pow((rr - 0.80) / 0.30, 2.0));
+  vec2 dir = q.xz / max(length(q.xz), 1.0);
+  q.y -= turn * (3.0 + 4.5 * face * (1.0 - 0.6 * yy));
+  q.xz += dir * turn * 2.5 * face * (yy - 0.35);
+  q *= A.xyx;
+  float k = 1.0 / max(size, 0.12);
+  float a = turn * 0.5;
+  for (int i = 0; i < 2; i++) {
+    q += a * 6.5 * sin(q.yzx * 0.031 * k + vec3(0.4, 2.1, 4.4) + float(i) * 1.9);
+    q += a * 2.4 * sin(q.zxy * 0.083 * k + vec3(3.7, 0.9, 5.2) + float(i) * 2.7);
+  }
+  return q;
 }
 
-float billow(vec3 q, bool fine) {
-  float grown = sat((uCloudB.x - 9.0) / 18.0);
+float billow(vec3 q, bool fine, float grown) {
   q /= 1.0 + 0.9 * grown;                 // billows swell as the cloud ages
   float detail = 1.0 - 0.45 * grown;      // and their fine crumble mixes away
   float n = texture(uNoise, q / 230.0).r * (0.60 + 0.12 * grown) + texture(uNoise, q / 97.0 + 0.37).r * (0.28 - 0.12 * grown);
@@ -132,22 +150,11 @@ float billow(vec3 q, bool fine) {
 float cloudDensity(vec3 p, bool fine, out float rr) {
   float sh = cloudShape(p, rr);
   if (sh <= -0.35 || p.y < 0.0 || uCloud.z <= 0.001) return 0.0;
-  // noise carried along with the flow: two overlapping loops hide the reset
-  vec3 v = cloudVel(p, rr);
-  const float P = 3.0;
-  float ph = uTime / P;
-  float f1 = fract(ph), f2 = fract(ph + 0.5);
-  float w = abs(2.0 * f1 - 1.0);
-  float n;
-  vec3 o1 = floor(ph) * vec3(37.0, 11.0, 71.0), o2 = floor(ph + 0.5) * vec3(53.0, 29.0, 17.0);
-  if (fine) n = mix(billow(p - v * (f1 - 0.5) * P + o1, true), billow(p - v * (f2 - 0.5) * P + o2, true), w);
-  else {
-    // one loop is enough for shadows, but swapping them at once makes the light jump
-    float k = smoothstep(0.2, 0.8, w);
-    n = 0.0;
-    if (k < 1.0) n += (1.0 - k) * billow(p - v * (f1 - 0.5) * P + o1, false);
-    if (k > 0.0) n += k * billow(p - v * (f2 - 0.5) * P + o2, false);
-  }
+  float n = 0.0;
+  for (int i = 0; i < 2; i++) if (uLayA[i].w > 0.004)
+    n += uLayA[i].w * (billow(carried(p, rr, uLayA[i]) + uLayB[i].xyz, fine, uLayB[i].w) - 0.515);
+  // averaging two layers flattens them, which would show as a slow pulse
+  n = 0.515 + n / length(vec2(uLayA[0].w, uLayA[1].w));
   float d = sh * 0.8 + (n - 0.515) * mix(1.5, 4.6, sat(uCloud.y / 45.0)) * (1.0 - 0.25 * sat((uCloudB.x - 11.0) / 14.0));
   d -= 0.6 * smoothstep(-0.10, -0.34, sh); // no scraps floating free of the cloud
   // crisp while it is being driven outward, wispy as it ages and mixes
@@ -255,8 +262,10 @@ export const MARCH_FRAG = /* glsl */ `
 precision highp float;
 precision highp sampler3D;
 in vec2 vUv;
-out vec4 outColor;
+layout(location = 0) out vec4 outColor;
+layout(location = 1) out vec4 outDist; // how far away the smoke or flame seen here is
 uniform sampler2D tDepth;
+uniform float uFrame; // live frames only: shifts the dither so it averages away
 uniform vec3 uCam, uCx, uCy, uCz; // camera basis scaled by tan(half fov)
 uniform float uLogFar;
 uniform vec3 uSun, uSunCol, uSkyCol, uGndCol, uFog;
@@ -321,8 +330,9 @@ void main() {
   }
 
   float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  jit = fract(jit + uFrame * 0.61803399);
   vec3 L = vec3(0.0);
-  float T = 1.0, t = 1e9, end = 0.0;
+  float T = 1.0, t = 1e9, end = 0.0, seen = 0.0, seenW = 1e-5;
   if (C.y > C.x) { t = C.x; end = C.y; }
   for (int i = 0; i < 2; i++) if (I[i].y > I[i].x) { t = min(t, I[i].x); end = max(end, I[i].y); }
 
@@ -395,6 +405,8 @@ void main() {
       }
     }
     float a = exp(-sig * dt);
+    float wt = T * (1.0 - a) + 1e-4 * min(dot(em, vec3(1.0)), 1.0);
+    seen += t * wt; seenW += wt;
     L += T * src * (sig > 1e-4 ? (1.0 - a) / sig : dt);
     T *= a;
     t += dt;
@@ -406,6 +418,42 @@ void main() {
     T *= mix(1.0, exp(-tau), 0.62);
   }
   outColor = vec4(L, T);
+  outDist = vec4(seenW > 2e-5 ? seen / seenW : min(tScene, 1e5), 0.0, 0.0, 1.0);
+}`;
+
+/* Live view only: blend each frame with the last few, moved to where the camera
+ * now sees them. Smooths out the dither and the steps between frames. */
+export const STEADY_FRAG = /* glsl */ `
+precision highp float;
+in vec2 vUv;
+out vec4 outColor;
+uniform sampler2D tNow, tDist, tPast;
+uniform vec2 uTexel;
+uniform vec3 uCam, uCx, uCy, uCz, uPCam, uPCx, uPCy, uPCz;
+uniform float uKeep;
+bool bad(vec4 v) { return any(isnan(v)) || any(isinf(v)); }
+void main() {
+  vec4 c = texture(tNow, vUv);
+  if (bad(c)) c = vec4(0.0, 0.0, 0.0, 1.0);
+  vec4 m1 = vec4(0.0), m2 = vec4(0.0);
+  for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) {
+    vec4 s = texture(tNow, vUv + vec2(x, y) * uTexel);
+    if (bad(s)) s = c;
+    m1 += s; m2 += s * s;
+  }
+  m1 /= 9.0;
+  vec4 sd = sqrt(max(m2 / 9.0 - m1 * m1, 0.0));
+  vec2 nd = vUv * 2.0 - 1.0;
+  vec3 w = uCam + normalize(uCz + uCx * nd.x + uCy * nd.y) * texture(tDist, vUv).r - uPCam;
+  float z = dot(w, uPCz);
+  vec2 q = vec2(dot(w, uPCx) / dot(uPCx, uPCx), dot(w, uPCy) / dot(uPCy, uPCy)) / max(z, 1e-3);
+  vec2 uv = q * 0.5 + 0.5;
+  float keep = z > 0.0 && all(greaterThan(uv, vec2(0.0))) && all(lessThan(uv, vec2(1.0))) ? uKeep : 0.0;
+  vec4 h = texture(tPast, uv);
+  if (bad(h)) keep = 0.0;
+  // a past colour unlike anything here now is out of date, not detail
+  h = clamp(h, m1 - 1.25 * sd, m1 + 1.25 * sd);
+  outColor = keep > 0.0 ? mix(c, h, keep) : c;
 }`;
 
 export const COMPOSITE_FRAG = /* glsl */ `
