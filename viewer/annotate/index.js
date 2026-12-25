@@ -53,15 +53,15 @@ export function installNotes({ scene, camera, renderer }) {
   const toast = h('div.notes-ui.notes-toast', { hidden: true });
   document.body.append(panel, toast);
   // sits beside the app's Menu button, which is added once the page has loaded
-  const place = () => (document.getElementById('desktopBar') || document.body).append(button);
+  const place = () => anchor === button && (document.getElementById('desktopBar') || document.body).append(button);
+  let anchor = button;
   if (document.readyState === 'loading') addEventListener('DOMContentLoaded', () => setTimeout(place));
   else place();
-  // the launch has its own icon bar (icons.js), built when it first plays; move in there once it exists
-  let anchor = button;
+  // the launch has its own icon bar (icons.js), built when it first plays; move in there once it shows
   if (window.BRAIN.anim) {
     const wait = setInterval(() => {
       const { bar } = window.BRAIN.anim;
-      if (!bar) return;
+      if (!bar || !bar.root.offsetWidth) return;
       clearInterval(wait);
       anchor = bar.add({ id: 'annotate', icon: 'annotate', label: 'Notes', key: 'N', onClick: () => toggle() }).el;
       button.remove();
