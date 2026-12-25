@@ -70,6 +70,12 @@ a downloaded model by `tools/site/tower.py` and placed by `viewer/tower.js`.
 **The source and licence of that model are not known.** Settle them before making
 this repo public or sharing builds that contain `viewer/assets/tower/`.
 
+The Pad 1 launch mount (`viewer/olm.js`) is built in code to the 2023 USGS laser
+scan: median distance to the scan points is 4 cm on the deck, 7 cm on the hood and
+17 cm on the legs. Panels, colours and pipework follow a SpaceX photo; the clamps,
+the steel plate and the side the scan could not see are estimated. Moving parts:
+`OLM1_Clamp01` to `OLM1_Clamp20` and `OLM1_BQDArm`.
+
 `?export=site` downloads `starbase-site.glb` (ground and buildings only, real
 scale) for Blender or Unity.
 

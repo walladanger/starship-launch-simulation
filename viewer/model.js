@@ -7,12 +7,13 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HEX_PATCH } from './materials.js';
 import { buildStarbase } from './site.js';
+import { buildOLM, setOLMRelease } from './olm.js';
 import { setTowerArms, setTowerQD } from './tower.js';
 import { buildPlume, buildPadSmoke, buildPlasma, buildBoiloff } from './launchfx.js';
 import { buildEarth } from './earth.js';
 
 export const R = 4.5; // vehicle radius (9 m diameter)
-export const OLM_TOP = 18.0; // orbital launch mount table height
+export const OLM_TOP = 18.0; // booster base, on the clamps inside the mount (deck: 21.2)
 export const BOOSTER_H = 71.0; // Super Heavy, base to top of hot-stage ring
 export const SHIP_H = 50.3; // Ship, engine skirt to nose tip
 export const SHIP_BASE = OLM_TOP + BOOSTER_H; // 89.0
@@ -636,153 +637,6 @@ function buildShip(MAT, rng) {
   return { group: g, tiles: t1.count + t2.count, tileMeshes: [t1, t2], tileShell: shell };
 }
 
-/* ------------------------------------------------------------ launch mount */
-
-function buildOLM(MAT) {
-  const g = new THREE.Group();
-  const top = OLM_TOP;
-  const thick = 2.5;
-
-  // concrete plinth
-  const plinth = mark(cyl(17.5, 18.5, 1.2, 6, MAT.blast));
-  plinth.position.y = 0.6;
-  g.add(plinth);
-
-  // hexagonal steel table with a circular throat
-  const hexR = 11.6;
-  const shape = new THREE.Shape();
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * TAU + Math.PI / 6;
-    const x = hexR * Math.cos(a);
-    const y = hexR * Math.sin(a);
-    if (i === 0) shape.moveTo(x, y);
-    else shape.lineTo(x, y);
-  }
-  shape.closePath();
-  const hole = new THREE.Path();
-  hole.absarc(0, 0, 7.55, 0, TAU, true);
-  shape.holes.push(hole);
-  const tableGeo = new THREE.ExtrudeGeometry(shape, {
-    depth: thick,
-    bevelEnabled: true,
-    bevelThickness: 0.12,
-    bevelSize: 0.12,
-    bevelSegments: 2,
-    curveSegments: 48,
-  });
-  const table = mark(new THREE.Mesh(tableGeo, MAT.structure));
-  table.rotation.x = -Math.PI / 2;
-  table.position.y = top - thick;
-  g.add(table);
-
-  // table top ring + vehicle support cradle
-  const ring = mark(cyl(11.75, 11.75, 0.3, 6, MAT.structure, true));
-  ring.position.y = top - 0.15;
-  g.add(ring);
-  const cradle = mark(cyl(5.35, 5.1, 0.9, 64, MAT.structure, true));
-  cradle.position.y = top - 0.45;
-  g.add(cradle);
-
-  // 20 hold-down clamps around the support ring (photo ref: pairs of chunky
-  // jaws every few degrees — they let go at T-0)
-  const clamps = [];
-  for (let i = 0; i < 20; i++) {
-    const a = (i / 20) * TAU + 0.13;
-    const c = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.8, 0.62), MAT.darkSteel);
-    c.position.set(5.75 * Math.cos(a), top - 0.3, 5.75 * Math.sin(a));
-    c.rotation.y = -a;
-    c.updateMatrix();
-    clamps.push(c.geometry.clone().applyMatrix4(c.matrix));
-    const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.5, 0.5), MAT.greySteel);
-    jaw.position.set((5.75 + 0.42) * Math.cos(a), top + 0.05, (5.75 + 0.42) * Math.sin(a));
-    jaw.rotation.y = -a;
-    jaw.updateMatrix();
-    clamps.push(jaw.geometry.clone().applyMatrix4(jaw.matrix));
-  }
-  g.add(merged(clamps, MAT.darkSteel, 'holddownClamps'));
-
-  // six legs + bracing
-  const legTopR = 10.4;
-  const legBotR = 13.2;
-  const legTopY = top - thick;
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * TAU + Math.PI / 6;
-    const p0 = new THREE.Vector3(legTopR * Math.cos(a), legTopY, legTopR * Math.sin(a));
-    const p1 = new THREE.Vector3(legBotR * Math.cos(a), 1.0, legBotR * Math.sin(a));
-    const mid = p0.clone().add(p1).multiplyScalar(0.5);
-    const dir = p1.clone().sub(p0);
-    const len = dir.length();
-    const leg = mark(box(2.0, len, 2.0, MAT.structure));
-    leg.position.copy(mid);
-    leg.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
-    g.add(leg);
-    // foot
-    const foot = mark(box(2.9, 0.8, 2.9, MAT.structure));
-    foot.position.set(p1.x, 1.0, p1.z);
-    g.add(foot);
-    // knee brace back to the table centre
-    const kp0 = new THREE.Vector3(legTopR * 0.55 * Math.cos(a), top - thick - 0.6, legTopR * 0.55 * Math.sin(a));
-    const kp1 = new THREE.Vector3(p1.x, 6.2, p1.z);
-    const kmid = kp0.clone().add(kp1).multiplyScalar(0.5);
-    const kd = kp1.clone().sub(kp0);
-    const knee = mark(box(0.7, 0.7, kd.length(), MAT.structure));
-    knee.position.copy(kmid);
-    knee.lookAt(kp1);
-    g.add(knee);
-  }
-
-  // flame bucket under the table
-  const bucket = mark(cyl(8.3, 4.6, 7.4, 44, MAT.darkSteel, true));
-  bucket.position.y = 4.9;
-  g.add(bucket);
-  const bucketBase = mark(cyl(4.7, 5.6, 1.0, 44, MAT.darkSteel));
-  bucketBase.position.y = 0.9;
-  g.add(bucketBase);
-  // horizontal bracing rings between legs
-  for (const [yy, rr] of [[6.0, 12.0], [11.6, 11.1]]) {
-    for (let i = 0; i < 6; i++) {
-      const a0 = (i / 6) * TAU + Math.PI / 6 + 0.06;
-      const a1 = ((i + 1) / 6) * TAU + Math.PI / 6 - 0.06;
-      const p0 = new THREE.Vector3(rr * Math.cos(a0), yy, rr * Math.sin(a0));
-      const p1 = new THREE.Vector3(rr * Math.cos(a1), yy, rr * Math.sin(a1));
-      const mid = p0.clone().add(p1).multiplyScalar(0.5);
-      const dir = p1.clone().sub(p0);
-      const br = mark(box(0.5, 0.5, dir.length(), MAT.structure));
-      br.position.copy(mid);
-      br.lookAt(p1);
-      g.add(br);
-    }
-  }
-  // deluge manifold
-  const del = mark(new THREE.Mesh(new THREE.TorusGeometry(8.6, 0.42, 8, 64), MAT.darkSteel));
-  del.rotation.x = Math.PI / 2;
-  del.position.y = 14.2;
-  g.add(del);
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * TAU;
-    const nozzle = mark(cyl(0.14, 0.22, 0.7, 10, MAT.darkSteel));
-    nozzle.position.set(8.6 * Math.cos(a), 13.7, 8.6 * Math.sin(a));
-    g.add(nozzle);
-  }
-
-  // hold-down clamps at the cradle
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * TAU + Math.PI / 6;
-    const cl = new THREE.Group();
-    const body = mark(box(1.0, 1.5, 1.0, MAT.darkSteel));
-    body.position.y = 0.6;
-    cl.add(body);
-    const arm = mark(box(0.5, 0.5, 1.5, MAT.darkSteel));
-    arm.position.set(0, 1.15, -0.55);
-    cl.add(arm);
-    cl.position.set(5.6 * Math.cos(a), top - 0.1, 5.6 * Math.sin(a));
-    cl.rotation.y = -a + Math.PI / 2;
-    g.add(cl);
-  }
-
-  return g;
-}
-
 /* ------------------------------------------------------------------- world */
 
 export function buildWorld(MAT, rng, opts = {}) {
@@ -796,6 +650,7 @@ export function buildWorld(MAT, rng, opts = {}) {
   setTowerQD(site.getObjectByName('Tower2'), 1); // nothing stacked there
 
   const olm = buildOLM(MAT);
+  if (opts.catch || opts.launch) setOLMRelease(olm, 1);
   root.add(olm);
 
   const booster = buildBooster(MAT, rng);
@@ -859,6 +714,6 @@ export function buildWorld(MAT, rng, opts = {}) {
 
   return {
     root, tiles: ship.tiles, tileMeshes: ship.tileMeshes, tileShell: ship.tileShell,
-    booster, ship, plumeB, plumeS, plasma, smoke, boiloff, earth, tower,
+    booster, ship, plumeB, plumeS, plasma, smoke, boiloff, earth, tower, olm,
   };
 }
