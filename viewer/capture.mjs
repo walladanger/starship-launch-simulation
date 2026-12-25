@@ -234,7 +234,7 @@ try {
     // externally with tools/mkvideo.bat
     const fps = Number(arg('fps', '20'));
     const t0 = Number(arg('t0', '-12'));
-    const t1 = Number(arg('t1', '195'));
+    const t1 = Number(arg('t1', '730'));
     const outDir = path.resolve(arg('out', 'renders/anim'));
     mkdirSync(outDir, { recursive: true });
     const size = arg('size', '1280x720')

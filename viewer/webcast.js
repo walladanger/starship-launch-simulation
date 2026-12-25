@@ -7,7 +7,7 @@
  *   { clock,                      mission time, s
  *     focus: 'booster' | 'ship',  the vehicle on camera
  *     separated,                  false while the two are one stack
- *     earlier,                    true when the film cut back in time
+ *     pace,                       how much faster than real time the clock runs
  *     booster, ship: { kmh, altKm, pitch, engines, throttle, lox, ch4, done } }
  *
  * Drawn in units of a 1080-high screen and scaled, so it looks the same at
@@ -228,7 +228,7 @@ export function createWebcast(parent, events) {
     ui.clock.setAttribute('x', xs.join(' '));
     ui.clock.textContent = clock;
     ui.stage.textContent = stageAt(events, f.clock, f.focus);
-    ui.note.textContent = f.earlier ? 'EARLIER IN THE FLIGHT' : 'STARSHIP FLIGHT TEST';
+    ui.note.textContent = f.pace > 1 ? `TIME ×${f.pace < 10 ? Math.round(f.pace) : Math.round(f.pace / 10) * 10}` : 'STARSHIP FLIGHT TEST';
 
     const stacked = !f.separated;
     setPanel(ui.booster, f.booster, 'booster', f.focus === 'booster', stacked);
