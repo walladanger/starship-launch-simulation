@@ -50,8 +50,10 @@ try {
   a = await st();
   assert.ok(a.playing && a.t > 5 && a.x === 40 && a.y === 120, 'the camera stays put while the launch plays');
   await key('t');
-  assert.equal((await st()).rate, 0.5);
+  assert.equal((await st()).rate, 2);
   await key('p');
+  await key(']');
+  assert.ok((await st()).t > 40, '] skips to the next event');
 
   await p.evaluate(() => BRAIN.anim.setCamera('auto'));
   assert.ok(!(await st()).on, 'AUTO leaves the fly camera');
@@ -63,7 +65,7 @@ try {
   assert.ok(a.ride !== 'off' && a.y > y + 500, 'rides with the rocket');
   await snap(3);
   await key('g');
-  await seek(64);
+  await seek(130);
   const c = await st();
   assert.ok(c.ride === 'off' && c.y === a.y, 'G lets go');
 
