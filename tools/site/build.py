@@ -44,6 +44,54 @@ RETOUCH = [
 ]
 
 
+# Working yards: tanks, pipes, parked cars and their shadows are baked into the
+# photo as flat smears.  farm.js and padworks.js stand real ones there, so inside
+# these outlines everything that is not bare paving is painted out.
+YARDS = [
+    [(-204, -133), (73, -133), (73, -62), (-204, -58)],  # tank farm
+    [(43, -143), (62, -143), (62, -130), (43, -130)],  # tube trailers
+    [(-34, -52), (39, -52), (39, -17), (-34, -17)],  # cars in front of the berm
+    [(-129, 22), (-106, 12), (-106, 2), (-50, 2), (-50, 36), (-88, 35), (-104, 38), (-122, 42), (-129, 35)],  # water farm
+    [(-350, -126), (-204, -126), (-204, -44), (-350, -44)],  # pad 2 yard
+    [(76, -140), (102, -140), (108, -90), (76, -86)],  # power bay
+]
+
+
+def clear_yards(img, x0, z0, res):
+    m = np.zeros(img.shape[:2], np.uint8)
+    for poly in YARDS:
+        cv2.fillPoly(m, [np.int32([((x - x0) / res, (z - z0) / res) for x, z in poly])], 255)
+    ys, xs = np.nonzero(m)
+    y0, y1, a0, a1 = ys.min() - 200, ys.max() + 200, xs.min() - 200, xs.max() + 200
+    f = img[y0:y1, a0:a1].astype(np.float32)
+    m = m[y0:y1, a0:a1]
+    lum = f.mean(2)
+    sat = f.max(2) - f.min(2)
+    edge = cv2.GaussianBlur(np.abs(lum - cv2.GaussianBlur(lum, (0, 0), 3)), (0, 0), 3)
+    # paving here is light, nearly grey and smooth; tanks are lighter still
+    good = (lum > 150) & (lum < 208) & (sat < 42) & (edge < 3.2)
+    good = cv2.erode(good.astype(np.uint8), np.ones((7, 7)))
+    good = cv2.morphologyEx(good, cv2.MORPH_OPEN, np.ones((15, 15))).astype(np.float32)
+    fill, weight = np.zeros_like(f), np.zeros_like(lum)
+    for sigma in (10, 40, 150):  # nearest paving first, wider only where there is none
+        w = cv2.GaussianBlur(good, (0, 0), sigma)
+        c = cv2.GaussianBlur(f * good[..., None], (0, 0), sigma) / np.maximum(w, 1e-4)[..., None]
+        t = np.clip(w / 0.12, 0, 1) * (1 - weight)
+        fill += c * t[..., None]
+        weight += t
+    fill /= np.maximum(weight, 1e-4)[..., None]
+    rng = np.random.default_rng(11)
+    grain = np.zeros_like(lum)
+    for sigma, amp in ((0.7, 2.6), (2.5, 2.0), (9, 2.2), (40, 2.6)):
+        n = cv2.GaussianBlur(rng.standard_normal(lum.shape).astype(np.float32), (0, 0), sigma)
+        grain += amp * n / n.std()
+    bad = cv2.dilate((good < 0.5).astype(np.uint8), np.ones((5, 5))).astype(np.float32) * (m > 0)
+    a = cv2.GaussianBlur(bad, (0, 0), 2.5)[..., None]
+    out = img.copy()
+    out[y0:y1, a0:a1] = np.clip(f * (1 - a) + (fill + grain[..., None]) * a, 0, 255)
+    return out
+
+
 def coast_x(z):
     """Approximate waterline, traced from the photo."""
     return np.interp(z, [-12000, -2600, -164, 2886, 12576], [-3230, -407, 322, 1348, 4600])
@@ -148,7 +196,7 @@ def build(name):
     if ok.mean() < 0.999:
         img = fill_gaps(img, ok, name)
     if name == "near":
-        img = retouch(img, x0, z0, size / px)
+        img = clear_yards(retouch(img, x0, z0, size / px), x0, z0, size / px)
     cv2.imwrite(str(OUT / f"{name}.jpg"), img[..., ::-1], [cv2.IMWRITE_JPEG_QUALITY, 84, cv2.IMWRITE_JPEG_PROGRESSIVE, 1])
     h = save_heights(name)
     if name == "near":
