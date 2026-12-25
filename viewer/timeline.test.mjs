@@ -10,7 +10,7 @@ const { outputFiles } = await esbuild.build({
   stdin: { contents: "export * from './anim.js'; export * as F from './flight.js'; export * from './arms.js';", resolveDir: fileURLToPath(new URL('.', import.meta.url)) },
   bundle: true, format: 'esm', target: 'node20', write: false, logLevel: 'error', loader: { '.woff2': 'empty', '.jpg': 'empty', '.png': 'empty', '.bin': 'binary' },
 });
-const { broadcastFrame, cutsNow, F, armsAt, OPEN } = await import(
+const { broadcastFrame, cutsNow, filmOf, F, armsAt, OPEN } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`
 );
 
@@ -198,4 +198,10 @@ test('the arms climb from the foot of the tower, wait open and close at the catc
     apart ||= Math.abs(a.left - a.right) > 0.3;
   }
   assert.ok(apart, 'the arms are also tried one at a time');
+});
+
+test('the tower film never watches an empty pad while the vehicles are away', () => {
+  const film = filmOf('tower');
+  assert.deepEqual(film.map(([t]) => t), film.map(([t]) => t).sort((a, b) => a - b));
+  for (const [t, c] of film) if (t >= 187 && t < 640) assert.equal(c.follow, 'ship', `at ${t}`);
 });
