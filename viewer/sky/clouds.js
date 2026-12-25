@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { SKY_GLSL, quadMat } from './atmosphere.js';
 
-export const SHADOW_KM = 48; // width of the ground shadow map
+const SHADOW_KM = 48; // width of the ground shadow map
 
 const NOISE_FRAG = /* glsl */ `
 precision highp float;
@@ -112,6 +112,19 @@ float cloud(vec3 p, float lod, bool fine) {
   return sat(d * 4.5) * mix(0.5, 1.0, h);
 }
 float hg(float c, float g) { return (1.0 - g * g) / (4.0 * PI * pow(1.0 + g * g - 2.0 * g * c, 1.5)); }
+`;
+
+/** sunlit(): how much sun gets past the clouds; needs uSunDir and uCloud. */
+export const SUNLIT_GLSL = /* glsl */ `
+uniform sampler2D tShadow;
+uniform vec2 uShadowAt;
+float sunlit(vec3 p) { // cloud shadow at a world point, km
+  float sy = max(uSunDir.y, 0.04);
+  vec2 g = (p.xz - uSunDir.xz / sy * p.y - uShadowAt) / ${SHADOW_KM}.0;
+  vec2 e = smoothstep(0.5, 0.42, abs(g));
+  float in1 = e.x * e.y * smoothstep(uCloud.y + uCloud.z * 0.5, uCloud.y, p.y);
+  return in1 <= 0.0 ? 1.0 : mix(1.0, texture(tShadow, g + 0.5).r, in1);
+}
 `;
 
 const SHADOW_FRAG = /* glsl */ `
