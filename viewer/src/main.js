@@ -79,8 +79,8 @@ const VIEWS = [
   ['Profile · 270°', { az: 270, el: 2, dist: 560, look: 72, fov: 17 }],
   ['Booster portrait', { az: 44, el: 4, dist: 235, look: 52, fov: 17 }],
   ['Ship portrait', { az: 12, el: 3, dist: 165, look: 113, fov: 18 }],
-  ['Engine bay', { az: 18, el: -8, dist: 62, look: 15, fov: 30 }],
-  ['Grid fins', { az: 45, el: 6, dist: 48, look: 82, fov: 22 }],
+  ['Engine bay', { az: 15, el: -36, dist: 12.5, look: 18.5, fov: 62 }],
+  ['Grid fins', { az: 84, el: 8, dist: 52, look: 82, fov: 22 }],
   ['Aft flaps', { az: 66, el: 2, dist: 44, look: 96, fov: 24 }],
   ['Nose + forward flaps', { az: 10, el: 4, dist: 44, look: 128, fov: 24 }],
   ['Wide · launch site', { az: 52, el: 2, dist: 900, look: 76, fov: 32 }],
@@ -325,6 +325,10 @@ function installWalk() {
     if (ANIM && !e.repeat && !e.ctrlKey && !e.altKey) {
       if (k === 'p') return ANIM.api.toggle();
       if (k === 't') return ANIM.api.cycleRate();
+      if (/^[0-9]$/.test(k)) {
+        const v = ANIM.api.views[(Number(k) + 9) % 10]; // 1 is the film
+        return v && ANIM.api.setView(v.id);
+      }
       if (k === ']') return ANIM.api.skip(1);
       if (k === '[') return ANIM.api.skip(-1);
       if (k === 'h') {
@@ -510,7 +514,9 @@ function init() {
       autoplay: P.get('autoplay') === '1',
       shakeFn,
       setFly: (on) => setWalk(on),
-      flyHeight: () => (walk.on ? walk.pos.y : null),
+      // a camera that stands or flies on its own sees the sky of its own height
+      flyHeight: () => (walk.on || (ANIM && ANIM.state.view !== 'film' && !ANIM.state.free) ? camera.position.y : null),
+      placeCam,
       dirtyFn: () => {
         dirty = true;
       },
@@ -720,11 +726,27 @@ function applyCam() {
   camera.fov = view.fov;
   camera.aspect = window.innerWidth / Math.max(window.innerHeight, 1);
   camera.updateProjectionMatrix();
+  camera.near = 1;
   camera.up.set(0, 1, 0);
   camera.lookAt(view.tx, view.look, view.tz);
   // real hexagons only pay off up close; past ~200 m they alias into noise, so
   // the flat shell takes over exactly like it does in the Cycles frames
   if (TILE_GEO.length) applyTileLOD(view.dist < 200 ? 'geo' : 'far');
+  dirty = true;
+}
+
+/** Puts the camera exactly somewhere: used by the named launch cameras. */
+function placeCam({ pos, target, up, fov }) {
+  camera.position.set(...pos);
+  camera.up.set(...up);
+  camera.fov = fov;
+  camera.near = 0.3;
+  camera.aspect = window.innerWidth / Math.max(window.innerHeight, 1);
+  camera.updateProjectionMatrix();
+  camera.lookAt(...target);
+  // the full-detail heat shield, whenever the ship fills enough of the frame
+  const far = camera.position.distanceTo(WORLD.ship.group.position) * Math.tan((fov * D2R) / 2);
+  if (TILE_GEO.length) applyTileLOD(far < 75 ? 'geo' : 'far');
   dirty = true;
 }
 

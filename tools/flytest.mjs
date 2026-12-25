@@ -84,6 +84,23 @@ try {
   await p.mouse.up();
   assert.ok((await st()).free, 'dragging takes hold of the view');
   await snap(6);
+  for (const [i, id] of ['film', 'track', 'pad', 'tower', 'wide', 'chase', 'booster', 'ship', 'engines', 'landing'].entries()) {
+    await key(String((i + 1) % 10));
+    const v = await p.evaluate(() => ({ ...BRAIN.anim.state }));
+    assert.ok(v.view === id && !v.free && !v.fly, `key ${(i + 1) % 10} shows ${id}`);
+  }
+  await p.mouse.move(500, 200);
+  await p.mouse.down();
+  await p.mouse.move(540, 200, { steps: 2 });
+  await p.mouse.up();
+  a = await p.evaluate(() => ({ ...BRAIN.anim.state }));
+  assert.ok(a.free && a.view === 'film', 'dragging leaves a named camera for orbit');
+  await key('9');
+  await key('v');
+  assert.ok((await st()).flying, 'V flies from a named camera');
+  await key('1');
+  a = await st();
+  assert.ok(!a.on && !a.flying && !a.free, '1 goes back to the film');
   await key('h');
   assert.ok(await p.evaluate(() => !BRAIN.anim.graphicsShown()));
   assert.deepEqual(errs, []);

@@ -12,6 +12,7 @@
 import { ACTIVE, eventsFor } from './timeline.js';
 import { createWebcast } from './webcast.js';
 import { FLIGHT, T_START, T_END, boosterAt, shipAt, flightAt, clockAt, showTimeOf, smooth } from './flight.js';
+import { VIEWS } from './cameras.js';
 import { setTowerArms, setTowerQD } from './tower.js';
 import { setOLMRelease } from './olm.js';
 
@@ -90,9 +91,9 @@ export function broadcastFrame(t) {
 }
 
 export function createLaunchAnim(ctx) {
-  const { booster, ship, plasma, boiloff, earth, tower, olm, dome, water, applyCam, view, dirtyFn, shakeFn, fx, setFly, flyHeight } = ctx;
+  const { booster, ship, plasma, boiloff, earth, tower, olm, dome, water, applyCam, view, dirtyFn, shakeFn, fx, setFly, flyHeight, placeCam } = ctx;
 
-  const S = { playing: false, t: T_START, dur: T_END, free: !!ctx.free, ended: false, rate: 1, fly: false };
+  const S = { playing: false, t: T_START, dur: T_END, free: !!ctx.free, ended: false, rate: 1, fly: false, view: 'film' };
 
   /* ------------------------------------------------------------------ HUD */
   const hud = {};
@@ -121,6 +122,8 @@ export function createLaunchAnim(ctx) {
       c.onclick = () => setCamera(mode);
       return c;
     });
+    // which of the named cameras is on (number keys)
+    hud.view = chip('position:absolute;top:56px;left:50%;transform:translateX(-50%);font-size:12px;font-weight:600;display:none');
     // slow motion, for looking closely at smoke, staging and the catch
     hud.rate = chip(`${camCss}right:254px`);
     hud.rate.dataset.rate = '1';
@@ -161,9 +164,33 @@ export function createLaunchAnim(ctx) {
   }
   function showCamera() {
     const mode = S.fly ? 'fly' : S.free ? 'orbit' : 'auto';
+    if (hud.view) {
+      const named = mode === 'auto' && S.view !== 'film';
+      hud.view.style.display = named ? 'block' : 'none';
+      hud.view.textContent = VIEWS.find((v) => v.id === S.view).name.toUpperCase();
+    }
     for (const c of hud.cams || []) c.style.background = c.dataset.cam === mode ? 'rgba(255,90,60,.85)' : 'rgba(8,10,14,.55)';
   }
+  /** One of the named launch cameras; 'film' is the edited sequence. */
+  function setView(id) {
+    if (!VIEWS.some((v) => v.id === id)) return;
+    S.view = id;
+    S.free = false;
+    if (S.fly && setFly) setFly(false);
+    showCamera();
+    apply(S.t);
+  }
+
+  /** Point on a vehicle, in the scene. */
+  function frame(who, p) {
+    const o = who === 'ship' ? ship.group : booster;
+    o.updateMatrix();
+    const e = o.matrix.elements;
+    return [0, 1, 2].map((i) => e[i] * p[0] + e[4 + i] * p[1] + e[8 + i] * p[2] + e[12 + i]);
+  }
+
   function setCamera(mode) {
+    if (mode === 'auto') S.view = 'film';
     S.free = mode === 'orbit' || (mode === 'fly' && S.free);
     if (setFly) setFly(mode === 'fly'); // reports back through api.flying()
     showCamera();
@@ -172,6 +199,7 @@ export function createLaunchAnim(ctx) {
 
   function setFree(v) {
     S.free = v;
+    if (v) S.view = 'film';
     showCamera();
   }
 
@@ -278,7 +306,8 @@ export function createLaunchAnim(ctx) {
   /* ------------------------------------------------------- state (pure fn) */
   function apply(t) {
     S.t = t;
-    const { clock, focus, booster: b, ship: s } = flightAt(t);
+    const now = flightAt(t);
+    const { clock, focus, booster: b, ship: s } = now;
 
     // chopsticks: open from the count, closing on the descending booster
     setTowerArms(tower, 0.3 * (1 - smooth(Math.min(Math.max((clock - (FLIGHT.catch - 4)) / 4, 0), 1))));
@@ -315,6 +344,8 @@ export function createLaunchAnim(ctx) {
       view.tz = 0;
       view.look = Math.max(pos.alt, 12);
       applyCam();
+    } else if (S.view !== 'film' && !S.fly) {
+      placeCam(VIEWS.find((v) => v.id === S.view).place(now, frame));
     } else {
       const c = camAt(t);
       Object.assign(view, c);
@@ -396,6 +427,8 @@ export function createLaunchAnim(ctx) {
     toggle: () => (S.playing ? doPause() : doPlay()),
     cycleRate,
     skip,
+    views: VIEWS.map(({ id, name }) => ({ id, name })),
+    setView,
     cuts: CUTS,
     /** main.js calls this whenever the fly camera starts or stops */
     flying(on) {
