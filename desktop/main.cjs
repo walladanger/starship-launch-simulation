@@ -12,7 +12,8 @@ const packaged = path.join(__dirname, 'starship-viewer.html');
 const VIEWER = fs.existsSync(packaged) ? packaged : path.join(__dirname, '..', 'starship-viewer.html');
 
 const SCENES = {
-  launch: { anim: '1', autoplay: '1', ui: '0' },
+  launch: { anim: '1', autoplay: '1', ui: '0', landing: 'barge' },
+  tower: { anim: '1', autoplay: '1', ui: '0', landing: 'tower' },
   fly: { anim: '1', fly: '1', ui: '0' },
   walk: { walk: '1' },
   look: {},

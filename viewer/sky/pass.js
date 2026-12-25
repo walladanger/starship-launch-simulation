@@ -151,6 +151,9 @@ void main() {
       if (T < 0.015) T = 0.0;
       vec3 Ta, S; haze(d, dist, Ta, S);
       float fade = smoothstep(700.0, 420.0, dist);
+      // a long lens magnifies the far rim of the layer beyond what the steps can
+      // resolve, and it breaks up into specks: let the haze have it
+      fade *= mix(1.0, smoothstep(60.0, 30.0, dist), smoothstep(0.0009, 0.0005, uPix));
       L = (L * Ta + S * mix(1.0, beam, 0.5) * (1.0 - T)) * fade; T = mix(1.0, T, fade);
     }
   }

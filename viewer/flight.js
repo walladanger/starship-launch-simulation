@@ -8,9 +8,26 @@
 import { FLIGHT15 } from './flights/flight15.js';
 import { boosterEngines as startUp } from './fx/launchState.js';
 
-export const FLIGHT = FLIGHT15;
+/** The two endings: the ship on the barge, or both vehicles in the towers' arms. */
+export const LANDINGS = [
+  { id: 'barge', name: 'Barge landing' },
+  { id: 'tower', name: 'Double tower catch' },
+];
+const PLANS = { barge: FLIGHT15, tower: { ...FLIGHT15, ...FLIGHT15.tower } };
+// these change with the ending; importers always see the current value
+export let landing = 'barge';
+export let FLIGHT = PLANS.barge;
+export let T_END = lastOf(FLIGHT.warp);
 export const T_START = FLIGHT.warp[0][0];
-export const T_END = FLIGHT.warp[FLIGHT.warp.length - 1][0];
+function lastOf(table) { return table[table.length - 1][0]; }
+/** Pick the ending. Returns false when it is not one we know. */
+export function setLanding(id) {
+  if (!Object.hasOwn(PLANS, id)) return false;
+  landing = id;
+  FLIGHT = PLANS[id];
+  T_END = lastOf(FLIGHT.warp);
+  return true;
+}
 export const STACK = 71; // the ship's base above the booster's
 
 const D2R = Math.PI / 180;
@@ -81,8 +98,12 @@ function aboutMiddle(x, alt, mid, pitch, ref) {
   return [x + mid * (Math.sin(ref * D2R) - Math.sin(pitch * D2R)), alt + mid * (Math.cos(ref * D2R) - Math.cos(pitch * D2R))];
 }
 
+/** The booster's own clock: the mission clock, unless the ending holds it back
+ *  so that both vehicles come home together. */
+const boosterClock = (t) => (FLIGHT.boosterClock && t > T_START ? curve(FLIGHT.boosterClock, t) : clockAt(t));
+
 export function boosterAt(t) {
-  const c = clockAt(t);
+  const c = boosterClock(t);
   let x = c < 0 ? 0 : series(D.booster.x, c);
   let alt = c < 0 ? D.booster.alt[0] : Math.max(series(D.booster.alt, c), D.booster.alt[0]);
   let pitch;
@@ -100,6 +121,7 @@ export function boosterAt(t) {
     kmh: c <= 0 || c >= FLIGHT.catch ? 0 : Math.max(series(D.booster.kmh, c), 0),
     engines: thr ? Math.round(3 * lit[0] + 10 * lit[1] + 20 * lit[2]) : 0,
     tank: curve(FLIGHT.boosterTanks, c),
+    hover: thr ? smooth(clamp((c - 382) / 6)) : 0, // how much its engines trim one by one
   };
 }
 
@@ -119,12 +141,42 @@ const entryX = (s) => {
   return FLIGHT.downrange + (s >= L.from ? series(L.x, s - L.from) : series(D.entry.x, s / D.entry.step));
 };
 
+/* ---- the last seconds before Tower 2's arms take the ship
+ * It comes down in front of the tower, slides in between the open arms and
+ * hunts for the middle in ever smaller corrections. */
+const SLIDE = 24; // metres it starts out from the catch point
+const G = 9.81;
+/** Starts and ends without a jerk, so the lean it asks for builds up smoothly. */
+const glide = (u) => u * u * u * (u * (6 * u - 15) + 10);
+/** Where the ship's middle is, metres from the catch point: [x, z]. */
+function approach(s) {
+  const a = FLIGHT.facing * D2R;
+  const env = glide(clamp((s - 1299) / 5)) * (1 - glide(clamp((s - 1311) / 6)));
+  const out = SLIDE * (1 - glide(clamp((s - 1302) / 9))) + env * (0.5 * Math.sin(1.1 * s) + 0.06 * Math.sin(2.7 * s + 1));
+  const side = env * (0.75 * Math.sin(0.9 * s + 2) + 0.07 * Math.sin(2.3 * s));
+  return [out * Math.sin(a) + side * Math.cos(a), out * Math.cos(a) - side * Math.sin(a)];
+}
+/** Tilt that makes the thrust push it along that path, degrees: [x, z]. */
+function approachLean(s) {
+  const h = 0.25;
+  const [p, q, r] = [approach(s - h), approach(s), approach(s + h)];
+  return [0, 1].map((i) => Math.atan((r[i] - 2 * q[i] + p[i]) / (h * h * G)) / D2R);
+}
+/** Height above the catch: the telemetry's landing until the hover takes over. */
+let hoverPath = null;
+function heightOver(s, table) {
+  const first = FLIGHT.hover[0][0];
+  if (s <= first - 2) return table(s);
+  hoverPath ||= [[first - 3, table(first - 3)], [first - 2, table(first - 2)], [first - 1, table(first - 1)], ...FLIGHT.hover];
+  return curve(hoverPath, s);
+}
+
 export function shipAt(t) {
   const c = clockAt(t);
   const e = step(FLIGHT.shipEngines, c);
   const lit = e ? e.slice(1, 3) : [0, 0];
   const thr = e ? e[3] : 0;
-  const out = { thr, lit, mt: c, engines: thr ? Math.round(3 * lit[0] + 3 * lit[1]) : 0, tank: curve(FLIGHT.shipTanks, c), heat: 0 };
+  const out = { thr, lit, mt: c, engines: thr ? Math.round(3 * lit[0] + 3 * lit[1]) : 0, tank: curve(FLIGHT.shipTanks, c), heat: 0, hover: 0, z: 0, lean: 0 };
   if (c <= SEP) {
     // rides the booster's nose
     const b = boosterAt(t);
@@ -161,11 +213,35 @@ export function shipAt(t) {
   const L = D.landing;
   const fine = s >= L.from;
   const down = s < 0 ? entryX(0) + s * ((D.entry.x[1] - D.entry.x[0]) / D.entry.step) : entryX(s);
-  const alt = fine ? series(L.alt, s - L.from) : s < 0 ? D.entry.alt[0] - s * 115 : series(D.entry.alt, s / D.entry.step);
-  const kmh = fine ? series(L.kmh, s - L.from) : series(D.entry.kmh, Math.max(s, 0) / D.entry.step);
-  const pitch = curve(FLIGHT.entryPitch, s);
-  const [x, y] = aboutMiddle(squeeze(down), alt, 22, pitch, 0);
-  return Object.assign(out, { east: x, down: down + ROUND, alt: Math.max(y, 0), pitch, kmh: Math.max(kmh, 0), heat: curve(FLIGHT.heat, s), landed: c >= FLIGHT.touchdown });
+  let alt = fine ? series(L.alt, s - L.from) : s < 0 ? D.entry.alt[0] - s * 115 : series(D.entry.alt, s / D.entry.step);
+  let kmh = fine ? series(L.kmh, s - L.from) : series(D.entry.kmh, Math.max(s, 0) / D.entry.step);
+  let pitch = curve(FLIGHT.entryPitch, s);
+  out.hover = thr ? smooth(clamp((s - 1295) / 6)) : 0;
+  let [across, lean, slide] = [0, 0, 0];
+  if (FLIGHT.hover) {
+    const table = (x) => series(L.alt, x - L.from);
+    if (fine) {
+      alt = heightOver(s, table);
+      const [dx, dz] = approach(s);
+      const [px, pz] = approachLean(s);
+      slide = dx;
+      pitch += px;
+      lean = pz;
+      // off the pad's axis only while it is high enough for nobody to see it move
+      across = (FLIGHT.across + dz) * smooth(clamp((s - 400) / 600)) - 22 * Math.sin(lean * D2R);
+      if (s > FLIGHT.hover[0][0]) {
+        const v = [approach(s + 0.1), approach(s - 0.1)];
+        kmh = 18 * Math.hypot(v[0][0] - v[1][0], v[0][1] - v[1][1], heightOver(s + 0.1, table) - heightOver(s - 0.1, table));
+      }
+      out.thr *= 1 + 0.07 * out.hover * Math.sin(2.1 * s) * Math.sin(0.7 * s + 1);
+    }
+    alt += FLIGHT.hang * smooth(clamp(s / 600));
+  }
+  const [x, y] = aboutMiddle(squeeze(down + slide), alt, 22, pitch, 0);
+  return Object.assign(out, {
+    east: x, down: down + ROUND, alt: Math.max(y, 0), pitch, kmh: Math.max(kmh, 0), heat: curve(FLIGHT.heat, s), landed: c >= FLIGHT.touchdown,
+    z: across, lean, // metres south of the pad's axis, and the tilt that way
+  });
 }
 
 /** Everything about one moment. */

@@ -34,7 +34,7 @@ The flight follows SpaceX's Flight 15 (13 Nov 2026). `viewer/flight.js` gives
 both vehicles' position, attitude, speed, engines and tanks at any moment, on
 one shared mission clock. The first 8.5 minutes run in real time; the 22-hour
 coast is a time-lapse; the landing is in real time again. The whole show lasts
-12 min 22 s. It is a pure function of time, so any moment can be recorded:
+12 min 22 s (15 s more for the double catch). It is a pure function of time, so any moment can be recorded:
 `node viewer/capture.mjs anim --gpu --fps 24` does it frame by frame.
 
 - `tools/flight15/telemetry.csv`: chart readings every 5 s to T+595.
@@ -43,8 +43,19 @@ coast is a time-lapse; the landing is in real time again. The whole show lasts
 - `viewer/flights/flight15.js`: engines, attitudes, tanks, time-lapse. To fly
   another flight, add a file like it and point `viewer/flight.js` at it.
 
-Two things differ from the real flight on purpose: its booster called off the
-catch, and its ship was caught by the tower.
+There are two endings, picked on the desktop start menu, with the landing icon
+during the launch, or with `?landing=barge` / `?landing=tower`:
+
+- **Barge landing** (the default): Tower 1 catches the booster, the ship lands on
+  the barge 17 km out. The camera looks straight past it at the launch site.
+- **Double tower catch**: Tower 1 catches the booster and Pad 2's tower the ship,
+  at the same moment. `viewer/arms.js` moves the arms; the ship's last seconds are
+  `tower` in `viewer/flights/flight15.js` and `approach` in `viewer/flight.js`.
+
+These differ from the real flight on purpose. Its booster called off the catch
+and its ship was caught by the tower. In the double catch the booster also waits
+up high until the ship is back from orbit, and the arms start from the foot of
+the tower, lower than the real ones wait.
 
 Keys during the launch: `P` play/pause · `T` speed · `[` `]` previous/next event
 · `V` fly camera · `H` hide the graphics · `K` next sky

@@ -17,6 +17,8 @@
     color: inherit; font: inherit; background: rgba(255,255,255,.07);
     border: 1px solid rgba(255,255,255,.16); border-radius: 8px;
   }
+  .pair { display: flex; gap: 10px; }
+  .pair button { width: 205px; }
   button:hover { background: rgba(255,255,255,.15); }
   button:focus-visible { outline: 2px solid #ff8a5c; outline-offset: 2px; }
   button span { display: block; color: #a9b4c0; font-size: 13px; }
@@ -25,7 +27,10 @@
 </head>
 <body>
 <h1>STARSHIP</h1>
-<button data-scene="launch" autofocus>Watch the launch<span>Countdown, booster catch and barge landing</span></button>
+<div class="pair" role="group" aria-label="Watch the launch">
+  <button data-scene="launch" autofocus>Watch: barge landing<span>Booster catch, then Starship on the barge with the launch site on the horizon</span></button>
+  <button data-scene="tower">Watch: double tower catch<span>Two towers catch Starship and the booster at the same moment</span></button>
+</div>
 <button data-scene="fly">Fly around the launch<span>Go anywhere, pause, slow it down, ride with the rocket</span></button>
 <button data-scene="walk">Walk around Starbase<span>W A S D to move, F to fly, V to leave walking</span></button>
 <button data-scene="look">Look over the rocket<span>Drag to turn, scroll to zoom</span></button>

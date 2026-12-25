@@ -41,7 +41,7 @@ export function makeNoise(renderer, size = 128) {
 }
 
 const v4 = () => new THREE.Vector4();
-const plume = () => ({ inv: new THREE.Matrix4(), a: v4(), b: v4(), ring: [v4(), v4(), v4()], lit: v4(), gim: v4(), c: v4() });
+const plume = () => ({ inv: new THREE.Matrix4(), a: v4(), b: v4(), ring: [v4(), v4(), v4()], lit: v4(), gim: v4(), c: v4(), eng: [v4(), v4(), v4()] });
 
 export function makeFieldUniforms(noise) {
   const c = () => ({ value: new THREE.Color() });

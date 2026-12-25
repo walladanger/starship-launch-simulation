@@ -9,13 +9,16 @@
  * Flame scaling follows the photo-measured curve: bright core ≈ 1.2× booster
  * at sea level, ≈ 1.8-3× with heavy expansion at altitude.
  */
+import * as THREE from 'three';
 import { ACTIVE, eventsFor } from './timeline.js';
 import { createWebcast } from './webcast.js';
 import { chaseCam, otherVehicle, pairedAt, pictureRects } from './director.js';
 import { createIconBar } from './icons.js';
-import { FLIGHT, T_START, T_END, boosterAt, shipAt, flightAt, clockAt, showTimeOf, smooth } from './flight.js';
+import { FLIGHT, LANDINGS, landing, setLanding, T_START, T_END, boosterAt, shipAt, flightAt, clockAt, showTimeOf, smooth } from './flight.js';
 import { VIEWS } from './cameras.js';
-import { setTowerArms, setTowerQD } from './tower.js';
+import { setTowerArms, setTowerCarriage, setTowerQD } from './tower.js';
+import { armsAt, ARM_TRAVEL } from './arms.js';
+import { setCatchBurn } from './fx/launchState.js';
 import { setOLMRelease } from './olm.js';
 
 const D2R = Math.PI / 180;
@@ -59,32 +62,77 @@ const CAMS = [
   [575, { az: 50, el: 20, dist: 220, fov: 34, follow: 'ship' }],
   [605, { az: 25, el: 21, dist: 230, fov: 34, follow: 'ship' }],
   [640, { az: 20, el: 10, dist: 330, fov: 34, follow: 'ship' }],
-  [676, { az: 40, el: 8, dist: 360, fov: 34, follow: 'ship' }],
-  // in from high up, with the barge coming into frame below
-  [688, { az: 318, el: 13, dist: 520, fov: 36, follow: 'ship' }],
-  [697, { az: 326, el: 9, dist: 330, look: 40, fov: 36, tx: 17000, tz: 0 }],
-  // low over the water: the ship drops onto the deck
-  [697.1, { az: 334, el: 2.2, dist: 190, look: 27, fov: 42, tx: 17000, tz: 0, cut: true }],
-  [707.9, { az: 340, el: 2.6, dist: 172, look: 24, fov: 40, tx: 17000, tz: 0 }],
-  // along the side, where the waves break on the plating
-  [708, { az: 312, el: 4.5, dist: 78, look: 1.5, fov: 44, tx: 16994, tz: 24, cut: true }],
-  [718, { az: 322, el: 3.2, dist: 60, look: 1.5, fov: 44, tx: 16998, tz: 25 }],
-  // and out, slowly, to the whole barge riding the swell
-  [718.1, { az: 330, el: 5, dist: 165, look: 20, fov: 40, tx: 17000, tz: 0, cut: true }],
-  [730, { az: 300, el: 9, dist: 250, look: 22, fov: 38, tx: 17000, tz: 0 }],
 ];
 
-/** Show times where the film really cuts to another shot. */
-export const CUTS = CAMS.filter(([, c]) => c.cut).map(([t]) => t);
+/* The barge ending. A long lens east of the barge looks straight past it at the
+ * launch site, 17 km behind: the towers and factory make the skyline. It stands
+ * a little to the north, so the ship does not hide the towers. */
+const CAMS_BARGE = [
+  ...CAMS,
+  [676, { az: 40, el: 8, dist: 360, fov: 34, follow: 'ship' }],
+  // one shot from the engines lighting to the deck, coming down with the ship
+  [684, { az: 90.9, el: 1.1, dist: 1700, fov: 8, follow: 'ship', cut: true }],
+  [694, { az: 90.9, el: 1.1, dist: 1700, fov: 7, follow: 'ship' }],
+  [701.5, { az: 90.9, el: 0.6, dist: 1700, look: 27, fov: 4.7, tx: 17000, tz: 0 }],
+  [711.9, { az: 90.8, el: 0.5, dist: 1700, look: 26, fov: 4.5, tx: 17000, tz: 0 }],
+  // along the side, where the waves break on the plating
+  [712, { az: 312, el: 4.5, dist: 78, look: 1.5, fov: 44, tx: 16994, tz: 24, cut: true }],
+  [719, { az: 322, el: 3.2, dist: 60, look: 1.5, fov: 44, tx: 16998, tz: 25 }],
+  // and back to the ship and barge under the skyline
+  [719.1, { az: 90.75, el: 0.5, dist: 1700, look: 26, fov: 4.2, tx: 17000, tz: 0, cut: true }],
+  [730, { az: 90.95, el: 0.6, dist: 1700, look: 28, fov: 5.2, tx: 17000, tz: 0 }],
+];
+
+/* The tower ending: Tower 1 stands at x -30, Tower 2 at x -376. */
+const T2 = { tx: -363, tz: 11 };
+const CAMS_TOWER = [
+  ...CAMS,
+  [646.9, { az: 24, el: 10, dist: 330, fov: 34, follow: 'ship' }],
+  // the arms start up from the foot of the tower
+  [647, { az: 62, el: -6, dist: 105, look: 22, fov: 46, tx: -366, tz: 4, cut: true }],
+  [664.9, { az: 44, el: -10, dist: 120, look: 50, fov: 46, tx: -366, tz: 4 }],
+  [665, { az: 128, el: 22, dist: 330, fov: 32, follow: 'ship', cut: true }],
+  [672.9, { az: 112, el: 18, dist: 330, fov: 32, follow: 'ship' }],
+  // level with them for the last tests, the other tower doing the same behind
+  [673, { az: 246, el: 5, dist: 150, look: 78, fov: 40, tx: -366, tz: 4, cut: true }],
+  [683.9, { az: 241, el: 7, dist: 135, look: 88, fov: 38, tx: -366, tz: 4 }],
+  // the flip, from above, with the towers waiting below
+  [684, { az: 110, el: 58, dist: 330, fov: 40, follow: 'ship', cut: true }],
+  [692.4, { az: 78, el: 30, dist: 300, fov: 40, follow: 'ship' }],
+  // both coming down to their towers
+  [692.5, { az: 50, el: -2, dist: 900, look: 210, fov: 32, tx: -245, tz: 0, cut: true }],
+  [699.4, { az: 52, el: 1, dist: 760, look: 115, fov: 31, tx: -245, tz: 0 }],
+  // in between the arms
+  [699.5, { az: 78, el: 4, dist: 200, look: 88, fov: 34, ...T2, cut: true }],
+  [704.4, { az: 66, el: 1, dist: 170, look: 84, fov: 32, ...T2 }],
+  // the engines, each steering for itself
+  [704.5, { az: 66, el: -24, dist: 42, look: 64, fov: 44, ...T2, cut: true }],
+  [708.4, { az: 50, el: -22, dist: 44, look: 60, fov: 46, ...T2 }],
+  // both sets of arms close
+  [708.5, { az: 54, el: 0.5, dist: 600, look: 74, fov: 28, tx: -235, tz: 5, cut: true }],
+  [717.4, { az: 50, el: 1, dist: 570, look: 74, fov: 28, tx: -235, tz: 5 }],
+  [717.5, { az: 96, el: 8, dist: 120, look: 92, fov: 40, ...T2, cut: true }],
+  [727.4, { az: 72, el: 5, dist: 135, look: 90, fov: 40, ...T2 }],
+  [727.5, { az: 52, el: 4, dist: 620, look: 76, fov: 30, tx: -235, tz: 5, cut: true }],
+  [745, { az: 36, el: 7, dist: 840, look: 78, fov: 32, tx: -225, tz: 5 }],
+];
+const FILMS = { barge: CAMS_BARGE, tower: CAMS_TOWER };
+const film = () => FILMS[landing];
+
+/** Show times where the film really cuts to another shot, in the ending on show. */
+export const cutsNow = () => film().filter(([, c]) => c.cut).map(([t]) => t);
 
 const lerp = (a, b, u) => a + (b - a) * u;
+
+/** Show time at which the booster is caught. */
+const boosterCatch = () => (landing === 'tower' ? showTimeOf(FLIGHT.touchdown) : FLIGHT.catch);
 
 /** Everything the broadcast graphics show at show-time t (see webcast.js). */
 export function broadcastFrame(t) {
   const f = flightAt(t);
   const readout = (v, done) => ({
     kmh: v.kmh,
-    altKm: Math.max(v.alt - (f.clock < FLIGHT.catch ? PAD_ALT : 0), 0) / 1000,
+    altKm: Math.max(v.alt - (f.booster.mt < FLIGHT.catch ? PAD_ALT : 0), 0) / 1000,
     pitch: ((v.pitch + 180) % 360 + 360) % 360 - 180,
     engines: v.engines,
     throttle: v.thr,
@@ -92,7 +140,7 @@ export function broadcastFrame(t) {
     ch4: v.tank,
     done,
   });
-  const booster = readout(f.booster, f.clock >= FLIGHT.catch);
+  const booster = readout(f.booster, f.booster.mt >= FLIGHT.catch);
   const ship = readout(f.ship, f.clock >= FLIGHT.touchdown);
   if (!f.separated) Object.assign(ship, { kmh: booster.kmh, altKm: booster.altKm, pitch: booster.pitch });
   // how much faster than real time the clock is running
@@ -101,7 +149,7 @@ export function broadcastFrame(t) {
 }
 
 export function createLaunchAnim(ctx) {
-  const { booster, ship, boiloff, earth, tower, olm, water, applyCam, view, dirtyFn, shakeFn, fx, setFly, flyHeight, flyVehicle, placeCam, sea } = ctx;
+  const { booster, ship, boiloff, earth, tower, tower2, olm, water, applyCam, view, dirtyFn, shakeFn, fx, setFly, flyHeight, flyVehicle, placeCam, sea } = ctx;
 
   const S = { playing: false, t: T_START, dur: T_END, free: !!ctx.free, ended: false, rate: 1, fly: false, layout: 'pip', pin: null, view: 'film' };
 
@@ -127,7 +175,7 @@ export function createLaunchAnim(ctx) {
       root.appendChild(d);
       return d;
     };
-    hud.webcast = createWebcast(root, eventsFor(ACTIVE));
+    hud.webcast = createWebcast(root, eventsFor(ACTIVE, landing));
     hud.bar = document.createElement('div');
     hud.bar.style.cssText = 'position:absolute;bottom:0;left:0;height:3px;width:0;background:#ff5a3c';
     root.appendChild(hud.bar);
@@ -167,6 +215,7 @@ export function createLaunchAnim(ctx) {
       hide: b('screen', 'hide', 'hide', 'Hide graphics', 'H', () => api.showGraphics(false)),
     };
     bar.addMenu({ id: 'views', group: 'camera', icon: 'views', label: 'Camera views (1 to 0)', items: () => api.views, current: () => S.view, onPick: setView });
+    bar.addMenu({ id: 'landing', group: 'camera', icon: 'landing', label: 'Choose the landing', items: () => LANDINGS, current: () => landing, onPick: chooseLanding });
     // end-of-mission overlay
     hud.replay = chip(
       'position:absolute;top:42%;left:50%;transform:translateX(-50%);font-size:24px;font-weight:700;pointer-events:auto;cursor:pointer;user-select:none;display:none;padding:12px 26px;border-radius:6px;border:1px solid rgba(255,90,60,.55);background:rgba(8,10,14,.78);letter-spacing:.18em'
@@ -280,6 +329,15 @@ export function createLaunchAnim(ctx) {
     apply(S.t);
   }
 
+  /** Show the other ending. Once the approach has begun, go back to its start. */
+  function chooseLanding(id) {
+    if (id !== landing && !setLanding(id)) return;
+    S.dur = T_END;
+    setCatchBurn(boosterCatch() - 11);
+    hud.webcast.setEvents(eventsFor(ACTIVE, landing));
+    seekTo(S.t > 640 ? 640 : S.t);
+  }
+
   /** Point on a vehicle, in the scene. */
   function frame(who, p) {
     const o = who === 'ship' ? ship.group : booster;
@@ -357,7 +415,7 @@ export function createLaunchAnim(ctx) {
 
   /** Jump to the event after (or before) this moment. */
   function skip(dir) {
-    const times = eventsFor(ACTIVE).map((e) => e.time).filter((x) => x > clockAt(T_START));
+    const times = eventsFor(ACTIVE, landing).map((e) => e.time).filter((x) => x > clockAt(T_START));
     // land a little early, so the event is seen happening
     const next = dir > 0 ? times.find((x) => showTimeOf(x) - 3 > S.t + 0.5) : times.filter((x) => showTimeOf(x) - 3 < S.t - 2).pop();
     seekTo(next === undefined ? (dir > 0 ? S.dur : T_START) : showTimeOf(next) - 3);
@@ -371,6 +429,7 @@ export function createLaunchAnim(ctx) {
 
   /* ------------------------------------------------------------- sampling */
   function camAt(t) {
+    const CAMS = film();
     let i = 1;
     while (i < CAMS.length - 1 && CAMS[i][0] <= t) i++;
     const a = CAMS[Math.max(0, i - 1)];
@@ -384,7 +443,7 @@ export function createLaunchAnim(ctx) {
       if (pa.follow) {
         const v = pa.follow === 'ship' ? shipAt(t) : boosterAt(t);
         out.tx = v.east;
-        out.tz = 0;
+        out.tz = v.z || 0;
         out.look = Math.max(v.alt, 12); // the hold must keep tracking its vehicle
       }
       return out;
@@ -398,7 +457,7 @@ export function createLaunchAnim(ctx) {
       // ease from a fixed shot onto the vehicle, so the view never jumps
       const k = pa.follow || pb.cut ? 1 : u;
       out.tx = lerp(pa.tx || 0, v.east, k);
-      out.tz = lerp(pa.tz || 0, 0, k);
+      out.tz = lerp(pa.tz || 0, v.z || 0, k);
       out.look = lerp(pa.look || 0, Math.max(v.alt, 12), k); // aim at the vehicle itself
     } else {
       out.tx = lerp(pa.tx, pb.tx, u);
@@ -408,22 +467,46 @@ export function createLaunchAnim(ctx) {
   }
 
   /* ------------------------------------------------------- state (pure fn) */
+  const ramp = (a, b, t) => smooth(Math.min(Math.max((t - a) / (b - a), 0), 1));
+  /** The ship's roll about its own axis. The heat shield turns to face the way
+   * it is going once it is in orbit; for the towers, the flaps then line up with
+   * the arms that will take hold under them. */
+  const rollAt = (t) => ramp(FLIGHT.launchEnd + 4, FLIGHT.launchEnd + 18, t) * (Math.PI / 2)
+    + (landing === 'tower' ? ramp(691, 702, t) * (FLIGHT.facing * D2R - Math.PI / 2) : 0);
+
+  /** Arms of both towers. */
+  function placeArms(t, b) {
+    if (landing === 'tower') {
+      const left = t - showTimeOf(FLIGHT.touchdown);
+      // the second pair runs a moment behind, and swaps sides, so they are not twins
+      const lag = 1.2 * (1 - ramp(-24, -18, left));
+      for (const [tw, a, mirror] of [[tower2, armsAt(left), false], [tower, armsAt(left - lag), true]]) {
+        setTowerCarriage(tw, ARM_TRAVEL * (1 - a.lift));
+        setTowerArms(tw, mirror ? a.right : a.left, mirror ? a.left : a.right);
+      }
+      return;
+    }
+    for (const tw of [tower, tower2]) setTowerCarriage(tw, 0);
+    setTowerArms(tower2, 0.3);
+    // open from the count, closing on the descending booster
+    setTowerArms(tower, 0.3 * (1 - ramp(FLIGHT.catch - 4, FLIGHT.catch, b.mt)));
+  }
+
   function placeShip(s, t) {
-    ship.group.position.set(s.east, s.alt, 0);
-    // the heat shield turns to face the way it is going once it is in orbit
+    ship.group.position.set(s.east, s.alt, s.z || 0);
     ship.group.rotation.order = 'ZYX';
-    ship.group.rotation.set(0, smooth(Math.min(Math.max((t - FLIGHT.launchEnd - 4) / 14, 0), 1)) * (Math.PI / 2), -s.pitch * D2R);
+    ship.group.rotation.set(0, rollAt(t), -s.pitch * D2R);
+    if (s.lean) ship.group.quaternion.premultiply(tilt.setFromAxisAngle(EAST, s.lean * D2R));
     if (sea) sea.land(ship.group, s, t);
   }
 
   function apply(t) {
     S.t = t;
     const now = flightAt(t);
-    const { clock, booster: b, ship: s } = now;
+    const { booster: b, ship: s } = now;
     const main = mainVehicle();
 
-    // chopsticks: open from the count, closing on the descending booster
-    setTowerArms(tower, 0.3 * (1 - smooth(Math.min(Math.max((clock - (FLIGHT.catch - 4)) / 4, 0), 1))));
+    placeArms(t, b);
     // quick-disconnect arm lets go in the last seconds and is clear by liftoff
     setTowerQD(tower, smooth(Math.min(Math.max((t + 5) / 5, 0), 1)));
     setOLMRelease(olm, smooth(Math.min(Math.max((t + 0.8) / 0.8, 0), 1)));
@@ -439,8 +522,10 @@ export function createLaunchAnim(ctx) {
     if (fx) {
       fx.update({
         t,
-        booster: { alt: b.alt, thr: b.thr, lit: b.lit, pitchAt: (x) => boosterAt(x).pitch * D2R },
-        ship: { alt: s.alt, thr: s.thr, lit: s.lit, heat: s.heat, pitchAt: (x) => shipAt(x).pitch * D2R },
+        booster: { alt: b.alt, thr: b.thr, lit: b.lit, hover: b.hover, pitchAt: (x) => boosterAt(x).pitch * D2R },
+        ship: { alt: s.alt, thr: s.thr, lit: s.lit, heat: s.heat, hover: s.hover, yaw: rollAt(t), lamp: landing === 'tower',
+          pitchAt: (x) => shipAt(x).pitch * D2R, leanAt: s.hover ? (x) => shipAt(x).lean * D2R : null,
+        },
         altAt: (x) => boosterAt(x).alt,
       });
     }
@@ -450,7 +535,7 @@ export function createLaunchAnim(ctx) {
       // az/el/dist/fov stay under the user's orbit controls
       const pos = main === 'ship' ? s : b;
       view.tx = pos.east;
-      view.tz = 0;
+      view.tz = pos.z || 0;
       view.look = Math.max(pos.alt, 12);
       applyCam();
     } else if (S.view !== 'film' && !S.fly) {
@@ -468,7 +553,8 @@ export function createLaunchAnim(ctx) {
 
     // after the camera is placed, or it is overwritten; the fly camera stays steady
     // the main vehicle's own shaking: the catch does not rattle the ship's picture
-    if (shakeFn && !S.fly && (main === 'booster' || clock > FLIGHT.catch + 2)) shakeFn(clock, main === 'ship' ? s.heat : 0);
+    // (its own clock, as the ending may hold the booster back)
+    if (shakeFn && !S.fly && (main === 'booster' || b.mt > FLIGHT.catch + 2)) shakeFn(b.mt, main === 'ship' ? s.heat : 0);
 
     updateSky();
     if (hud.root) updateHud(t);
@@ -511,7 +597,10 @@ export function createLaunchAnim(ctx) {
     }
   }
 
+  const tilt = new THREE.Quaternion();
+  const EAST = new THREE.Vector3(1, 0, 0);
   buildHud();
+  setCatchBurn(boosterCatch() - 11);
   hud.root.style.display = 'none';
   setFree(S.free);
   // NOTE: no apply() here — the constructor runs before main.js creates the
@@ -555,7 +644,14 @@ export function createLaunchAnim(ctx) {
     skip,
     views: VIEWS.map(({ id, name }) => ({ id, name })),
     setView,
-    cuts: CUTS,
+    get cuts() {
+      return cutsNow();
+    },
+    landings: LANDINGS,
+    get landing() {
+      return landing;
+    },
+    chooseLanding,
     /** main.js calls this whenever the fly camera starts or stops */
     flying(on) {
       S.fly = on;

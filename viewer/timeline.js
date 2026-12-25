@@ -10,7 +10,10 @@
  *             https://thespaceroad.com/launches/starship-flight-15/
  *   flight5   13 Oct 2024. Source: event table at
  *             https://en.wikipedia.org/wiki/Starship_flight_test_5
- * Both ships really splashed down; the show lands on a barge at that moment.
+ * The show has two endings (viewer/flight.js): `landing` marks the events that
+ * belong to one of them. 'barge': the booster is caught early in the flight and
+ * the ship lands on a barge when the real ones came down. 'tower': both are
+ * caught together, so the booster's landing moves to the end.
  * null = the flight did not have, or we have no time for, this event.
  *
  * `label` is the dot on the arc, `stage` is the phase that starts there, and
@@ -32,8 +35,8 @@ export const EVENTS = [
   { label: 'BOOSTBACK BURN', stage: 'BOOSTBACK BURN', vehicle: 'booster', flight5: 165, flight15: 149 },
   { label: 'BOOSTBACK END', stage: 'BOOSTER DESCENT', vehicle: 'booster', flight5: 221, flight15: 184 },
   { label: 'RING JETTISON', stage: 'BOOSTER DESCENT', vehicle: 'booster', flight5: 223, flight15: null },
-  { label: 'LANDING BURN', stage: 'BOOSTER LANDING BURN', vehicle: 'booster', flight5: 390, flight15: 371 },
-  { label: 'BOOSTER CATCH', stage: 'BOOSTER CAUGHT', vehicle: 'booster', flight5: 414, flight15: 395 },
+  { landing: 'barge', label: 'LANDING BURN', stage: 'BOOSTER LANDING BURN', vehicle: 'booster', flight5: 390, flight15: 371 },
+  { landing: 'barge', label: 'BOOSTER CATCH', stage: 'BOOSTER CAUGHT', vehicle: 'booster', flight5: 414, flight15: 395 },
   { label: 'SECO', stage: 'SHIP COAST', vehicle: 'ship', flight5: 507, flight15: 489 },
   { label: 'ORBIT INSERTION', stage: 'ORBIT INSERTION BURN', vehicle: 'ship', flight5: null, flight15: 1570 },
   { label: 'IN ORBIT', stage: 'IN ORBIT', vehicle: 'ship', flight5: null, flight15: 1590 },
@@ -42,12 +45,16 @@ export const EVENTS = [
   { label: 'TRANSONIC', stage: 'SHIP DESCENT', vehicle: 'ship', flight5: 3754, flight15: 80974 },
   { label: 'LANDING FLIP', stage: 'LANDING FLIP', vehicle: 'ship', flight5: 3915, flight15: 81138 },
   { label: 'SHIP LANDING BURN', stage: 'SHIP LANDING BURN', vehicle: 'ship', flight5: 3920, flight15: 81136 },
-  { label: 'BARGE LANDING', stage: 'SHIP ON DECK', vehicle: 'ship', flight5: 3940, flight15: 81154 },
+  { landing: 'barge', label: 'BARGE LANDING', stage: 'SHIP ON DECK', vehicle: 'ship', flight5: 3940, flight15: 81154 },
+  { landing: 'tower', label: 'ARMS RISE', stage: 'TOWER ARMS RISING', shipStage: 'SHIP DESCENT', vehicle: 'both', flight5: null, flight15: 81097 },
+  { landing: 'tower', label: 'BOOSTER LANDING BURN', stage: 'BOOSTER LANDING BURN', vehicle: 'booster', flight5: null, flight15: 81139 },
+  { landing: 'tower', label: 'DOUBLE CATCH', stage: 'BOTH VEHICLES CAUGHT', vehicle: 'both', flight5: null, flight15: 81163 },
 ];
 
-/** Events of one flight profile ('flight15' | 'flight5') in time order. */
-export function eventsFor(profile) {
-  return EVENTS.filter((e) => e[profile] !== null)
+/** Events of one flight profile ('flight15' | 'flight5') in time order, for one
+ *  ending ('barge' | 'tower'). */
+export function eventsFor(profile, landing = 'barge') {
+  return EVENTS.filter((e) => e[profile] !== null && (!e.landing || e.landing === landing))
     .map(({ label, stage, shipStage = stage, vehicle, [profile]: time }) => ({ label, stage, shipStage, vehicle, time }))
     .sort((a, b) => a.time - b.time);
 }

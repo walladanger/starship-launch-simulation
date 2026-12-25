@@ -109,9 +109,17 @@ export function buildTower(name, x, z, H, yaw) {
 }
 
 /** Swing a tower's chopsticks: 0 = closed around the vehicle, radians outward. */
-export function setTowerArms(tower, open) {
-  tower.getObjectByName(`${tower.name}_ArmLeft`).rotation.y = -open;
-  tower.getObjectByName(`${tower.name}_ArmRight`).rotation.y = open;
+export function setTowerArms(tower, left, right = left) {
+  tower.getObjectByName(`${tower.name}_ArmLeft`).rotation.y = -left;
+  tower.getObjectByName(`${tower.name}_ArmRight`).rotation.y = right;
+}
+
+/** Ride the carriage and both arms down the tower: metres below catch height. */
+export function setTowerCarriage(tower, down) {
+  const { head } = load();
+  for (const [key, node] of [['carriage', 'Carriage'], ['armL', 'ArmLeft'], ['armR', 'ArmRight']]) {
+    tower.getObjectByName(`${tower.name}_${node}`).position.y = head[key].at[1] - down;
+  }
 }
 
 /** Quick-disconnect arm: 0 = gripping the stack, 1 = clear of it.  The claw

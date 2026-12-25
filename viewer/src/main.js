@@ -23,7 +23,7 @@ import { createLaunchFx } from '../fx/index.js';
 import { aimCamera, createPictures } from '../views.js';
 import { createOcean } from '../ocean/index.js';
 import { seaOn } from '../ocean/coast.js';
-import { FLIGHT, shipAt, showTimeOf } from '../flight.js';
+import { FLIGHT, landing, setLanding, shipAt, showTimeOf } from '../flight.js';
 import { buildLife } from '../life/index.js';
 import { createFollow } from '../life/follow.js';
 
@@ -509,7 +509,12 @@ function init() {
         camera.position.z += amp * 0.5 * Math.sin(t * 47 + 2.6);
       }
     };
-    SEA = createOcean({ renderer, scene, sunDir, sky: SKY, rng: mulberry32(71), shipAt, touchdown: showTimeOf(FLIGHT.touchdown) });
+    const away = () => landing !== 'barge';
+    SEA = createOcean({
+      renderer, scene, sunDir, sky: SKY, rng: mulberry32(71), away, touchdown: showTimeOf(FLIGHT.touchdown),
+      shipAt: (t) => (away() ? { alt: 1e6, thr: 0, east: 0 } : shipAt(t)),
+    });
+    setLanding(P.get('landing') || 'barge'); // barge | tower
     window.BRAIN.sea = SEA;
     ANIM = createLaunchAnim({
       sea: SEA,
@@ -519,6 +524,7 @@ function init() {
       boiloff: world.boiloff,
       earth: world.earth,
       tower: world.tower,
+      tower2: world.root.getObjectByName('Tower2'),
       olm: world.olm,
       water: world.root.getObjectByName('Water'),
       applyCam,
@@ -871,10 +877,14 @@ function placeSun() {
 function aimSun(where) {
   if (where === shadowAt) return;
   shadowAt = where;
-  const sea = where === 'sea';
-  sunLight.target.position.set(sea ? 17000 : 0, sea ? 25 : 60, 0);
+  const [x, y, box] = {
+    sea: [17000, 25, [-85, 85, 95, -75]],
+    pad: [0, 60, [-235, 235, 275, -150]],
+    towers: [-180, 60, [-235, 235, 330, -260]], // Tower 1 to Tower 2, 350 m apart
+  }[where];
+  sunLight.target.position.set(x, y, 0);
   const c = sunLight.shadow.camera;
-  [c.left, c.right, c.top, c.bottom] = sea ? [-85, 85, 95, -75] : [-235, 235, 275, -150];
+  [c.left, c.right, c.top, c.bottom] = box;
   c.updateProjectionMatrix();
   placeSun();
 }
@@ -901,7 +911,7 @@ function setSurroundings(cam, main, viewHeight = renderer.domElement.height) {
   if (LIFE) LIFE.update(lifeClock, { camera: cam, launchTime: lifeLaunchTime(), height: viewHeight });
   if (SEA) {
     const { active, nearBarge } = SEA.update(ANIM.state.t, cam);
-    if (main) aimSun(nearBarge ? 'sea' : 'pad');
+    if (main) aimSun(nearBarge ? 'sea' : landing === 'tower' && ANIM.state.t > 600 ? 'towers' : 'pad');
     // the flat stand-in sea and the photo's open water give way to the real one
     WORLD.root.getObjectByName('Terrain_sea').visible = !active;
     seaOn.value = active ? 1 : 0;

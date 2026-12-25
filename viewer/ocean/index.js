@@ -1,6 +1,7 @@
 /* Ocean, landing barge, spray and engine blast at the ship's landing point.
  *
- *   const sea = createOcean({ renderer, scene, sunDir, rng, shipAt, touchdown });
+ *   const sea = createOcean({ renderer, scene, sunDir, rng, shipAt, touchdown, away });
+ *   away() is true while the ship lands somewhere else
  *   sea.land(shipGroup, shipState, t)   // after the ship is placed: puts it on the deck
  *   sea.update(t, camera)               // once per frame, before drawing
  *
@@ -23,7 +24,7 @@ const ss = (a, b, x) => { const u = clamp01((x - a) / (b - a)); return u * u * (
 const HIGH = [8000, 13000]; // camera heights where the sea hands over to the planet
 const NOWHERE = { alt: 1e6, thr: 0, east: 0 };
 
-export function createOcean({ renderer, scene, sunDir, rng, sky = null, shipAt = () => NOWHERE, touchdown = Infinity }) {
+export function createOcean({ renderer, scene, sunDir, rng, sky = null, shipAt = () => NOWHERE, touchdown = Infinity, away = () => false }) {
   const group = new THREE.Group();
   group.name = 'Ocean';
   scene.add(group);
@@ -82,6 +83,8 @@ export function createOcean({ renderer, scene, sunDir, rng, sky = null, shipAt =
    *  s is the flight's own state: alt runs down to 0 at touchdown. */
   function land(ship, s, t) {
     if (!legs.group.parent) ship.add(legs.group);
+    legs.group.visible = !away();
+    if (away()) return;
     legs.set(ss(touchdown - 11, touchdown - 7.5, t));
     if (t < touchdown - 60 || s.alt > 60) return;
     const p = deckPoint(bargePose(clock(t)), LEG);
