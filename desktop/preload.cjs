@@ -11,6 +11,10 @@ if (onMenu) {
     quit: () => ipcRenderer.send('quit'),
   });
 } else {
+  // notes and marked-up screenshots, saved by notes.cjs
+  const calls = ['state', 'save', 'capture', 'newFolder', 'renameFolder', 'setOptions', 'chooseRoot', 'show'];
+  contextBridge.exposeInMainWorld('notesHost',
+    Object.fromEntries(calls.map((c) => [c, (...a) => ipcRenderer.invoke(`notes:${c}`, ...a)])));
   window.addEventListener('DOMContentLoaded', addOverlay);
 }
 
@@ -40,6 +44,7 @@ function watchGraphics(fps) {
 function addOverlay() {
   const bar = document.createElement('div');
   bar.id = 'desktopBar';
+  bar.dataset.code = 'desktop/preload.cjs'; // a note about this bar names this file
   // The launch display uses the right-hand corner; the other scenes use the left.
   const side = location.search.includes('anim=1') ? 'left' : 'right';
   bar.style.cssText =

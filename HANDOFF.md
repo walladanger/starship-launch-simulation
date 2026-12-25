@@ -42,6 +42,7 @@ in `viewer/`, plus an in-progress **Unity migration** (user's explicit choice).
 | `viewer/anim.js` | the flight: waypoint tracks, camera keyframes, webcast HUD, Earth handoff |
 | `viewer/sky/` | physical sky, haze, volumetric clouds, sun glare; `sky.light` holds the sun and sky colours (see README) |
 | `viewer/src/main.js` | renderer/composer/UI/orbit+walk cams/GLB export/animation wiring |
+| `viewer/annotate/` + `desktop/notes.cjs` | in-app notes: picking, picture editor, saving. `build.mjs` embeds the code map that ties a click to a file and line; `main.js` must import it first |
 | `viewer/build.mjs` | esbuild bundle (jpg/png → dataurl, bin → binary) → `viewer/dist/` + root `starship-viewer.html` |
 | `viewer/capture.mjs` | headless-Chrome CDP harness: `shot`, `plan`, `glb`, `anim` (record), `--gpu` flag |
 | `viewer/blender/render.py` | Cycles stills (`--only`, `--night`, `--test`; camera tx/tz support) |

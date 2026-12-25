@@ -6,6 +6,7 @@
  *                walk, walkTo, walkState, life}
  * Birds, drones: B follows one after another; ?life=0 leaves them out; BRAIN.life
  */
+import { installNotes } from '../annotate/index.js'; // stays first: it records where things are made
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -723,6 +724,7 @@ function init() {
     return out;
   };
 
+  installNotes({ scene, camera, renderer });
   requestAnimationFrame(loop);
 }
 

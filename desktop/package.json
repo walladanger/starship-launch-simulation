@@ -9,6 +9,7 @@
   "scripts": {
     "start": "electron .",
     "test": "node test/smoke.mjs",
+    "test:notes": "node test/notes.mjs",
     "dist": "electron-builder --win --x64 --publish never"
   },
   "devDependencies": {

@@ -30,7 +30,7 @@
 <button data-scene="walk">Walk around Starbase<span>W A S D to move, F to fly, V to leave walking</span></button>
 <button data-scene="look">Look over the rocket<span>Drag to turn, scroll to zoom</span></button>
 <button id="quit">Quit</button>
-<p>F2 menu · F3 frame rate · F11 full screen</p>
+<p>F2 menu · F3 frame rate · F11 full screen · N add a note during any scene</p>
 <p id="gpu"></p>
 <script>
   for (const b of document.querySelectorAll('[data-scene]')) b.onclick = () => shell.open(b.dataset.scene);
