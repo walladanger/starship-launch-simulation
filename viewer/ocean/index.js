@@ -63,6 +63,13 @@ export function createOcean({ renderer, scene, sunDir, rng, sky = null, shipAt =
     return s.thr > 0.02 ? s.thr * ss(85, 8, s.alt) : 0;
   };
 
+  /** Engine light with its afterglow: at shutdown it dies over about half a second, not in one frame. */
+  const glowing = (t) => {
+    let g = 0;
+    for (let age = 0; age < 0.8; age += 0.05) g = Math.max(g, shipAt(t - age).thr * Math.exp(-age / 0.17));
+    return g > 0.02 ? g : 0;
+  };
+
   const deckQ = new THREE.Quaternion();
   const euler = new THREE.Euler(0, 0, 0, 'YZX');
   const onDeck = new THREE.Vector3();
@@ -115,7 +122,8 @@ export function createOcean({ renderer, scene, sunDir, rng, sky = null, shipAt =
     const s = shipAt(showT);
     const pose = bargePose(t);
     const height = Math.max(s.alt, 0) + LEG;
-    const hit = t === showT ? blowing(t) : 0;
+    const glow = t === showT ? glowing(t) : 0;
+    const hit = glow * ss(85, 8, s.alt);
     shared.uSeaT.value = t;
     // the ship as the water sees it: base, then the way it points
     const up = (s.pitch || 0) * Math.PI / 180;
@@ -123,7 +131,7 @@ export function createOcean({ renderer, scene, sunDir, rng, sky = null, shipAt =
     const touch = 1 - ss(0, 60, s.alt);
     shared.uShip.value.set(s.east + (onDeck.x - s.east) * touch, s.alt + onDeck.y * touch, onDeck.z * touch, s.alt < 3000 ? 1 : 0);
     shared.uShipAxis.value.set(Math.sin(up), Math.cos(up), 0, 0);
-    const lit = s.thr > 0.02 && t === showT ? s.thr * ss(900, 60, s.alt) : 0;
+    const lit = glow * ss(900, 60, s.alt);
     shared.uFlame.value.set(s.east, pose.deckY + Math.max(height - 12, height * 0.35), 0, lit);
     let hot = 0;
     let dry = 0;
