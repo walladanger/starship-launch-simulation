@@ -718,7 +718,7 @@ export function buildWorld(MAT, rng, opts = {}) {
   // 1/10-scale planet for the orbit phase — anim builds get it; the default
   // and catch GLBs stay clean
   if (opts.anim || opts.earth) {
-    earth = buildEarth(rng);
+    earth = buildEarth();
     root.add(earth.group);
     if (!opts.anim) earth.setFade(1);
   }

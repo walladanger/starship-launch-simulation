@@ -102,7 +102,8 @@ export class VolumetricPass extends Pass {
     this.u.uCz.value.set(-e[8], -e[9], -e[10]);
     // three's logarithmic depth: z = log2(1 + w) / log2(far + 1)
     this.u.uLogFar.value = this.cu.uLogFar.value = 1 / Math.log2(cam.far + 1);
-    this.u.tDepth.value = this.cu.tDepth.value = readBuffer.depthTexture;
+    this.u.tDepth.value = this.cu.tDepth.value =
+      this.sceneDepth ? this.sceneDepth.depth : readBuffer.depthTexture; // set when an earlier pass swapped the buffers
     renderer.setRenderTarget(this.rt);
     this.march.render(renderer);
     this.cu.tScene.value = readBuffer.texture;

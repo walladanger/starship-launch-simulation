@@ -7,18 +7,16 @@
  */
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { SSAOPass } from 'three/addons/postprocessing/SSAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 import { mulberry32, makeMaterials } from '../materials.js';
-import { makeSkyTexture, makeSkyDome, SUN } from '../sky.js';
+import { buildSky, SKIES, DEFAULT_SKY } from '../sky/index.js';
 import { buildWorld, STACK_TOP, SHIP_BASE, OLM_TOP, BOOSTER_H, SHIP_H } from '../model.js';
 import { createLaunchAnim } from '../anim.js';
-import { groundY } from '../terrain.js';
+import { groundY, setGroundCurve } from '../terrain.js';
 import { createLaunchFx } from '../fx/index.js';
 
 const P = new URLSearchParams(location.search);
@@ -46,7 +44,10 @@ let camera;
 let composer;
 let sunLight;
 let fillLight;
-let sunTex = null;
+let hemiLight;
+let SKY = null;
+let skyPass = null;
+let glarePass = null;
 let dirty = true;
 let exposure = 1.0;
 let bloomOn = P.get('bloom') !== '0';
@@ -97,6 +98,7 @@ const VIEWS = [
  * listener closures and the ?walk=1 boot. */
 
 const D2R = Math.PI / 180;
+const AMBIENT_REF = 0.2; // average skylight of the default morning sky
 const WALK_EYE = 1.75;
 const WALK_FOV = num('walkfov', 55);
 const TILE_ANCHOR = new THREE.Vector3(0, 70, 0); // stack centre, for the tile LOD rule
@@ -322,6 +324,10 @@ function installWalk() {
       setWalk(!walk.on);
       return;
     }
+    if (k === 'k' && !e.repeat && !e.ctrlKey) { // next sky
+      const names = Object.keys(SKIES);
+      return setSky(names[(names.indexOf(SKY.look.name || P.get('sky') || DEFAULT_SKY) + 1) % names.length]);
+    }
     if (ANIM && !e.repeat && !e.ctrlKey && !e.altKey) {
       if (k === 'p') return ANIM.api.toggle();
       if (k === 't') return ANIM.api.cycleRate();
@@ -394,28 +400,13 @@ function init() {
   const rng = mulberry32(20261030);
   const MAT = makeMaterials(rng);
 
-  // ---------------- sky + IBL
-  sunTex = makeSkyTexture(rng, SUN);
-  const dome = makeSkyDome(THREE, SUN);
-  scene.add(dome);
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  pmrem.compileEquirectangularShader();
-  const envRT = pmrem.fromEquirectangular(sunTex);
-  scene.environment = envRT.texture;
-  scene.environmentIntensity = 0.85;
-  pmrem.dispose();
+  // ---------------- sky, reflections and haze (viewer/sky)
+  SKY = buildSky({ renderer, scene, preset: P.get('sky') || DEFAULT_SKY, live: !SHOT, clouds: P.get('clouds') !== '0' });
+  scene.environmentIntensity = 1.15;
+  const sunDir = SKY.light.sunDir;
 
-  scene.fog = new THREE.Fog(0xd3d8dc, 2500, 26000);
-
-  // ---------------- lights
-  const sunDir = new THREE.Vector3(
-    Math.cos((SUN.el * Math.PI) / 180) * Math.sin((SUN.az * Math.PI) / 180),
-    Math.sin((SUN.el * Math.PI) / 180),
-    Math.cos((SUN.el * Math.PI) / 180) * Math.cos((SUN.az * Math.PI) / 180)
-  );
-
-  sunLight = new THREE.DirectionalLight(0xfff0d8, 3.2);
-  sunLight.position.copy(sunDir).multiplyScalar(420);
+  // ---------------- lights: colour and direction follow the sky, see lightFromSky()
+  sunLight = new THREE.DirectionalLight(0xffffff, 3.2);
   sunLight.target.position.set(0, 60, 0);
   sunLight.castShadow = true;
   const sc = sunLight.shadow;
@@ -432,11 +423,10 @@ function init() {
   scene.add(sunLight.target);
 
   fillLight = new THREE.DirectionalLight(0xbcd2e8, 0.38);
-  fillLight.position.set(-sunDir.x * 300, 120, -sunDir.z * 300);
   scene.add(fillLight);
 
-  const hemi = new THREE.HemisphereLight(0xa7c6e4, 0x6b6350, 0.32);
-  scene.add(hemi);
+  hemiLight = new THREE.HemisphereLight(0xa7c6e4, 0x6b6350, 0.32);
+  scene.add(hemiLight);
 
   // warm bounce off the concrete pad — keeps shadowed steel from going blue-black
   const bounce = new THREE.DirectionalLight(0xc79c6b, 0.3);
@@ -477,6 +467,8 @@ function init() {
     }
   }
 
+  SKY.onChange(lightFromSky);
+
   // launch-cycle animation: deterministic seek(t), webcast HUD, auto camera
   if (P.get('anim') === '1') {
     // camera shake: pad-view rumble at liftoff and at the catch — pure
@@ -501,7 +493,6 @@ function init() {
       earth: world.earth,
       tower: world.tower,
       olm: world.olm,
-      dome,
       water: world.root.getObjectByName('Water'),
       applyCam,
       view,
@@ -549,28 +540,20 @@ function init() {
   applyCam();
 
   // ---------------- post
-  // half-float colour plus a readable depth texture for the volumetric pass
-  const sceneRT = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, {
-    type: THREE.HalfFloatType,
-    depthTexture: new THREE.DepthTexture(window.innerWidth, window.innerHeight, THREE.FloatType),
-  });
-  composer = new EffectComposer(renderer, sceneRT);
+  composer = new EffectComposer(renderer);
   composer.setPixelRatio(1);
   composer.setSize(window.innerWidth, window.innerHeight);
-  // SSAOPass renders the scene itself (OUTPUT.Default), so it replaces the
-  // RenderPass in the chain. Disabled by default: its internal normal pass
-  // breaks on the instanced hex tiles (instanceColor), leaving a black frame.
-  const aoOn = P.get('ao') === '1';
-  if (aoOn) {
-    const ssao = new SSAOPass(scene, camera, window.innerWidth, window.innerHeight);
-    ssao.kernelRadius = 14;
-    ssao.minDistance = 0.4;
-    ssao.maxDistance = 260;
-    composer.addPass(ssao);
-  } else {
-    composer.addPass(new RenderPass(scene, camera));
+  // the scene, then clouds and haze, behind flame and smoke
+  const [scenePass, clouds] = SKY.makePasses(camera, { scale: num('skyq', 0.5), steps: num('skysteps', 48) });
+  skyPass = clouds;
+  composer.addPass(scenePass);
+  composer.addPass(skyPass);
+  if (FX) {
+    FX.pass.sceneDepth = skyPass; // the scene's depth, for hiding smoke behind things
+    composer.addPass(FX.pass);
   }
-  if (FX) composer.addPass(FX.pass);
+  glarePass = SKY.makeGlare(camera, skyPass, num('glare', 1));
+  composer.addPass(glarePass);
   const bloom = new UnrealBloomPass(
     new THREE.Vector2(window.innerWidth, window.innerHeight),
     0.20,
@@ -625,17 +608,13 @@ function init() {
     applyCam();
     dirty = true;
   };
-  window.BRAIN.setSun = (azDeg, elDeg = SUN.el) => {
-    const a = (azDeg * Math.PI) / 180;
-    const e = (elDeg * Math.PI) / 180;
-    sunLight.position.set(
-      Math.cos(e) * Math.sin(a) * 420,
-      Math.sin(e) * 420,
-      Math.cos(e) * Math.cos(a) * 420
-    );
-    fillLight.position.set(-Math.cos(e) * Math.sin(a) * 300, 120, -Math.cos(e) * Math.cos(a) * 300);
+  window.BRAIN.setSun = (azDeg, elDeg) => {
+    SKY.setSun(azDeg, elDeg);
     dirty = true;
   };
+  window.BRAIN.sky = SKY;
+  window.BRAIN.skies = Object.fromEntries(Object.entries(SKIES).map(([k, v]) => [k, v.label]));
+  window.BRAIN.setSky = setSky;
   window.BRAIN.option = (k, v) => {
     if (k === 'bloom') {
       bloomOn = !!v;
@@ -644,7 +623,7 @@ function init() {
     }
     if (k === 'exposure') {
       exposure = v;
-      renderer.toneMappingExposure = v;
+      renderer.toneMappingExposure = v * SKY.light.gain;
     }
     if (k === 'tiles') {
       applyTileLOD(v === 'geo' ? 'geo' : 'far');
@@ -795,12 +774,53 @@ async function exportGLB(root) {
   console.log(`glb: ${(glb.byteLength / 1e6).toFixed(1)} MB, baked ${baked} instances`);
 }
 
+/* Everything that is lit by the sky but not drawn by it. */
+function lightFromSky(light) {
+  const c = light.sunColor;
+  const peak = Math.max(c.r, c.g, c.b, 1e-4);
+  sunLight.color.copy(light.sunTint);
+  sunLight.intensity = peak;
+  // from the horizon up, so shadows never stretch without end
+  const d = light.sunDir;
+  sunLight.position.copy(d).multiplyScalar(420).add(sunLight.target.position);
+  fillLight.position.set(-d.x * 300, 120, -d.z * 300);
+  const a = light.ambient;
+  const amb = (a.r + a.g + a.b) / 3 / AMBIENT_REF;
+  fillLight.intensity = 0.38 * amb;
+  hemiLight.intensity = 0.32 * amb;
+  renderer.toneMappingExposure = exposure * light.gain;
+  if (FX) {
+    // the smoke was tuned under a 23 degree morning sun; keep it there and scale
+    const u = FX.uniforms;
+    u.uSun.value.copy(d);
+    u.uSunCol.value.setRGB(c.r * 0.44, c.g * 0.44, c.b * 0.44);
+    u.uSkyCol.value.setRGB(0.20, 0.265, 0.36).multiplyScalar(amb);
+    u.uGndCol.value.setRGB(0.12, 0.105, 0.085).multiplyScalar((amb + peak / 3.4) / 2);
+    u.uFog.value.copy(light.horizon).lerp(light.sunGlow, 0.3);
+  }
+  dirty = true;
+}
+
+function setSky(name) {
+  if (!SKY.set(name)) return false;
+  const pick = document.getElementById('sky');
+  if (pick) pick.value = name;
+  dirty = true;
+  return true;
+}
+
 function render() {
-  // haze thins with height, or the ground turns white seen from altitude
-  const up = Math.max(camera.position.y, 0);
-  scene.fog.near = 2500 + up * 2;
-  scene.fog.far = 26000 + up * 12;
-  if (FX) FX.uniforms.uFogR.value.set(scene.fog.near, scene.fog.far); // smoke hazes with the ground
+  camera.updateMatrixWorld();
+  const planetKm = WORLD.earth ? WORLD.earth.radiusKm() : 6371;
+  setGroundCurve(planetKm / 637.1);
+  SKY.update({
+    t: ANIM ? ANIM.state.t : SHOT ? 0 : performance.now() / 1000,
+    camera,
+    planetKm,
+  });
+  glarePass.aim();
+  // smoke hazes with distance like the ground does
+  if (FX) FX.uniforms.uFogR.value.set(1500, 3.9e3 / SKY.look.haze[0]);
   composer.render();
   window.BRAIN.frames++;
   dirty = false;
@@ -922,7 +942,12 @@ function wireUI() {
   pill.onclick = () => toggleUI(true);
 
   const sun = document.getElementById('sun');
-  sun.oninput = () => window.BRAIN.setSun(parseFloat(sun.value), SUN.el);
+  sun.value = SKY.look.az;
+  sun.oninput = () => window.BRAIN.setSun(parseFloat(sun.value));
+  const pick = document.getElementById('sky');
+  for (const [k, v] of Object.entries(SKIES)) pick.add(new Option(v.label, k));
+  pick.value = P.get('sky') || DEFAULT_SKY;
+  pick.onchange = () => { setSky(pick.value); sun.value = SKY.look.az; };
   const exp = document.getElementById('exp');
   exp.oninput = () => window.BRAIN.option('exposure', parseFloat(exp.value));
 }

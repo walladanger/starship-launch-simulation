@@ -7,13 +7,8 @@
  * at the north pole of our world (centre at y = -R), with the texture rotated
  * so the pad maps to the real Gulf-coast position.
  *
- * Layers: Blue Marble day map, NASA Black Marble city lights as an emissive
- * overlay (visible day and night — artistic licence, it reads beautifully),
- * a procedural cloud shell, and an additive fresnel atmosphere limb.
- *
- * All materials set fog:false — scene fog is tuned for the 4 km site plane
- * and would swallow a planet. Fade is driven by the anim engine with a
- * smoothstep on camera altitude; the sky dome fades out in the same pass.
+ * Layers: Blue Marble day map and NASA Black Marble city lights on the night
+ * side. Air, haze and clouds over it come from viewer/sky.
  */
 import * as THREE from 'three';
 import dayUrl from './assets/earth/earth_day.jpg';
@@ -30,42 +25,7 @@ function load(url) {
   return t;
 }
 
-/* Procedural cloud shell: soft blobs weighted to mid-latitudes, drawn twice
- * (offset by a full wrap) so the seam at the texture edge is clean. */
-function cloudCanvas(rng) {
-  const W = 2048;
-  const H = 1024;
-  const c = document.createElement('canvas');
-  c.width = W;
-  c.height = H;
-  const g = c.getContext('2d');
-  g.clearRect(0, 0, W, H);
-  const band = (lat) => 0.5 + 0.5 * Math.cos(((lat - 12) * Math.PI) / 38); // ITCZ-ish bands
-  for (let i = 0; i < 260; i++) {
-    const u = rng();
-    const lat = -75 + 150 * (rng() < 0.5 ? rng() : band(rng() * 360));
-    const x = Math.floor((i / 260) * W) + (rng() - 0.5) * 120;
-    const y = Math.floor(((90 - lat) / 180) * H);
-    const w = 60 + rng() * 190;
-    const h = w * (0.22 + rng() * 0.3);
-    for (const ox of [0, -W, W]) {
-      const gr = g.createRadialGradient(x + ox, y, 0, x + ox, y, w);
-      gr.addColorStop(0, `rgba(255,255,255,${0.5 + rng() * 0.35})`);
-      gr.addColorStop(1, 'rgba(255,255,255,0)');
-      g.fillStyle = gr;
-      g.save();
-      g.translate(x + ox, y);
-      g.scale(1, h / w);
-      g.beginPath();
-      g.arc(0, 0, w, 0, Math.PI * 2);
-      g.fill();
-      g.restore();
-    }
-  }
-  return c;
-}
-
-export function buildEarth(rng) {
+export function buildEarth() {
   const g = new THREE.Group();
   g.name = 'Earth';
 
@@ -85,61 +45,13 @@ export function buildEarth(rng) {
     metalness: 0.0,
     fog: false,
   });
-  const globe = new THREE.Mesh(new THREE.SphereGeometry(R, 192, 128), surface);
+  surface.onBeforeCompile = (s) => { // city lights only on the night side
+    s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      totalEmissiveRadiance *= smoothstep(0.06, -0.12, dot(normal, directionalLights[0].direction));`);
+  };
+  const globe = new THREE.Mesh(new THREE.SphereGeometry(R, 384, 256), surface);
   globe.name = 'EarthSurface';
   g.add(globe);
-
-  // clouds: transparent shell a few km up, slow deterministic drift
-  const cloudTex = new THREE.CanvasTexture(cloudCanvas(rng));
-  cloudTex.colorSpace = THREE.SRGBColorSpace;
-  cloudTex.anisotropy = 4;
-  const clouds = new THREE.Mesh(
-    new THREE.SphereGeometry(R * 1.0035, 128, 96),
-    new THREE.MeshStandardMaterial({
-      map: cloudTex,
-      transparent: true,
-      opacity: 0.65,
-      depthWrite: false,
-      roughness: 1,
-      fog: false,
-    })
-  );
-  clouds.name = 'EarthClouds';
-  g.add(clouds);
-
-  // atmosphere limb: additive fresnel shell, brighter at grazing angles
-  const atmo = new THREE.Mesh(
-    new THREE.SphereGeometry(R * 1.016, 128, 96),
-    new THREE.ShaderMaterial({
-      transparent: true,
-      blending: THREE.AdditiveBlending,
-      side: THREE.BackSide,
-      depthWrite: false,
-      fog: false,
-      uniforms: {},
-      vertexShader: /* glsl */ `
-        varying vec3 vNormal;
-        varying vec3 vView;
-        void main() {
-          vNormal = normalize(normalMatrix * normal);
-          vec4 mv = modelViewMatrix * vec4(position, 1.0);
-          vView = normalize(-mv.xyz);
-          gl_Position = projectionMatrix * mv;
-        }
-      `,
-      fragmentShader: /* glsl */ `
-        varying vec3 vNormal;
-        varying vec3 vView;
-        void main() {
-          float rim = pow(1.0 - abs(dot(vNormal, vView)), 3.2);
-          vec3 col = mix(vec3(0.35, 0.62, 1.0), vec3(0.75, 0.88, 1.0), rim);
-          gl_FragColor = vec4(col, rim * 0.85);
-        }
-      `,
-    })
-  );
-  atmo.name = 'EarthAtmo';
-  g.add(atmo);
 
   // place the site on the sphere surface: centre directly below the pad, and
   // rotate the globe so the texture position of Boca Chica (26°N, -97°W)
@@ -157,19 +69,18 @@ export function buildEarth(rng) {
   const px = east.clone().multiplyScalar(Math.sin(h)).addScaledVector(north, Math.cos(h));
   const spin = new THREE.Group();
   spin.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(px, up, px.clone().cross(up)).transpose());
-  spin.add(globe, clouds, atmo);
+  spin.add(globe);
   g.add(spin);
 
-  function setFade(f01, tShow = 0) {
-    const on = f01 > 0.01;
-    g.visible = on;
-    if (!on) return;
-    surface.emissiveIntensity = 0.85 * f01;
-    clouds.material.opacity = 0.65 * f01;
-    clouds.rotation.y = tShow * 0.00018; // deterministic drift
-    atmo.visible = f01 > 0.35; // the limb only reads once the dome is mostly gone
+  /* Low down the planet is full size, so the horizon and haze are true to life.
+   * It shrinks smoothly to 1/10 as the flat site hands over (f 0 -> 1). */
+  let scale = 10;
+  function setFade(f01) {
+    scale = 10 ** (1 - f01);
+    g.scale.setScalar(scale);
+    g.position.y = -R * scale - 20 * (1 - f01); // tucked under the site's own ground
   }
   setFade(0);
 
-  return { group: g, setFade, radius: R };
+  return { group: g, setFade, radius: R, radiusKm: () => (R * scale) / 1000 };
 }
