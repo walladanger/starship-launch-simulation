@@ -142,7 +142,7 @@ export function createLaunchAnim(ctx) {
       return { f, name };
     });
     // which of the named cameras is on (number keys)
-    hud.view = chip('position:absolute;top:18px;left:50%;transform:translateX(-50%);font-size:12px;font-weight:600;display:none');
+    hud.view = chip('position:absolute;top:18px;left:18px;font-size:12px;font-weight:600;display:none');
     const inset = hud.frames[1].f;
     inset.title = 'Make this the main picture (X)';
     inset.onclick = swapPictures;

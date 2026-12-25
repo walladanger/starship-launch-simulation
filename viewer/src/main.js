@@ -56,9 +56,6 @@ let dirty = true;
 let exposure = 1.0;
 let bloomOn = P.get('bloom') !== '0';
 let WORLD = null;
-let TILE_GEO = [];
-let TILE_SHELL = null;
-let tilesNear = false; // the main picture is close enough for real hexagons
 let FX = null; // volumetric flame, smoke and debris (?anim=1, ?launch=1)
 let ANIM = null; // launch-cycle animation (?anim=1)
 let SEA = null; // ocean and landing barge (?anim=1)
@@ -107,7 +104,6 @@ const VIEWS = [
 const D2R = Math.PI / 180;
 const WALK_EYE = 1.75;
 const WALK_FOV = num('walkfov', 55);
-const TILE_ANCHOR = new THREE.Vector3(0, 70, 0); // stack centre, for the tile LOD rule
 const walk = {
   on: false,
   fly: P.get('walkfly') === '1',
@@ -138,9 +134,6 @@ function updateWalkCam() {
   camera.rotation.set(walk.pitch * D2R, walk.yaw * D2R, 0, 'YXZ');
   camera.fov = WALK_FOV;
   camera.updateProjectionMatrix();
-  // real hexagons pay off close up, same rule as the orbit camera
-  if (ANIM) TILE_ANCHOR.copy(WORLD.ship.group.position);
-  applyTileLOD(camera.position.distanceTo(TILE_ANCHOR) < 260 ? 'geo' : 'far');
   if (ANIM) ANIM.api.updateSky();
   dirty = true;
 }
@@ -398,6 +391,7 @@ function init() {
     preserveDrawingBuffer: true,
     logarithmicDepthBuffer: true, // the planet is 637 km in radius — linear depth dies at that range
   });
+  renderer.info.autoReset = false;
   renderer.setPixelRatio(1);
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   renderer.shadowMap.enabled = true;
@@ -539,10 +533,6 @@ function init() {
     window.BRAIN.anim = ANIM.api;
     window.BRAIN.animState = () => ({ ...ANIM.state });
   }
-  TILE_GEO = world.tileMeshes;
-  TILE_SHELL = world.tileShell;
-  const tileMeshes = TILE_GEO;
-  const tileShell = TILE_SHELL;
   WORLD = world;
   buildWalkColliders(world.root); // solid AABBs so walk mode can't pass through structures
 
@@ -550,11 +540,8 @@ function init() {
   // ?export=site ->  ground and buildings only, for Blender / Unity
   const exporting = P.get('export');
   if (exporting === 'glb' || exporting === 'site') {
-    // the export uses the geometric tiles, never the distance shell
-    tileMeshes.forEach((m) => {
-      m.visible = true;
-    });
-    tileShell.visible = false;
+    // the export uses the geometric tiles and full engines
+    world.detail.full();
     setTimeout(() => {
       exportGLB(exporting === 'site' ? world.root.getObjectByName('Starbase') : world.root)
         .then(() => {
@@ -600,9 +587,8 @@ function init() {
     PICTURES = createPictures({
       renderer, scene, camera, composer, fx: FX, steady: SHOT,
       prepare: (cam, picture) => {
-        setSurroundings(cam, !picture);
+        setSurroundings(cam, !picture, picture ? picture.second.h : renderer.domElement.height);
         ANIM.api.updateSky(picture ? picture.vehicle : null);
-        if (TILE_GEO.length) showTiles(picture ? picture.view.dist < 200 : tilesNear);
       },
     });
   }
@@ -674,7 +660,7 @@ function init() {
       renderer.toneMappingExposure = v;
     }
     if (k === 'tiles') {
-      applyTileLOD(v === 'geo' ? 'geo' : 'far');
+      WORLD.detail.tiles(v); // 'geo' | 'far' | 'auto'
     }
     dirty = true;
   };
@@ -684,6 +670,8 @@ function init() {
     triangles: renderer.info.render.triangles,
     size: [window.innerWidth, window.innerHeight],
   });
+  /** World position of a point given in a stage's own frame ('booster' | 'ship'). */
+  window.BRAIN.stagePoint = (stage, x, y, z) => WORLD.detail.point(stage, x, y, z);
   window.BRAIN.walk = (on) => setWalk(!!on);
   window.BRAIN.walkTo = (o = {}) => {
     if (!walk.on) setWalk(true);
@@ -737,9 +725,6 @@ function applyCam() {
   }
   camera.near = 1; // the named cameras come closer
   aimCamera(camera, view, camera.aspect);
-  // real hexagons only pay off up close; past ~200 m they alias into noise, so
-  // the flat shell takes over exactly like it does in the Cycles frames
-  if (TILE_GEO.length) applyTileLOD(view.dist < 200 ? 'geo' : 'far');
   dirty = true;
 }
 
@@ -751,23 +736,7 @@ function placeCam({ pos, target, up, fov }) {
   camera.near = 0.3;
   camera.updateProjectionMatrix();
   camera.lookAt(...target);
-  // the full-detail heat shield, whenever the ship fills enough of the frame
-  const far = camera.position.distanceTo(WORLD.ship.group.position) * Math.tan((fov * D2R) / 2);
-  if (TILE_GEO.length) applyTileLOD(far < 75 ? 'geo' : 'far');
   dirty = true;
-}
-
-function applyTileLOD(mode) {
-  tilesNear = mode === 'geo';
-  showTiles(tilesNear);
-  dirty = true;
-}
-
-function showTiles(geo) {
-  TILE_GEO.forEach((m) => {
-    m.visible = geo;
-  });
-  if (TILE_SHELL) TILE_SHELL.visible = !geo;
 }
 
 /* -------------------------------------------------------------- GLB export */
@@ -842,9 +811,10 @@ function aimSun(where) {
   c.updateProjectionMatrix();
 }
 
-// the sea around the camera, and haze that thins with height, or the ground
+// hull detail and the sea for this camera, and haze that thins with height, or the ground
 // turns white seen from altitude. The shadow map follows the main picture.
-function setSurroundings(cam, main) {
+function setSurroundings(cam, main, viewHeight = renderer.domElement.height) {
+  WORLD.detail.update(cam, viewHeight);
   if (SEA) {
     const { active, nearBarge } = SEA.update(ANIM.state.t, cam);
     if (main) aimSun(nearBarge ? 'sea' : 'pad');
@@ -871,6 +841,7 @@ function render() {
     setSurroundings(camera, true);
     composer.render();
   }
+  renderer.info.reset(); // counts every pass of a frame, not just the last
   window.BRAIN.frames++;
   dirty = false;
 }
