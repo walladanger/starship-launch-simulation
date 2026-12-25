@@ -6,6 +6,7 @@ directories:
 files:
   - main.cjs
   - preload.cjs
+  - notes.cjs
   - menu.html
   - from: ..
     filter:

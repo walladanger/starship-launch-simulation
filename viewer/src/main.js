@@ -5,6 +5,7 @@
  * Automation:    window.BRAIN.{ready, error, setCam, setSun, option, stats,
  *                walk, walkTo, walkState}
  */
+import { installNotes } from '../annotate/index.js'; // stays first: it records where things are made
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -698,6 +699,7 @@ function init() {
     return out;
   };
 
+  installNotes({ scene, camera, renderer });
   requestAnimationFrame(loop);
 }
 

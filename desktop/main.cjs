@@ -59,6 +59,8 @@ function createWindow() {
   showMenu();
 }
 
+require('./notes.cjs')(() => win, VIEWER);
+
 ipcMain.on('open-scene', (_e, name) => {
   if (Object.hasOwn(SCENES, name)) win.loadFile(VIEWER, { query: SCENES[name] });
 });

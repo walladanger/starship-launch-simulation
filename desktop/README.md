@@ -17,6 +17,19 @@ Run `npm run build` in the repository root first if `viewer/` has changed.
 | F2 | Start menu |
 | F3 | Show or hide the frame rate |
 | F11 | Full screen |
+| N | Add a note, in any scene |
+
+## Notes
+
+The speech bubble beside Menu opens a small menu: add a note, take a screenshot, mark up
+a picture, and options. Click anything while adding a note, and it is saved to
+`Documents/Starship Notes/<folder>` as a picture and a JSON file. The JSON holds the
+comment, the code file and line behind the thing clicked, and the moment of the launch.
+A README written beside the folders explains the fields to an agent.
+
+The page side is in `../viewer/annotate/`, the saving in `notes.cjs`. `npm run build`
+embeds a map of our own source files in the page, so the line numbers match the build.
+`npm run test:notes` takes real notes in the app and checks the files.
 
 "Lowest" is the slowest one-second average since the scene opened, leaving out the first
 three seconds. The rate cannot go above your monitor's refresh rate.
