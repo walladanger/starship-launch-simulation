@@ -125,14 +125,14 @@ vec3 carried(vec3 p, float rr, vec4 A) {
   float yy = sat(p.y / max(uCloud.y, 1.0));
   float face = exp(-pow((rr - 0.80) / 0.30, 2.0));
   vec2 dir = q.xz / max(length(q.xz), 1.0);
-  q.y -= turn * (3.0 + 4.5 * face * (1.0 - 0.6 * yy));
+  q.y -= turn * (4.5 + 6.5 * face * (1.0 - 0.6 * yy));
   q.xz += dir * turn * 2.5 * face * (yy - 0.35);
   q *= A.xyx;
   float k = 1.0 / max(size, 0.12);
   float a = turn * 0.5;
   for (int i = 0; i < 2; i++) {
-    q += a * 6.5 * sin(q.yzx * 0.031 * k + vec3(0.4, 2.1, 4.4) + float(i) * 1.9);
-    q += a * 2.4 * sin(q.zxy * 0.083 * k + vec3(3.7, 0.9, 5.2) + float(i) * 2.7);
+    q += a * 8.5 * sin(q.yzx * 0.031 * k + vec3(0.4, 2.1, 4.4) + float(i) * 1.9);
+    q += a * 3.0 * sin(q.zxy * 0.083 * k + vec3(3.7, 0.9, 5.2) + float(i) * 2.7);
   }
   return q;
 }
