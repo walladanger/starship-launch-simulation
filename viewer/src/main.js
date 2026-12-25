@@ -3,7 +3,8 @@
  * URL contract:  ?shot=1&ui=0&az=0&el=2&dist=560&look=72&fov=17&camY=&sun=118&bloom=1
  * Walk mode:     ?walk=1[&wx=&wz=&wyaw=&wpitch=&walkfly=1&walkfov=]  (V toggles)
  * Automation:    window.BRAIN.{ready, error, setCam, setSun, option, stats,
- *                walk, walkTo, walkState}
+ *                walk, walkTo, walkState, life}
+ * Birds, drones: B follows one after another; ?life=0 leaves them out; BRAIN.life
  */
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -24,6 +25,8 @@ import { aimCamera, createPictures, sceneTarget } from '../views.js';
 import { createOcean } from '../ocean/index.js';
 import { seaOn } from '../ocean/coast.js';
 import { FLIGHT, shipAt, showTimeOf } from '../flight.js';
+import { buildLife } from '../life/index.js';
+import { createFollow } from '../life/follow.js';
 
 const P = new URLSearchParams(location.search);
 const SHOT = P.get('shot') === '1';
@@ -60,6 +63,9 @@ let FX = null; // volumetric flame, smoke and debris (?anim=1, ?launch=1)
 let ANIM = null; // launch-cycle animation (?anim=1)
 let SEA = null; // ocean and landing barge (?anim=1)
 let shadowAt = 'pad'; // where the sun's shadow map is aimed, see aimSun()
+let LIFE = null; // birds and drones (?life=0 leaves them out)
+let FOLLOW = null; // camera that flies beside one of them (B)
+let lifeClock = num('lifet', 40); // seconds; stands still in ?shot=1
 const view = {
   az: num('az', 0),
   el: num('el', 2),
@@ -173,6 +179,7 @@ function showFlyHelp() {
     ['Scroll', `speed: ${v < 10 ? v.toFixed(1) : Math.round(v)} m/s`], ['Shift', 'faster'],
     ['G', `ride with rocket: ${who}`], ['P', 'play / pause'], ['T', 'slow motion'],
     ['X', 'swap ship and booster'], ['L', 'small picture / side by side'],
+    ['B', 'follow birds and drones'],
     ['H', 'hide the graphics'], ['V', 'leave fly camera'],
   ];
   walkHint.replaceChildren(...line.map(([k, what]) => {
@@ -331,6 +338,7 @@ function installWalk() {
       if (k === 't') return ANIM.api.cycleRate();
       if (/^[0-9]$/.test(k)) {
         const v = ANIM.api.views[(Number(k) + 9) % 10]; // 1 is the film
+        if (v && FOLLOW) FOLLOW.leave();
         return v && ANIM.api.setView(v.id);
       }
       if (k === 'x') return ANIM.api.swapPictures();
@@ -524,7 +532,7 @@ function init() {
       shakeFn,
       setFly: (on) => setWalk(on),
       // a camera that stands or flies on its own sees the sky of its own height
-      flyHeight: () => (walk.on || (ANIM && ANIM.state.view !== 'film' && !ANIM.state.free) ? camera.position.y : null),
+      flyHeight: () => (walk.on || FOLLOW?.state.on || (ANIM && ANIM.state.view !== 'film' && !ANIM.state.free) ? camera.position.y : null),
       placeCam,
       flyVehicle: () => ((walk.ride || nearestVehicle()) === WORLD.booster ? 'booster' : 'ship'),
       dirtyFn: () => {
@@ -557,6 +565,29 @@ function init() {
 
   // ---------------- camera
   applyCam();
+
+  // ---------------- birds and drones
+  if (!P.has('export') && P.get('life') !== '0') {
+    const aim = world.booster.position;
+    LIFE = buildLife({ ground: groundY, seed: mulberry32, target: () => [aim.x, aim.y + 60, aim.z] });
+    scene.add(LIFE.group);
+    FOLLOW = createFollow({
+      life: LIFE, camera, dom: canvas, quiet: !SHOW_UI && !ANIM,
+      onChange: (on) => {
+        dirty = true;
+        if (on && ANIM && !walk.on && ANIM.state.view !== 'film') ANIM.api.setView('film');
+        if (on) placeFollow(); else if (walk.on) updateWalkCam(); else if (ANIM) ANIM.api.seek(ANIM.state.t); else applyCam();
+        if (ANIM) ANIM.api.updateSky();
+      },
+    });
+    window.BRAIN.life = { watch: FOLLOW.watch, leave: FOLLOW.leave, subjects: LIFE.subjects.map((s) => s.id), setClock: (t) => { lifeClock = t; dirty = true; }, model: LIFE,
+      camera: () => {
+        const on = FOLLOW.state.on;
+        const { x, y, z } = camera.position;
+        const gap = on ? LIFE.locate(LIFE.subjects[FOLLOW.state.i], lifeClock, lifeLaunchTime()).pos.distanceTo(camera.position) : null;
+        return { x, y, z, fov: camera.fov, near: camera.near, follow: on ? LIFE.subjects[FOLLOW.state.i].id : null, gap };
+      } };
+  }
 
   // ---------------- post
   composer = new EffectComposer(renderer, sceneTarget(window.innerWidth, window.innerHeight));
@@ -718,6 +749,12 @@ function init() {
 }
 
 function applyCam() {
+  if (FOLLOW?.state.on) {
+    if (walk.on) rideAlong(); // keep the visitor's own place up to date
+    placeFollow();
+    dirty = true;
+    return;
+  }
   if (walk.on) {
     // the launch moves on underneath, but the camera stays the visitor's
     rideAlong();
@@ -799,6 +836,19 @@ async function exportGLB(root) {
   console.log(`glb: ${(glb.byteLength / 1e6).toFixed(1)} MB, baked ${baked} instances`);
 }
 
+/** Seconds from liftoff for the birds and drones, or null with no launch. */
+function lifeLaunchTime() {
+  if (ANIM) return ANIM.state.t;
+  return P.get('launch') === '1' ? num('fxt', 7.5) : null;
+}
+
+/** Birds keep flying while the launch is paused, but recorded frames follow show time. */
+const lifeNow = () => (SHOT && ANIM ? lifeClock + ANIM.state.t : lifeClock);
+
+function placeFollow() {
+  FOLLOW.apply(lifeNow(), lifeLaunchTime(), groundY);
+}
+
 /* The sun's shadow map covers a few hundred metres, so it moves out to the
  * barge when the camera is there. */
 function aimSun(where) {
@@ -816,6 +866,7 @@ function aimSun(where) {
 // turns white seen from altitude. The shadow map follows the main picture.
 function setSurroundings(cam, main, viewHeight = renderer.domElement.height) {
   WORLD.detail.update(cam, viewHeight);
+  if (LIFE) LIFE.update(lifeNow(), { camera: cam, launchTime: lifeLaunchTime(), height: viewHeight });
   if (SEA) {
     const { active, nearBarge } = SEA.update(ANIM.state.t, cam);
     if (main) aimSun(nearBarge ? 'sea' : 'pad');
@@ -830,6 +881,7 @@ function setSurroundings(cam, main, viewHeight = renderer.domElement.height) {
 }
 
 function render() {
+  if (LIFE) placeFollow();
   const pictures = PICTURES && ANIM.api.pictures(window.innerWidth, window.innerHeight);
   if (pictures) {
     const aspect = pictures.main.w / Math.max(pictures.main.h, 1);
@@ -864,6 +916,7 @@ function loop(now) {
   if (FX) FX.pass.live = !SHOT;
   if (FX && !SHOT) FX.pass.pace(dt);
   stepWalk(Math.min(dt, 0.1));
+  if (!SHOT) lifeClock += Math.min(dt, 0.25);
   if (!SHOT || dirty) render();
   requestAnimationFrame(loop);
 }
@@ -965,6 +1018,12 @@ function wireUI() {
   walkBtn.id = 'walkBtn';
   walkBtn.onclick = () => setWalk(!walk.on);
   strip.appendChild(walkBtn);
+
+  const lifeBtn = document.createElement('button');
+  lifeBtn.textContent = 'BIRDS & DRONES';
+  lifeBtn.id = 'lifeBtn';
+  lifeBtn.onclick = () => FOLLOW && FOLLOW.choose(FOLLOW.state.i + 1);
+  strip.appendChild(lifeBtn);
 
   document.getElementById('hide').onclick = () => toggleUI(false);
   window.addEventListener('keydown', (e) => {

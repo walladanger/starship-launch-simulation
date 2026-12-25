@@ -26,6 +26,7 @@ Open `starship-viewer.html` in Chrome (double-click works — it runs from
 | `?anim=1&autoplay=1&free=1` | the launch animation, live, with a free camera that tracks the vehicle |
 | corner icons in the launch | restart, event skip, play, speed · film camera, orbit, fly · small picture, side by side, swap · hide graphics; hover for names and keys. Click the bottom bar to scrub |
 | `V` while walking | exit walkthrough |
+| `B` / **BIRDS & DRONES** | follow the next bird or drone, `Esc` leaves |
 
 ## The flight cycle (`viewer/anim.js`)
 
@@ -121,6 +122,24 @@ about 18,000 tiles.
 The engine machinery is cut from `raptor.blend` (an older Raptor) by
 `tools/vehicle/raptor.py`. **The source and licence of that file are not known.**
 Settle them before making this repo public or sharing builds.
+## Birds and drones (`viewer/life/`)
+
+150 birds and five drones fly round the launch complex in every mode. Press `B`
+(or the **BIRDS & DRONES** button) to fly beside one after another, drag to look
+round it, scroll to go closer, `Esc` to leave. `?life=0` leaves them out.
+
+- **Birds:** brown pelicans in line, laughing gulls in winter plumage, sanderlings
+  and turkey vultures. Modelled feather by feather in code. They flock, bank to
+  turn, flap or glide as they need power, and scatter when the deluge and engines start.
+- **Drones:** film-crew, racing, inspection, heavy-lift and mapping types. Each leans
+  as its path needs, and backs off beyond the exhaust cloud for launch.
+- **Repeatable:** positions depend only on the time, so recorded frames always match.
+- **Sources:** every model is original code, with no outside models or textures and no
+  maker's names. Pelican and laughing gull sizes and pelican speeds come from Animal
+  Diversity Web, birdfact.com and Wikipedia; vulture and sanderling figures, drone
+  sizes and the other speeds are estimates. FAA papers for the site list pelicans and
+  laughing gulls there and mention SpaceX using drones; the routes are invented.
+- **Checks:** `npm test`, and `node tools/lifetest.mjs` after a build.
 
 ## Launch-day graphics (`viewer/webcast.js`, `viewer/timeline.js`)
 
