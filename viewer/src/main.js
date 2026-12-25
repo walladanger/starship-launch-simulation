@@ -51,8 +51,6 @@ let dirty = true;
 let exposure = 1.0;
 let bloomOn = P.get('bloom') !== '0';
 let WORLD = null;
-let TILE_GEO = [];
-let TILE_SHELL = null;
 let FX = null; // volumetric flame, smoke and debris (?anim=1, ?launch=1)
 let ANIM = null; // launch-cycle animation (?anim=1)
 const view = {
@@ -99,7 +97,6 @@ const VIEWS = [
 const D2R = Math.PI / 180;
 const WALK_EYE = 1.75;
 const WALK_FOV = num('walkfov', 55);
-const TILE_ANCHOR = new THREE.Vector3(0, 70, 0); // stack centre, for the tile LOD rule
 const walk = {
   on: false,
   fly: P.get('walkfly') === '1',
@@ -130,9 +127,6 @@ function updateWalkCam() {
   camera.rotation.set(walk.pitch * D2R, walk.yaw * D2R, 0, 'YXZ');
   camera.fov = WALK_FOV;
   camera.updateProjectionMatrix();
-  // real hexagons pay off close up, same rule as the orbit camera
-  if (ANIM) TILE_ANCHOR.copy(WORLD.ship.group.position);
-  applyTileLOD(camera.position.distanceTo(TILE_ANCHOR) < 260 ? 'geo' : 'far');
   if (ANIM) ANIM.api.updateSky();
   dirty = true;
 }
@@ -381,6 +375,7 @@ function init() {
     preserveDrawingBuffer: true,
     logarithmicDepthBuffer: true, // the planet is 637 km in radius — linear depth dies at that range
   });
+  renderer.info.autoReset = false;
   renderer.setPixelRatio(1);
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   renderer.shadowMap.enabled = true;
@@ -517,10 +512,6 @@ function init() {
     window.BRAIN.anim = ANIM.api;
     window.BRAIN.animState = () => ({ ...ANIM.state });
   }
-  TILE_GEO = world.tileMeshes;
-  TILE_SHELL = world.tileShell;
-  const tileMeshes = TILE_GEO;
-  const tileShell = TILE_SHELL;
   WORLD = world;
   buildWalkColliders(world.root); // solid AABBs so walk mode can't pass through structures
 
@@ -528,11 +519,8 @@ function init() {
   // ?export=site ->  ground and buildings only, for Blender / Unity
   const exporting = P.get('export');
   if (exporting === 'glb' || exporting === 'site') {
-    // the export uses the geometric tiles, never the distance shell
-    tileMeshes.forEach((m) => {
-      m.visible = true;
-    });
-    tileShell.visible = false;
+    // the export uses the geometric tiles and full engines
+    world.detail.full();
     setTimeout(() => {
       exportGLB(exporting === 'site' ? world.root.getObjectByName('Starbase') : world.root)
         .then(() => {
@@ -647,7 +635,7 @@ function init() {
       renderer.toneMappingExposure = v;
     }
     if (k === 'tiles') {
-      applyTileLOD(v === 'geo' ? 'geo' : 'far');
+      WORLD.detail.tiles(v); // 'geo' | 'far' | 'auto'
     }
     dirty = true;
   };
@@ -657,6 +645,8 @@ function init() {
     triangles: renderer.info.render.triangles,
     size: [window.innerWidth, window.innerHeight],
   });
+  /** World position of a point given in a stage's own frame ('booster' | 'ship'). */
+  window.BRAIN.stagePoint = (stage, x, y, z) => WORLD.detail.point(stage, x, y, z);
   window.BRAIN.walk = (on) => setWalk(!!on);
   window.BRAIN.walkTo = (o = {}) => {
     if (!walk.on) setWalk(true);
@@ -721,18 +711,6 @@ function applyCam() {
   camera.updateProjectionMatrix();
   camera.up.set(0, 1, 0);
   camera.lookAt(view.tx, view.look, view.tz);
-  // real hexagons only pay off up close; past ~200 m they alias into noise, so
-  // the flat shell takes over exactly like it does in the Cycles frames
-  if (TILE_GEO.length) applyTileLOD(view.dist < 200 ? 'geo' : 'far');
-  dirty = true;
-}
-
-function applyTileLOD(mode) {
-  const geo = mode === 'geo';
-  TILE_GEO.forEach((m) => {
-    m.visible = geo;
-  });
-  if (TILE_SHELL) TILE_SHELL.visible = !geo;
   dirty = true;
 }
 
@@ -801,6 +779,8 @@ function render() {
   scene.fog.near = 2500 + up * 2;
   scene.fog.far = 26000 + up * 12;
   if (FX) FX.uniforms.uFogR.value.set(scene.fog.near, scene.fog.far); // smoke hazes with the ground
+  WORLD.detail.update(camera, renderer.domElement.height);
+  renderer.info.reset(); // count every pass of the frame, not just the last
   composer.render();
   window.BRAIN.frames++;
   dirty = false;

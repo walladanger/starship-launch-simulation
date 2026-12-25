@@ -71,6 +71,32 @@ The two smoke walls follow a liftoff photo scaled from the 146 m tower: about
 175 m high 265 m out, low beside the rocket. `WALL_DIR` in `launchState.js`
 turns them. Colours, timing and the long sinking spread are tuned by eye.
 
+## The vehicle (`viewer/model.js`, `viewer/vehicle/`)
+
+Built to be seen from a few metres away. Block 1 size: 71 m booster, 50.3 m ship.
+
+| file | role |
+|---|---|
+| `skin.js` | stainless rings (1.83 m, buckled, welded), tank frost, soot; plain textures, so Blender and Unity get them too |
+| `engines.js` | Raptors: bells made in code, machinery from `assets/raptor/raptor.bin` in a full and a light version |
+| `shield.js` | about 9,000 separate hexagonal tiles on hull, nose and flaps |
+| `parts.js` | grid fins, flaps, hinge covers, chines |
+| `detail.js` | picks full or light tiles and engines from the camera, and sets frost and soot from where the stages are |
+
+Moving parts by name: `FlapAftA/B`, `FlapFwdA/B` (turn about local Y),
+`GridFin1` to `GridFin4`. `BRAIN.option('tiles', 'geo' | 'far' | 'auto')` pins the tile
+detail, and `BRAIN.stagePoint('booster' | 'ship', x, y, z)` gives a world position for
+aiming a camera at a part.
+
+Known sizes: vehicle, rings, engine count and layout, 1.8 m hot-staging ring, four
+chines, 18 engine bay vents. Shapes and positions of fins, flaps, chines, tiles and
+small fittings are estimates; no public figures were found. The real ship carries
+about 18,000 tiles.
+
+The engine machinery is cut from `raptor.blend` (an older Raptor) by
+`tools/vehicle/raptor.py`. **The source and licence of that file are not known.**
+Settle them before making this repo public or sharing builds.
+
 ## Launch-day graphics (`viewer/webcast.js`, `viewer/timeline.js`)
 
 A timeline arc runs across the bottom of the screen: events slide right to left
