@@ -3,7 +3,8 @@
  * URL contract:  ?shot=1&ui=0&az=0&el=2&dist=560&look=72&fov=17&camY=&sun=118&bloom=1
  * Walk mode:     ?walk=1[&wx=&wz=&wyaw=&wpitch=&walkfly=1&walkfov=]  (V toggles)
  * Automation:    window.BRAIN.{ready, error, setCam, setSun, option, stats,
- *                walk, walkTo, walkState}
+ *                walk, walkTo, walkState, life}
+ * Birds, drones: B follows one after another; ?life=0 leaves them out; BRAIN.life
  */
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -20,6 +21,8 @@ import { buildWorld, STACK_TOP, SHIP_BASE, OLM_TOP, BOOSTER_H, SHIP_H } from '..
 import { createLaunchAnim } from '../anim.js';
 import { groundY } from '../terrain.js';
 import { createLaunchFx } from '../fx/index.js';
+import { buildLife } from '../life/index.js';
+import { createFollow } from '../life/follow.js';
 
 const P = new URLSearchParams(location.search);
 const SHOT = P.get('shot') === '1';
@@ -55,6 +58,9 @@ let TILE_GEO = [];
 let TILE_SHELL = null;
 let FX = null; // volumetric flame, smoke and debris (?anim=1, ?launch=1)
 let ANIM = null; // launch-cycle animation (?anim=1)
+let LIFE = null; // birds and drones (?life=0 leaves them out)
+let FOLLOW = null; // camera that flies beside one of them (B)
+let lifeClock = num('lifet', 40); // seconds; stands still in ?shot=1
 const view = {
   az: num('az', 0),
   el: num('el', 2),
@@ -171,6 +177,7 @@ function showFlyHelp() {
     ['W A S D', 'move'], ['E / Q', 'up / down'], ['Drag', 'look around'],
     ['Scroll', `speed: ${v < 10 ? v.toFixed(1) : Math.round(v)} m/s`], ['Shift', 'faster'],
     ['G', `ride with rocket: ${who}`], ['P', 'play / pause'], ['T', 'slow motion'],
+    ['B', 'follow birds and drones'],
     ['H', 'hide the graphics'], ['V', 'leave fly camera'],
   ];
   walkHint.replaceChildren(...line.map(([k, what]) => {
@@ -509,7 +516,7 @@ function init() {
       autoplay: P.get('autoplay') === '1',
       shakeFn,
       setFly: (on) => setWalk(on),
-      flyHeight: () => (walk.on ? walk.pos.y : null),
+      flyHeight: () => (FOLLOW?.state.on ? camera.position.y : walk.on ? walk.pos.y : null),
       dirtyFn: () => {
         dirty = true;
       },
@@ -547,6 +554,28 @@ function init() {
 
   // ---------------- camera
   applyCam();
+
+  // ---------------- birds and drones
+  if (!P.has('export') && P.get('life') !== '0') {
+    const aim = world.booster.position;
+    LIFE = buildLife({ ground: groundY, seed: mulberry32, target: () => [aim.x, aim.y + 60, aim.z] });
+    scene.add(LIFE.group);
+    FOLLOW = createFollow({
+      life: LIFE, camera, dom: canvas, quiet: !SHOW_UI && !ANIM,
+      onChange: (on) => {
+        dirty = true;
+        if (on) placeFollow(); else if (walk.on) updateWalkCam(); else if (ANIM) ANIM.api.seek(ANIM.state.t); else applyCam();
+        if (ANIM) ANIM.api.updateSky();
+      },
+    });
+    window.BRAIN.life = { watch: FOLLOW.watch, leave: FOLLOW.leave, subjects: LIFE.subjects.map((s) => s.id), setClock: (t) => { lifeClock = t; dirty = true; }, model: LIFE,
+      camera: () => {
+        const on = FOLLOW.state.on;
+        const { x, y, z } = camera.position;
+        const gap = on ? LIFE.locate(LIFE.subjects[FOLLOW.state.i], lifeClock, lifeLaunchTime()).pos.distanceTo(camera.position) : null;
+        return { x, y, z, fov: camera.fov, near: camera.near, follow: on ? LIFE.subjects[FOLLOW.state.i].id : null, gap };
+      } };
+  }
 
   // ---------------- post
   // half-float colour plus a readable depth texture for the volumetric pass
@@ -702,6 +731,12 @@ function init() {
 }
 
 function applyCam() {
+  if (FOLLOW?.state.on) {
+    if (walk.on) rideAlong(); // keep the visitor's own place up to date
+    placeFollow();
+    dirty = true;
+    return;
+  }
   if (walk.on) {
     // the launch moves on underneath, but the camera stays the visitor's
     rideAlong();
@@ -795,7 +830,21 @@ async function exportGLB(root) {
   console.log(`glb: ${(glb.byteLength / 1e6).toFixed(1)} MB, baked ${baked} instances`);
 }
 
+/** Seconds from liftoff for the birds and drones, or null with no launch. */
+function lifeLaunchTime() {
+  if (ANIM) return ANIM.state.t;
+  return P.get('launch') === '1' ? num('fxt', 7.5) : null;
+}
+
+function placeFollow() {
+  FOLLOW.apply(lifeClock, lifeLaunchTime(), groundY);
+}
+
 function render() {
+  if (LIFE) {
+    placeFollow();
+    LIFE.update(lifeClock, { camera, launchTime: lifeLaunchTime(), height: window.innerHeight });
+  }
   // haze thins with height, or the ground turns white seen from altitude
   const up = Math.max(camera.position.y, 0);
   scene.fog.near = 2500 + up * 2;
@@ -813,6 +862,7 @@ function loop() {
   lastT = now;
   if (ANIM) ANIM.tick(dt);
   stepWalk(Math.min(dt, 0.1));
+  if (!SHOT) lifeClock += Math.min(dt, 0.25);
   if (!SHOT || dirty) render();
   requestAnimationFrame(loop);
 }
@@ -913,6 +963,12 @@ function wireUI() {
   walkBtn.id = 'walkBtn';
   walkBtn.onclick = () => setWalk(!walk.on);
   strip.appendChild(walkBtn);
+
+  const lifeBtn = document.createElement('button');
+  lifeBtn.textContent = 'BIRDS & DRONES';
+  lifeBtn.id = 'lifeBtn';
+  lifeBtn.onclick = () => FOLLOW && FOLLOW.choose(FOLLOW.state.i + 1);
+  strip.appendChild(lifeBtn);
 
   document.getElementById('hide').onclick = () => toggleUI(false);
   window.addEventListener('keydown', (e) => {
