@@ -586,6 +586,21 @@ void main() {
   outColor = keep > 0.0 ? mix(c, h, keep) : c;
 }`;
 
+/* Recorded frames: running average of several marches of the same instant, each
+ * with its dither shifted, so the dither's dot pattern evens out. */
+export const MEAN_FRAG = /* glsl */ `
+precision highp float;
+in vec2 vUv;
+out vec4 outColor;
+uniform sampler2D tNow, tPast;
+uniform float uKeep;
+bool bad(vec4 v) { return any(isnan(v)) || any(isinf(v)); }
+void main() {
+  vec4 c = texture(tNow, vUv), h = texture(tPast, vUv);
+  if (bad(c)) c = vec4(0.0, 0.0, 0.0, 1.0);
+  outColor = uKeep > 0.0 ? mix(c, h, uKeep) : c;
+}`;
+
 export const COMPOSITE_FRAG = /* glsl */ `
 precision highp float;
 in vec2 vUv;

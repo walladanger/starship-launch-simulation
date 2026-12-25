@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { WALL_DIR } from './launchState.js';
-import { NOISE_FRAG, MARCH_FRAG, STEADY_FRAG, COMPOSITE_FRAG } from './shaders.js';
+import { NOISE_FRAG, MARCH_FRAG, STEADY_FRAG, MEAN_FRAG, COMPOSITE_FRAG } from './shaders.js';
 
 const VERT = `out vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 const quadMat = (fragmentShader, uniforms) =>
@@ -67,6 +67,7 @@ export class VolumetricPass extends Pass {
     this.rt.textures[1].minFilter = this.rt.textures[1].magFilter = THREE.NearestFilter;
     this.past = [0, 1].map(() => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false }));
     this.live = false; // set for playback on screen; recorded frames must not depend on the one before
+    this.shots = 4; // a recorded frame averages this many marches
     this.fresh = true;
     this.toShip = new THREE.Matrix4();
     // a second view of the same flame and smoke shares every value; the ones
@@ -92,6 +93,7 @@ export class VolumetricPass extends Pass {
       uPCam: v3(), uPCx: v3(), uPCy: v3(), uPCz: v3(),
     };
     this.steady = new FullScreenQuad(quadMat(STEADY_FRAG, this.su));
+    this.mean = new FullScreenQuad(quadMat(MEAN_FRAG, { tNow: this.su.tNow, tPast: this.su.tPast, uKeep: this.su.uKeep }));
     this.cu = {
       tScene: { value: null }, tFx: { value: null }, tDepth: { value: null },
       uTexel: { value: new THREE.Vector2() }, uLogFar: { value: 1 },
@@ -149,7 +151,7 @@ export class VolumetricPass extends Pass {
     cam.updateMatrixWorld();
     const e = cam.matrixWorld.elements;
     const { u, su } = this;
-    if (this.live) u.uFrame.value = (u.uFrame.value + 1) % 1024;
+    u.uFrame.value = this.live ? (u.uFrame.value + 1) % 1024 : 0;
     const ty = Math.tan((cam.fov * Math.PI) / 360);
     this.u.uCam.value.setFromMatrixPosition(cam.matrixWorld);
     this.u.uCx.value.set(e[0], e[1], e[2]).multiplyScalar(ty * cam.aspect);
@@ -175,6 +177,20 @@ export class VolumetricPass extends Pass {
       // where this view's camera was, for the next frame
       for (const k of ['Cam', 'Cx', 'Cy', 'Cz']) su[`uP${k}`].value.copy(u[`u${k}`].value);
     }
+    for (let i = 0; !this.live && i < this.shots; i++) {
+      if (i) {
+        u.uFrame.value = i;
+        renderer.setRenderTarget(this.rt);
+        this.march.render(renderer);
+      }
+      const [old, next] = this.past;
+      su.tPast.value = old.texture;
+      su.uKeep.value = i / (i + 1);
+      renderer.setRenderTarget(next);
+      this.mean.render(renderer);
+      this.cu.tFx.value = next.texture;
+      this.past.reverse();
+    }
     this.cu.tScene.value = readBuffer.texture;
     renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
     this.comp.render(renderer);
@@ -184,6 +200,7 @@ export class VolumetricPass extends Pass {
     this.rt.dispose();
     this.past.forEach((r) => r.dispose());
     this.steady.material.dispose();
+    this.mean.material.dispose();
     this.march.material.dispose();
     this.comp.material.dispose();
   }
