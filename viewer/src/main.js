@@ -842,11 +842,8 @@ function lifeLaunchTime() {
   return P.get('launch') === '1' ? num('fxt', 7.5) : null;
 }
 
-/** Birds keep flying while the launch is paused, but recorded frames follow show time. */
-const lifeNow = () => (SHOT && ANIM ? lifeClock + ANIM.state.t : lifeClock);
-
 function placeFollow() {
-  FOLLOW.apply(lifeNow(), lifeLaunchTime(), groundY);
+  FOLLOW.apply(lifeClock, lifeLaunchTime(), groundY);
 }
 
 /* The sun's shadow map covers a few hundred metres, so it moves out to the
@@ -866,7 +863,7 @@ function aimSun(where) {
 // turns white seen from altitude. The shadow map follows the main picture.
 function setSurroundings(cam, main, viewHeight = renderer.domElement.height) {
   WORLD.detail.update(cam, viewHeight);
-  if (LIFE) LIFE.update(lifeNow(), { camera: cam, launchTime: lifeLaunchTime(), height: viewHeight });
+  if (LIFE) LIFE.update(lifeClock, { camera: cam, launchTime: lifeLaunchTime(), height: viewHeight });
   if (SEA) {
     const { active, nearBarge } = SEA.update(ANIM.state.t, cam);
     if (main) aimSun(nearBarge ? 'sea' : 'pad');
