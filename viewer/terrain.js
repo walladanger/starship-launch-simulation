@@ -146,8 +146,17 @@ function tierMesh(k, rng) {
  * earth.js, taking on the planet map's colour, so the hand-over has no hard
  * edge. Built for the 1/10 planet; setGroundCurve flattens it low down. */
 const curved = [];
-export function setGroundCurve(planetScale) {
-  for (const m of curved) m.scale.y = 1 / planetScale;
+export function setGroundCurve(planetScale, east = 0) {
+  // the globe stays under the vehicle, not the pad: lean the same way, but only
+  // once it takes over, so the sea stays level for anything near it
+  const lean = (east / (637100 * planetScale)) * Math.min(Math.max((10 - planetScale) / 1.5, 0), 1);
+  for (const m of curved) {
+    // a touch steeper than the planet, so far out the sea slips under the globe
+    // and its rim never stands above the globe's while it fades
+    m.scale.y = 1.05 / planetScale;
+    m.rotation.z = lean;
+    m.position.y = -2.6 - (east * lean) / 2;
+  }
 }
 
 function apron(side, color, far, rough) {
@@ -168,7 +177,7 @@ function apron(side, color, far, rough) {
     line.forEach((u, i) => {
       const x = side * u + 0.3186 * z + 590; // the coast, as a straight line
       const under = inside(t, x, z, -1200);
-      const drop = Math.max(0, Math.hypot(x, z) - 25000) ** 2 / (2 * R);
+      const drop = Math.max(0, x * x + z * z - 25000 ** 2) / (2 * R); // stays level with the planet's own curve
       pos.push(x, (under ? -114 : 0) - drop, z);
       cc.copy(ca).lerp(cb, Math.min(Math.max((Math.hypot(x, z) - 14000) / 46000, 0), 1));
       col.push(cc.r, cc.g, cc.b);

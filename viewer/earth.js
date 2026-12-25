@@ -82,5 +82,15 @@ export function buildEarth() {
   }
   setFade(0);
 
-  return { group: g, setFade, radius: R, radiusKm: () => (R * scale) / 1000 };
+  /** Keeps the globe under a vehicle at world x, turned to the ground that is
+   *  really `down` metres down range. */
+  const roll = new THREE.Quaternion();
+  const axis = new THREE.Vector3(0, 0, 1);
+  const home = spin.quaternion.clone();
+  function setUnder(x, down) {
+    g.position.x = x;
+    spin.quaternion.copy(roll.setFromAxisAngle(axis, down / 6371000)).multiply(home);
+  }
+
+  return { group: g, setFade, setUnder, radius: R, radiusKm: () => (R * scale) / 1000 };
 }

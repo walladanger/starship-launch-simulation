@@ -63,21 +63,24 @@ vec4 cirrus(vec3 d, float phase, out float dist) {
   vec2 c = shell(uR, uCamH, d.y, uCirrus.y);
   float s = c.x > 0.0 ? c.x : c.y;
   vec2 g = shell(uR, uCamH, d.y, 0.0);
-  if (uCirrus.x <= 0.0 || c.y < c.x || s <= 0.0 || s > 420.0 || (g.y >= g.x && g.x > 0.0 && g.x < s)) return vec4(0.0, 0.0, 0.0, 1.0);
+  if (uCirrus.x <= 0.0 || c.y < c.x || s <= 0.0 || s > 700.0 || (g.y >= g.x && g.x > 0.0 && g.x < s)) return vec4(0.0, 0.0, 0.0, 1.0);
   dist = s;
   vec2 q = (uCam + d * s).xz + uWind.zw;
   q = mat2(0.82, 0.57, -0.57, 0.82) * q;
   float lod = log2(max(s * uPix / max(abs(d.y), 0.08) / 0.3, 0.1));
-  vec3 w = textureLod(uNoise, vec3(q / 61.0, 0.4), lod).rgb - 0.5;
-  q += w.xz * vec2(4.0, 3.0);
-  float field = textureLod(uNoise, vec3(q / 83.0, 0.87), lod).b;
-  float fib = textureLod(uNoise, vec3(q * vec2(0.021, 0.12), 0.23), lod).b * 0.45 + textureLod(uNoise, vec3(q * vec2(0.06, 0.33), 0.61), lod).b * 0.33
-    + textureLod(uNoise, vec3(q * vec2(0.21, 0.9), 0.47), lod + 1.0).b * 0.22;
+  vec3 w = textureLod(uNoise, vec3(q / 61.0, 0.4), lod).rgb - 0.5, w2 = textureLod(uNoise, vec3(q.yx / 233.0, 0.9), lod).rgb - 0.5;
+  q += w.xz * vec2(4.0, 3.0) + w2.xz * 26.0;
+  float field = textureLod(uNoise, vec3(q / 83.0, 0.87), lod).b * 0.65 + textureLod(uNoise, vec3(q.yx / 311.0, 0.33), lod).b * 0.35;
+  // fibres at three sizes, each turned a little, so no weave shows from space
+  vec2 q2 = mat2(0.97, 0.24, -0.24, 0.97) * q, q3 = mat2(0.96, -0.28, 0.28, 0.96) * q;
+  float fib = textureLod(uNoise, vec3(q * vec2(0.013, 0.083), 0.23), lod).b * 0.45 + textureLod(uNoise, vec3(q2 * vec2(0.06, 0.33), 0.61), lod).b * 0.33
+    + textureLod(uNoise, vec3(q3 * vec2(0.21, 0.9), 0.47), lod + 1.0).b * 0.22;
+  fib = mix(fib, 0.56, smoothstep(60.0, 260.0, s) * 0.6);
   float a = sat(field + uCirrus.x * 0.5 - 0.66) * 2.0 * smoothstep(0.38, 0.68, fib);
   a = 1.0 - exp(-a * 0.55 * min(1.0 / max(abs(d.y), 0.12), 3.0));
   vec3 L = uSunE * sunT(uCirrus.y, uSunDir.y) * (min(phase, 0.45) * 1.3 + 0.10) + uAmbTop * 0.7;
   vec3 T, S; haze(d, s, T, S);
-  a *= smoothstep(420.0, 160.0, s);
+  a *= smoothstep(700.0, 350.0, s);
   return vec4((L * T + S) * a, 1.0 - a);
 }
 void main() {
@@ -107,7 +110,7 @@ void main() {
   // a tower or rocket in front of the clouds is cut out at full sharpness
   // later, so here the clouds carry on behind it and stay smooth
   if (hit && scene > lay.x) lay.y = min(lay.y, scene);
-  if (hit && lay.x < 260.0) {
+  if (hit && lay.x < 700.0) {
     float path = lay.y - lay.x, t = lay.x, prevT = t;
     vec3 sunC = uSunE * sunT(uCloud.y + uCloud.z * 0.6, uSunDir.y);
     float minStep = min(path, 24.0) / uSteps * 0.25, empty = 0.0;
@@ -147,7 +150,7 @@ void main() {
       dist /= dw;
       if (T < 0.015) T = 0.0;
       vec3 Ta, S; haze(d, dist, Ta, S);
-      float fade = smoothstep(260.0, 120.0, dist);
+      float fade = smoothstep(700.0, 420.0, dist);
       L = (L * Ta + S * mix(1.0, beam, 0.5) * (1.0 - T)) * fade; T = mix(1.0, T, fade);
     }
   }

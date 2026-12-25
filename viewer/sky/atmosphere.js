@@ -94,20 +94,30 @@ vec3 skyIn(vec3 d) {
 // clear sky without the sun disc, for anything that reflects it
 vec3 skyRadiance(vec3 d) { return skyIn(normalize(vec3(d.x, max(d.y, 0.0), d.z))); }
 
-float seg(float H, float h0, float h1, float L) {
-  float lo = max(min(h0, h1), 0.0), hi = max(max(h0, h1), 0.0), dh = hi - lo;
-  return dh < 0.01 * H ? L * exp(-lo / H) : L * H * (exp(-lo / H) - exp(-hi / H)) / dh;
+// air passed through in each layer (H 8, H 1.2, low haze), in sea-level km.
+// Pieces get shorter towards the far end, where a grazing ray lies low.
+vec3 passed(float dy, float s) {
+  vec3 H = vec3(8.0, 1.2, uHaze.y), sum = vec3(0.0);
+  float a = 0.0, ha = max(uCamH, 0.0); vec3 ea = exp(-ha / H);
+  for (int i = 0; i < 4; i++) {
+    float b = i == 0 ? 0.5 : i == 1 ? 0.78 : i == 2 ? 0.92 : 1.0;
+    float hb = max(altAt(uR, uCamH, dy, s * b), 0.0); vec3 eb = exp(-hb / H);
+    float dh = hb - ha;
+    vec3 flat1 = 0.5 * (ea + eb), slope = H * (ea - eb) / (abs(dh) < 1e-4 ? 1e-4 : dh);
+    sum += s * (b - a) * mix(flat1, slope, step(0.02 * H, vec3(abs(dh))));
+    a = b; ha = hb; ea = eb;
+  }
+  return sum;
 }
 float inf(float H, float dy) { return exp(-uCamH / H) / (max(dy, 0.0) / H + sqrt(2.0 / (PI * uR * H))); }
-vec3 airDepth(float r, float m, float z) { return ${g3(RAY)} * r + 4.44e-3 * m + uHaze.x * 1.04 * z; }
+vec3 airDepth(vec3 l) { return ${g3(RAY)} * l.x + 4.44e-3 * l.y + uHaze.x * 1.04 * l.z; }
 // light lost and gained between the camera and a point s km away
 void haze(vec3 d, float s, out vec3 T, out vec3 S) {
-  float h1 = altAt(uR, uCamH, d.y, s);
-  vec3 tau = airDepth(seg(8.0, uCamH, h1, s), seg(1.2, uCamH, h1, s), seg(uHaze.y, uCamH, h1, s));
-  vec3 full;
   vec2 g = shell(uR, uCamH, d.y, 0.0);
-  if (g.y >= g.x && g.x > 0.0) full = airDepth(seg(8.0, uCamH, 0.0, g.x), seg(1.2, uCamH, 0.0, g.x), seg(uHaze.y, uCamH, 0.0, g.x));
-  else full = airDepth(inf(8.0, d.y), inf(1.2, d.y), inf(uHaze.y, d.y));
+  bool down = g.y >= g.x && g.x > 0.0;
+  if (down) s = min(s, g.x);
+  vec3 tau = airDepth(passed(d.y, s));
+  vec3 full = airDepth(down ? passed(d.y, g.x) : vec3(inf(8.0, d.y), inf(1.2, d.y), inf(uHaze.y, d.y)));
   T = exp(-tau);
   S = skyIn(d) * min((1.0 - T) / max(1.0 - exp(-full), 1e-5), 1.0);
 }`;

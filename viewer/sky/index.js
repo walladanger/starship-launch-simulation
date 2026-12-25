@@ -48,9 +48,11 @@ in vec3 vDir; out vec4 o;
 uniform vec3 uGround;
 void main() {
   vec3 d = normalize(vDir);
-  vec3 c = skyIn(d);
   float dip = horizonDy();
-  if (d.y < dip) { // only seen past the end of the ground meshes
+  // the ground meshes have straight edges, so their rim ends a little short of
+  // the true horizon: carry the sky down to meet them
+  vec3 c = skyIn(normalize(vec3(d.x, max(d.y, dip + 1e-4), d.z)));
+  if (d.y < dip - 0.015) { // only seen past the end of the ground meshes
     vec3 T, S; haze(d, shell(uR, uCamH, d.y, 0.0).x, T, S);
     c = uGround * T + S;
   }
@@ -179,6 +181,8 @@ export function buildSky({ renderer, scene, preset = DEFAULT_SKY, live = true, c
     const h = Math.max(camera.matrixWorld.elements[13], 1) * 1e-3;
     U.uCamH.value = h;
     U.uR.value = planetKm;
+    // the small planet has shorter lines of sight, so its low haze is thicker
+    U.uHaze.value.x = look.haze[0] * Math.sqrt(6371 / planetKm);
     if (Math.abs(h - seen) > 0.004 * (h + 0.05) || Math.abs(planetKm - seenR) > 0.002 * planetKm) {
       air.view();
       seen = h;

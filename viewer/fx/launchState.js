@@ -12,7 +12,7 @@ export const T_IGNITION = -3;
 export const T_DELUGE = T_IGNITION - 5;
 // ground angle (atan2(z, x)) of the smoke walls: square to the launch camera
 export const WALL_DIR = Math.PI * 0.29;
-export const T_CATCH_BURN = 186.4; // when the landing flame reaches the ground
+export const T_CATCH_BURN = 384; // when the landing flame reaches the ground
 
 const clamp01 = (x) => Math.min(Math.max(x, 0), 1);
 const ss = (a, b, x) => {
@@ -22,21 +22,10 @@ const ss = (a, b, x) => {
 const TOP_GIMBAL = Math.tan((9 * Math.PI) / 180);
 const clampG = (v) => Math.max(-TOP_GIMBAL, Math.min(TOP_GIMBAL, v));
 
-/** Lit fraction per booster ring [centre 3, middle 10, outer 20]. */
+/** Staggered start of the booster rings [centre 3, middle 10, outer 20]. Which
+ *  engines burn after the climb is flight data: see viewer/flight.js. */
 export function boosterEngines(t) {
-  if (t < 60) {
-    return [ss(-3, -2.5, t), ss(-2.6, -1.9, t), ss(-2.1, -1.1, t)]; // staggered start
-  }
-  if (t < 100) {
-    return [1, 1 - ss(94, 95, t), 1 - ss(92.5, 94, t)];
-  }
-  if (t < 150) return [1, 1, 0]; // boostback: 13 engines
-  return [1, 1 - ss(182, 183, t), 0]; // landing: 13, then 3 for the catch
-}
-
-/** Lit fraction per ship ring [3 sea level, 3 vacuum]. */
-export function shipEngines(t) {
-  return t < 150 ? [1, 1, 0] : [1, 0, 0];
+  return [ss(-3, -2.5, t), ss(-2.6, -1.9, t), ss(-2.1, -1.1, t)];
 }
 
 /** Flame throttle: the flight track eases in long before ignition, so gate it. */
@@ -70,7 +59,7 @@ export function cloudAt(t) {
   }
   const w = Math.max(t - T_DELUGE, 0); // seconds of water
   const a = Math.max(t - T_IGNITION, 0); // seconds of exhaust
-  if (w <= 0 || t > 176) return { radius: 1, height: 1, density: 0, dust: 0, age: 0, grow: 0, lift: 0, dome: 0, drift: [0, 0] };
+  if (w <= 0 || t > 330) return { radius: 1, height: 1, density: 0, dust: 0, age: 0, grow: 0, lift: 0, dome: 0, drift: [0, 0] };
   const mist = 1 - Math.exp(-w / 2.2);
   const blast = 1 - Math.exp(-Math.pow(a, 1.5) / 17);
   // Two stages. First it boils up past the top of the vehicle (~145 m) while
@@ -85,7 +74,7 @@ export function cloudAt(t) {
     // below 0: the jet keeps the middle swept low between tall walls;
     // above 0: the vehicle has gone and the middle domes up
     dome: (-ss(-2.2, 0.5, t) + 1.35 * ss(13, 30, t)) * (1 - settle),
-    density: (0.14 * mist + 0.86 * ss(0, 1.4, a)) * thin * (1 - ss(70, 172, t)),
+    density: (0.14 * mist + 0.86 * ss(0, 1.4, a)) * thin * (1 - ss(90, 300, t)),
     dust: ss(0.3, 2.5, a) * (1 - 0.25 * ss(16, 55, a)),
     age: a,
     grow: a > 0 ? 5 + 66 * Math.exp(-a / 6) + 9 * settle * (1 - settle) * 4 : 2,
