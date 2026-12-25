@@ -57,10 +57,18 @@ const CAMS = [
   [605, { az: 25, el: 21, dist: 230, fov: 34, follow: 'ship' }],
   [640, { az: 20, el: 10, dist: 330, fov: 34, follow: 'ship' }],
   [676, { az: 40, el: 8, dist: 360, fov: 34, follow: 'ship' }],
-  // low over the water for the landing
-  [690, { az: 52, el: 3, dist: 420, fov: 34, follow: 'ship' }],
-  [704, { az: 66, el: 6, dist: 260, look: 24, fov: 34, follow: 'ship' }],
-  [730, { az: 96, el: 8, dist: 210, look: 24, fov: 34, follow: 'ship' }],
+  // in from high up, with the barge coming into frame below
+  [688, { az: 318, el: 13, dist: 520, fov: 36, follow: 'ship' }],
+  [697, { az: 326, el: 9, dist: 330, look: 40, fov: 36, tx: 17000, tz: 0 }],
+  // low over the water: the ship drops onto the deck
+  [697.1, { az: 334, el: 2.2, dist: 190, look: 27, fov: 42, tx: 17000, tz: 0, cut: true }],
+  [707.9, { az: 340, el: 2.6, dist: 172, look: 24, fov: 40, tx: 17000, tz: 0 }],
+  // along the side, where the waves break on the plating
+  [708, { az: 312, el: 4.5, dist: 78, look: 1.5, fov: 44, tx: 16994, tz: 24, cut: true }],
+  [718, { az: 322, el: 3.2, dist: 60, look: 1.5, fov: 44, tx: 16998, tz: 25 }],
+  // and out, slowly, to the whole barge riding the swell
+  [718.1, { az: 330, el: 5, dist: 165, look: 20, fov: 40, tx: 17000, tz: 0, cut: true }],
+  [730, { az: 300, el: 9, dist: 250, look: 22, fov: 38, tx: 17000, tz: 0 }],
 ];
 
 /** Show times where the film really cuts to another shot. */
@@ -90,7 +98,7 @@ export function broadcastFrame(t) {
 }
 
 export function createLaunchAnim(ctx) {
-  const { booster, ship, plasma, boiloff, earth, tower, olm, dome, water, applyCam, view, dirtyFn, shakeFn, fx, setFly, flyHeight } = ctx;
+  const { booster, ship, plasma, boiloff, earth, tower, olm, dome, water, applyCam, view, dirtyFn, shakeFn, fx, setFly, flyHeight, sea } = ctx;
 
   const S = { playing: false, t: T_START, dur: T_END, free: !!ctx.free, ended: false, rate: 1, fly: false };
 
@@ -276,6 +284,14 @@ export function createLaunchAnim(ctx) {
   }
 
   /* ------------------------------------------------------- state (pure fn) */
+  function placeShip(s, t) {
+    ship.group.position.set(s.east, s.alt, 0);
+    // the heat shield turns to face the way it is going once it is in orbit
+    ship.group.rotation.order = 'ZYX';
+    ship.group.rotation.set(0, smooth(Math.min(Math.max((t - FLIGHT.launchEnd - 4) / 14, 0), 1)) * (Math.PI / 2), -s.pitch * D2R);
+    if (sea) sea.land(ship.group, s, t);
+  }
+
   function apply(t) {
     S.t = t;
     const { clock, focus, booster: b, ship: s } = flightAt(t);
@@ -288,10 +304,7 @@ export function createLaunchAnim(ctx) {
 
     booster.position.set(b.east, b.alt, 0);
     booster.rotation.z = -b.pitch * D2R;
-    ship.group.position.set(s.east, s.alt, 0);
-    // the heat shield turns to face the way it is going once it is in orbit
-    ship.group.rotation.order = 'ZYX';
-    ship.group.rotation.set(0, smooth(Math.min(Math.max((t - FLIGHT.launchEnd - 4) / 14, 0), 1)) * (Math.PI / 2), -s.pitch * D2R);
+    placeShip(s, t);
     if (boiloff) {
       boiloff.setBoiloff(t < -8 ? 0 : t < -3 ? (t + 8) / 5 : t < 8 ? 1 - Math.max(0, (t - 4) / 6) : 0);
     }
@@ -390,6 +403,8 @@ export function createLaunchAnim(ctx) {
       hud.root.style.display = 'none';
       this.seek(T_START);
     },
+    /** the film is over but the sea is not: keep the ship riding the deck */
+    resettle: () => placeShip(shipAt(S.t), S.t),
     setFree,
     setCamera,
     updateSky,
