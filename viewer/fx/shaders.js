@@ -257,7 +257,8 @@ vec3 plumeField(Plume P, vec3 p, out float sigma) {
   float dd = d / R + (lick - 0.5) * turb;
   float ax = s / len + (n - 0.5) * 0.55;                 // ragged tail
   float fade = 1.0 - smoothstep(0.52, 1.0, ax);
-  float on = P.lit.w * fade * mix(0.10, 1.0, smoothstep(P.b.y * 0.6, P.b.y * 5.5, s)) * smoothstep(0.0, 2.0, s);
+  // with next to no air there is nothing to burn in
+  float on = P.lit.w * fade * smoothstep(0.0, 0.003, air) * mix(0.10, 1.0, smoothstep(P.b.y * 0.6, P.b.y * 5.5, s)) * smoothstep(0.0, 2.0, s);
   float core = exp(-dd * dd * 2.5);
   float body = 1.0 - smoothstep(0.55, 1.02, dd);
   float burn = uProp.y * pow(air, 0.35);                 // afterburning needs air
@@ -276,19 +277,24 @@ vec3 plumeField(Plume P, vec3 p, out float sigma) {
   float big = smoothstep(0.0, 0.6, 1.0 - abs(pc - 0.58) / 0.34 - d / (R * 0.55)) * exp(-nc * 0.34) * press * (1.0 - 0.8 * few);
   em += mix(uCore, vec3(1.0, 0.95, 0.88), 0.6) * big * on * 46.0 * uProp.z * mix(0.12, 1.0, air);
 
-  // thin air: nothing holds the exhaust in, so it fans out as a clear, faint
-  // cone that simply fades with distance
+  // thin air: nothing holds the exhaust in. It thins with the square of the
+  // distance, so it glares at the bells and is only a pale haze further out,
+  // with no edge anywhere. Brighter sheets stand where neighbouring jets meet.
   float thin = pow(1.0 - air, 6.0);
   if (thin > 0.01) {
-    float src = P.b.y * 1.2;
-    float ang = d / (s + src);
-    vec2 way = mq / max(d, 0.05);
-    float ray = texture(uNoise, vec3(way * 0.9 + 0.5, ang * 0.7 + uTime * 0.21)).b;
-    float cone = exp(-ang * ang * 5.5) + 0.55 * exp(-pow((ang - 0.40) / 0.11, 2.0)) * smoothstep(0.0, src * 2.5, s);
-    float spread = 1.0 / (1.0 + pow(s / (src * 2.6), 1.45));
-    float end = 1.0 - smoothstep(0.35, 1.0, s / len + ang * 0.35);
-    em += mix(uHigh, vec3(0.80, 0.76, 1.0), 0.65 * exp(-s / (src * 1.6))) * cone * spread * end * end
-        * (0.45 + 1.1 * ray) * thin * sat(0.35 + P.lit.w) * 0.55 * max(ex, 1.0);
+    float src = P.b.y * 1.1, q = s / src;
+    vec2 way = mq / (s + src * 0.9);                     // direction from the engines
+    float ang = length(way);
+    float wisp = texture(uNoise, vec3(way * 0.85 + 0.5, log(1.0 + q) * 0.42 - uTime * 0.55)).b * 0.65
+               + texture(uNoise, vec3(way * 2.3 + 0.2, log(1.0 + q) * 0.90 - uTime * 0.90)).b * 0.35;
+    float haze = exp(-ang * ang * 3.4) * 0.45 + exp(-ang * ang * 20.0) * 0.55;
+    float lobe = 0.5 - 0.5 * cos(3.0 * (atan(mq.x, mq.y) - P.ring[0].z));
+    haze += 0.5 * pow(lobe, 5.0) * exp(-pow((ang - 0.27) / 0.15, 2.0)) * smoothstep(0.2, 1.6, q) * exp(-q * 0.16);
+    float spread = 1.0 / pow(1.0 + 0.42 * q, 2.0);
+    float end = 1.0 - smoothstep(0.30, 1.0, s / len + ang * 0.30);
+    vec3 tint = mix(mix(uHigh, vec3(0.62, 0.74, 1.0), 0.72), vec3(0.86, 0.90, 1.0), 0.75 * exp(-q * 0.35));
+    em += tint * haze * spread * end * end * (0.30 + 1.4 * wisp * wisp * 1.6)
+        * thin * sat(0.35 + P.lit.w) * 0.80 * max(ex, 1.0);
   }
 
   sigma = on * body * (uProp.x + 0.02) * 0.5 * air / max(ex, 1.0);
