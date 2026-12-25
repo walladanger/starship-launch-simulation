@@ -1,14 +1,15 @@
 // The flight script imports the broadcast fonts, so it is bundled before import.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
 import esbuild from 'esbuild';
 import { EVENTS, arcPosition, eventsFor, formatClock, stageAt } from './timeline.js';
 
 const { outputFiles } = await esbuild.build({
-  entryPoints: [new URL('./anim.js', import.meta.url).pathname],
-  bundle: true, format: 'esm', target: 'node20', write: false, loader: { '.woff2': 'empty', '.jpg': 'empty', '.png': 'empty', '.bin': 'binary' },
+  entryPoints: [fileURLToPath(new URL('./anim.js', import.meta.url))],
+  bundle: true, format: 'esm', target: 'node20', write: false, logLevel: 'error', loader: { '.woff2': 'empty', '.jpg': 'empty', '.png': 'empty', '.bin': 'binary' },
 });
-const { broadcastFrame } = await import(
+const { broadcastFrame, vehicleAt, BOOSTER, SHIP } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`
 );
 
@@ -83,4 +84,25 @@ test('cutting back from the ship to the booster is flagged as earlier', () => {
   assert.equal(broadcastFrame(155).earlier, false);
   assert.equal(broadcastFrame(175).earlier, true);
   assert.equal(broadcastFrame(193).earlier, false);
+});
+
+const speed = (track, t, h = 0.01) => {
+  const [a, b] = [vehicleAt(track, t - h), vehicleAt(track, t + h)];
+  return Math.hypot(b.east - a.east, b.alt - a.alt) / (2 * h);
+};
+
+test('the climb never stalls at a waypoint', () => {
+  for (const [t] of BOOSTER.filter(([t]) => t >= 10 && t <= 95)) {
+    assert.ok(speed(BOOSTER, t) > 0.4 * Math.min(speed(BOOSTER, t - 2), speed(BOOSTER, t + 2)), `stalls at ${t}`);
+  }
+  assert.ok(speed(BOOSTER, 188) < 5, 'but it does stop in the arms');
+});
+
+test('the ship pulls away from the booster at separation', () => {
+  const gap = (t) => {
+    const [b, s] = [vehicleAt(BOOSTER, t), vehicleAt(SHIP, t)];
+    return Math.hypot(s.east - b.east, s.alt - b.alt);
+  };
+  assert.ok(Math.abs(gap(100) - 71) < 0.1);
+  for (let t = 100.1; t < 112; t += 0.1) assert.ok(gap(t) > gap(t - 0.1) - 1e-6, `gap ${gap(t).toFixed(0)} m shrinks at ${t.toFixed(1)}`);
 });

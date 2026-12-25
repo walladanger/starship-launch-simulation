@@ -484,8 +484,8 @@ function init() {
     const shakeFn = (t) => {
       let amp = 0;
       if (t >= 0 && t <= 12) amp = 2.4 * Math.exp(-t * 0.28); // liftoff rumble
-      else if (t >= 182 && t <= 191) amp = 1.3; // catch
-      else if (t >= 168 && t <= 176) amp = 0.5; // re-entry buffet
+      else if (t >= 182 && t <= 191) amp = 1.3 * Math.min(1, t - 182, 191 - t); // catch
+      else if (t >= 168 && t <= 176) amp = 0.5 * Math.min(1, t - 168, 176 - t); // re-entry buffet
       if (amp > 0.001) {
         camera.position.x += amp * 0.5 * Math.sin(t * 61);
         camera.position.y += amp * 0.35 * Math.sin(t * 73 + 1.1);
@@ -859,8 +859,9 @@ function installOrbit() {
     }
     if (ANIM && !ANIM.state.free) ANIM.api.setFree(true); // taking hold of the view
     view.az = (view.az - dx * 0.28 + 360) % 360;
-    if (view.camY != null) view.el = Math.atan2(view.camY - view.look, view.dist) / D2R;
-    view.el = Math.max(-24, Math.min(80, view.el + dy * 0.18));
+    // a fixed camera height (camY) overrides el, so start from the angle on screen
+    const elDeg = view.camY != null ? Math.atan2(view.camY - view.look, view.dist) / D2R : view.el;
+    view.el = Math.max(-24, Math.min(80, elDeg + dy * 0.18));
     view.camY = null;
     applyCam();
   });
