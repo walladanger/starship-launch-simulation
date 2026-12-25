@@ -2,7 +2,7 @@
  * debris, engine steering and flame light. */
 import * as THREE from 'three';
 import { PROPELLANTS, jetAt, ambientPressure } from './plumePhysics.js';
-import { boosterThrottle, gimbalAt, cloudAt, smokeLayers } from './launchState.js';
+import { boosterThrottle, gimbalAt, engineGimbals, cloudAt, smokeLayers } from './launchState.js';
 import { VolumetricPass, makeNoise, makeFieldUniforms } from './volumetrics.js';
 import { bakeFields } from './bake.js';
 import { buildDebris } from './debris.js';
@@ -30,11 +30,14 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
   // always in the scene: adding a light later would recompile every material
   const lamp = new THREE.PointLight(new THREE.Color(...prop.glow), 0, 900, 1.6);
   scene.add(lamp);
+  // the ship's own flame, for when it hangs over the pad next to the booster
+  const lampShip = lamp.clone();
+  scene.add(lampShip);
 
   const dir = new THREE.Vector3();
   const quat = new THREE.Quaternion();
 
-  function setPlume(i, group, rings, alt, thr, lit, gim) {
+  function setPlume(i, group, rings, alt, thr, lit, gim, each) {
     const P = U.uP.value[i];
     let area = 0;
     let gx = 0;
@@ -72,6 +75,8 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
     const bound = reach * jet.expansion * 1.25 + 0.12 * len + Math.hypot(gx, gz) * len + 2 + 0.55 * len * Math.pow(1 - air, 6);
     P.b.set(jet.cell * re * 2, reach, cellBig, bound);
     P.gim.set(gim[0], gim[1], gx, gz);
+    // a third of the ring is one engine
+    P.eng.forEach((e, k) => e.set(each[k][0], each[k][1], Math.min(Math.max(lit[0] * 3 - k, 0), 1), 0));
     group.updateMatrixWorld(true);
     P.inv.copy(group.matrixWorld).invert();
     group.getWorldQuaternion(quat);
@@ -83,11 +88,16 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
     return { on: true, len, share, thr, air };
   }
 
-  function steer(list, gim) {
-    for (const e of list || []) {
-      e.obj.rotation.set(e.base.x - gim[1], e.base.y, e.base.z + gim[0]);
-    }
+  /** Turn the engine bells; the first three steer one by one. */
+  function steer(list, gim, each) {
+    (list || []).forEach((e, i) => {
+      const [x, z] = each[i] || gim;
+      e.obj.rotation.set(e.base.x - z, e.base.y, e.base.z + x);
+    });
   }
+  /** A push along world x and z, as the vehicle sees it after rolling by `yaw`. */
+  const rolled = ([x, z], yaw) => [x * Math.cos(yaw) - z * Math.sin(yaw), x * Math.sin(yaw) + z * Math.cos(yaw)];
+  const STILL = [[0, 0], [0, 0], [0, 0]];
 
   /** Re-entry glow. s.heat 0..1; s.wind = world direction of the air (default:
    *  the ship moving along +X, slightly downward). */
@@ -103,17 +113,21 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
     return heat;
   }
 
-  /** s: { t, booster:{alt,thr,lit,pitchAt}, ship:{alt,thr,lit,heat,pitchAt}, altAt }; lit = burning share of each ring */
+  /** s: { t, booster:{alt,thr,lit,pitchAt,hover}, ship:{alt,thr,lit,heat,pitchAt,leanAt,hover,yaw,lamp}, altAt };
+   *  lit = burning share of each ring, hover = how much the middle engines trim
+   *  one by one, yaw = roll about its own axis, lamp = light the pad */
   function update(s) {
     const { t } = s;
     U.uTime.value = t;
     const gb = gimbalAt(s.booster.pitchAt, t);
-    const gs = gimbalAt(s.ship.pitchAt, t);
+    const gs = rolled(gimbalAt(s.ship.pitchAt, t, s.ship.leanAt), s.ship.yaw || 0);
+    const eb = engineGimbals(gb, t, s.booster.hover || 0, BOOSTER_RINGS[0][2]);
+    const es = engineGimbals(gs, t + 40, s.ship.hover || 0, SHIP_RINGS[0][2]);
     const thrB = boosterThrottle(t, s.booster.thr);
-    const b = setPlume(0, booster.group, BOOSTER_RINGS, s.booster.alt, thrB, s.booster.lit, gb);
-    const h = setPlume(1, ship.group, SHIP_RINGS, s.ship.alt, s.ship.thr, s.ship.lit, gs);
-    steer(booster.gimbals, b.on ? gb : [0, 0]);
-    steer(ship.gimbals, h.on ? gs : [0, 0]);
+    const b = setPlume(0, booster.group, BOOSTER_RINGS, s.booster.alt, thrB, s.booster.lit, gb, eb);
+    const h = setPlume(1, ship.group, SHIP_RINGS, s.ship.alt, s.ship.thr, s.ship.lit, gs, es);
+    steer(booster.gimbals, b.on ? gb : [0, 0], b.on ? eb : STILL);
+    steer(ship.gimbals, h.on ? gs : [0, 0], h.on ? es : STILL);
 
     const c = cloudAt(t);
     U.uCloud.value.set(c.radius, c.height, c.density, c.dust);
@@ -134,6 +148,10 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
     const near = b.on && e[13] < 3000;
     lamp.position.set(e[12], Math.max(e[13] - 26, 7), e[14] + 0.01);
     lamp.intensity = near ? 26000 * b.thr * b.share * (1 + 0.06 * Math.sin(t * 37) + 0.04 * Math.sin(t * 53)) : 0;
+
+    const over = ship.group.matrixWorld.elements;
+    lampShip.position.set(over[12], Math.max(over[13] - 14, 7), over[14]);
+    lampShip.intensity = s.ship.lamp && h.on && over[13] < 3000 ? 15000 * h.thr * h.share * (1 + 0.06 * Math.sin(t * 41) + 0.04 * Math.sin(t * 59)) : 0;
 
     if (heat > 0) {
       // the glow under the belly lights the hull and flaps

@@ -186,6 +186,7 @@ struct Plume {
   vec4 ring[3]; // engine count, ring radius, start angle, exit radius
   vec4 lit;     // lit fraction per ring, w = merged-jet strength
   vec4 gim;     // inner tan x/z, whole-plume tan x/z
+  vec4 eng[3];  // middle engines one by one: tan x/z, 1 when burning
   vec4 c;       // few: 1 when only a handful of engines burn, 0 for a full cluster
 };
 uniform Plume uP[2];
@@ -218,11 +219,21 @@ vec3 plumeField(Plume P, vec3 p, out float sigma) {
   if (solo > 0.02) {
     for (int k = 0; k < 3; k++) {
       if (P.lit[k] < 0.01 || P.ring[k].x < 0.5) continue;
-      vec2 q = p.xz - (k == 0 || (k == 1 && P.ring[2].x > 0.5) ? P.gim.xy : P.gim.zw * 0.4) * s - sway;
-      float sec = TAU / P.ring[k].x;
-      float a = mod(atan(q.x, q.y) - P.ring[k].z + 0.5 * sec, sec) - 0.5 * sec;
-      float r = length(q);
-      float d = length(vec2(r * cos(a) - P.ring[k].y, r * sin(a)));
+      float d = 1e3, power = P.lit[k];
+      if (k == 0) {
+        // the middle engines steer separately: the nearest jet counts
+        for (int i = 0; i < 3; i++) {
+          float at = P.ring[0].z + TAU / 3.0 * float(i);
+          float di = length(p.xz - P.ring[0].y * vec2(sin(at), cos(at)) - P.eng[i].xy * s - sway);
+          if (P.eng[i].z > 0.01 && di < d) { d = di; power = P.eng[i].z; }
+        }
+      } else {
+        vec2 q = p.xz - (k == 1 && P.ring[2].x > 0.5 ? P.gim.xy : P.gim.zw * 0.4) * s - sway;
+        float sec = TAU / P.ring[k].x;
+        float a = mod(atan(q.x, q.y) - P.ring[k].z + 0.5 * sec, sec) - 0.5 * sec;
+        float r = length(q);
+        d = length(vec2(r * cos(a) - P.ring[k].y, r * sin(a)));
+      }
       float re = P.ring[k].w;
       float c = s / P.b.x + float(k) * 0.21, pc = fract(c), nc = floor(c);
       float rj = re * mix(1.0, ex, sat(s / (re * 5.0 * ex))) * (1.0 - 0.17 * cos(TAU * c) * exp(-c * 0.4)) + 0.02 * s;
@@ -231,7 +242,7 @@ vec3 plumeField(Plume P, vec3 p, out float sigma) {
       float dia = smoothstep(0.0, 0.45, 1.0 - abs(pc - 0.60) / 0.36 - d / (rj * 0.80)) * exp(-nc * mix(0.42, 0.10, few)) * press;
       float tail = few * sat(s / (reach * 0.9) - 0.45) * air;   // burns orange once it has mixed with air
       vec3 jet = mix(mix(uNozzle, vec3(1.0, 0.66, 0.90), 0.62 * few * press), uAfter * 1.25, sat(tail));
-      em += P.lit[k] * solo * (jet * body * mix(6.0, 24.0 * (1.0 - 0.35 * sat(tail)), few * press) * mix(0.35, 1.0, air)
+      em += power * solo * (jet * body * mix(6.0, 24.0 * (1.0 - 0.35 * sat(tail)), few * press) * mix(0.35, 1.0, air)
           + mix(uNozzle, vec3(1.0, 0.93, 0.86), 0.75) * dia * 60.0 * uProp.z * mix(0.30, 1.0, air));
     }
   }

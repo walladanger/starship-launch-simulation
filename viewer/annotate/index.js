@@ -6,6 +6,7 @@ import { pickAt, elementsAt } from './pick.js';
 import { createEditor } from './editor.js';
 import { broadcastFrame } from '../anim.js';
 import * as timeline from '../timeline.js';
+import { landing } from '../flight.js';
 import CSS_TEXT from './notes.css';
 
 const { eventsFor, formatClock, stageAt, ACTIVE: FLIGHT = 'film' } = timeline;
@@ -256,7 +257,7 @@ export function installNotes({ scene, camera, renderer }) {
       clock: formatClock(f.clock),
       missionSeconds: +f.clock.toFixed(2),
       showSeconds: +t.toFixed(2), // what BRAIN.anim.seek() takes in this version
-      stage: stageAt(eventsFor(FLIGHT), f.clock, f.focus),
+      stage: stageAt(eventsFor(FLIGHT, landing), f.clock, f.focus),
       onCamera: f.focus,
     };
   }

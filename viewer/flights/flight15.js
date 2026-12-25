@@ -4,8 +4,9 @@
  * Times are mission seconds. Up to T+510 the path, speed, engine counts and
  * propellant come from chart readings (tools/flight15). Later times are SpaceX's
  * planned ones, as listed by thespaceroad.com. Changed on purpose: the real
- * booster called off its catch and the tower caught the ship; here the tower
- * catches the booster and the ship lands at sea.
+ * booster called off its catch and the tower caught the ship. Here the viewer
+ * picks the ending: the tower catches the booster and the ship lands on a barge,
+ * or two towers catch both at the same moment (`tower` below).
  * Attitudes, and everything about the ship's entry except its times, are
  * estimates.
  */
@@ -13,6 +14,7 @@ import { DATA } from './flight15.data.js';
 
 const ENTRY = 79846; // T+22:10:46
 const LAND = ENTRY + 1308; // T+22:32:34
+const CAUGHT = ENTRY + 1317; // the tower ending: nine more seconds of hover
 
 export const FLIGHT15 = {
   name: 'Flight 15',
@@ -78,4 +80,43 @@ export const FLIGHT15 = {
 
   /* [mission time, whose story it is]: the main picture and the camera */
   focus: [[-200, 'booster'], [187, 'ship'], [340, 'booster'], [400, 'ship']],
+
+  /* The other ending: Pad 2's tower catches the ship while Tower 1 catches the
+   * booster. Everything not listed here stays as above. */
+  tower: {
+    downrange: -363.3, // the point between Tower 2's arms (viewer/site.js)
+    across: 11.1, // the same point, metres south of the pad's own axis
+    hang: 59.6, // height of the ship's base once it hangs from the arms
+    touchdown: CAUGHT,
+    facing: 24.08, // compass turn of the tower's arms, degrees from +Z to +X
+    // the booster has a clock of its own, [show time, booster's time]: it drifts
+    // through the top of its arc while the ship goes round the Earth
+    boosterClock: [
+      [-12, -12], [250, 250], [262, 262], [630, 312], [641, 325], [642, 326], [711, 395], [745, 429],
+    ],
+    warp: [
+      [-12, -12], [506, 506], [508, 508], [516, 1568], [524, 1592], [534, 77754], [541, 77770], [549, ENTRY - 20],
+      [600, ENTRY + 600], [640, ENTRY + 1130], [664, ENTRY + 1254], [678, ENTRY + 1284], [680, ENTRY + 1286], [745, ENTRY + 1351],
+    ],
+    shipEngines: [
+      [141, 1, 1, 1],
+      [489, 0, 0, 0],
+      [1570, 1 / 3, 0, 0.6],
+      [1590, 0, 0, 0],
+      [77757, 1 / 3, 0, 0.6],
+      [77767, 0, 0, 0],
+      [ENTRY + 1290, 1, 0, 0.9], // all three steer through the hover
+      [ENTRY + 1301, 1, 0, 0.72],
+      [ENTRY + 1306, 1, 0, 0.6],
+      [CAUGHT + 0.9, 0, 0, 0], // off once the arms carry the weight
+    ],
+    shipTanks: [[143, 1], [200, 0.83], [300, 0.56], [400, 0.27], [489, 0.04], [LAND - 18, 0.035], [CAUGHT, 0.004]],
+    focus: [[-200, 'booster'], [187, 'ship']],
+    /* metres above the catch height, by seconds after entry interface: it brakes
+     * to a hover above the arms' grip, then lets itself down into them */
+    hover: [
+      [1301, 127], [1302, 94], [1303, 66.5], [1304, 45], [1305, 30], [1306, 20.5], [1307, 15.8], [1308, 13.6], [1310, 9.8],
+      [1312, 5.6], [1314, 2.2], [1316, 0.3], [1317, 0], [1351, 0],
+    ],
+  },
 };

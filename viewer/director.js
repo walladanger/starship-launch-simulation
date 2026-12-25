@@ -46,7 +46,7 @@ export function chaseCam(kind, v, t, full = false) {
     ...cam,
     fov: 30,
     tx: v.east + half * Math.sin(pr),
-    tz: 0,
+    tz: v.z || 0,
     look: Math.max(v.alt + half * Math.cos(pr), 12),
   };
 }

@@ -247,6 +247,12 @@ export function createWebcast(parent, events) {
   window.addEventListener('resize', layout);
 
   return {
+    /** other events on the arc, when the viewer picks another ending */
+    setEvents(next) {
+      events = next;
+      build();
+      if (lastFrame) draw(lastFrame);
+    },
     /** screen pixels per unit of the drawing */
     unit: () => window.innerWidth / W,
     update(frame) {

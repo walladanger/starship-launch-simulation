@@ -7,10 +7,10 @@ import esbuild from 'esbuild';
 import { ACTIVE, EVENTS, arcPosition, eventsFor, formatClock, stageAt } from './timeline.js';
 
 const { outputFiles } = await esbuild.build({
-  stdin: { contents: "export * from './anim.js'; export * as F from './flight.js';", resolveDir: fileURLToPath(new URL('.', import.meta.url)) },
+  stdin: { contents: "export * from './anim.js'; export * as F from './flight.js'; export * from './arms.js';", resolveDir: fileURLToPath(new URL('.', import.meta.url)) },
   bundle: true, format: 'esm', target: 'node20', write: false, logLevel: 'error', loader: { '.woff2': 'empty', '.jpg': 'empty', '.png': 'empty', '.bin': 'binary' },
 });
-const { broadcastFrame, CUTS, F } = await import(
+const { broadcastFrame, cutsNow, F, armsAt, OPEN } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`
 );
 
@@ -123,5 +123,79 @@ test('both come down gently where they should', () => {
   assert.deepEqual([Math.round(b.east), Math.round(b.alt), b.engines], [0, 27, 0]);
   const s = F.shipAt(F.T_END);
   assert.deepEqual([Math.round(s.east), Math.round(s.alt), s.engines, s.landed], [F.FLIGHT.downrange, 0, 0, true]);
-  assert.ok(CUTS.length >= 4);
+  assert.ok(cutsNow().length >= 4);
+});
+
+/* ------------------------------------------------ the double tower catch */
+const inTower = (name, fn) => test(`tower ending: ${name}`, () => {
+  assert.equal(F.setLanding('tower'), true);
+  try { fn(); } finally { F.setLanding('barge'); }
+});
+
+test('an ending we do not know changes nothing', () => {
+  assert.equal(F.setLanding('moon'), false);
+  assert.equal(F.landing, 'barge');
+});
+
+test('the flight is the same up to the way home, whichever ending is picked', () => {
+  const times = [-5, 60, 150, 240, 420, 505];
+  const look = () => times.flatMap((t) => [F.shipAt(t).alt, F.shipAt(t).east, t < 250 ? F.boosterAt(t).alt : 0]);
+  const barge = look();
+  F.setLanding('tower');
+  const tower = look();
+  F.setLanding('barge');
+  tower.forEach((v, i) => assert.ok(Math.abs(v - barge[i]) < 0.01, `${v} ${barge[i]}`));
+});
+
+inTower('events agree with the flight, and come in time order', () => {
+  const ev = eventsFor(ACTIVE, 'tower');
+  ev.slice(1).forEach((e, i) => assert.ok(e.time > ev[i].time));
+  const at = Object.fromEntries(ev.map((e) => [e.label, e.time]));
+  assert.equal(at['BARGE LANDING'], undefined);
+  assert.equal(at['DOUBLE CATCH'], F.FLIGHT.touchdown);
+  for (let t = 200; t <= F.T_END; t += 0.05) {
+    const f = broadcastFrame(t);
+    const between = (a, b) => f.clock > at[a] + 1 && f.clock < at[b] - 1;
+    if (between('BOOSTBACK END', 'BOOSTER LANDING BURN')) assert.equal(f.booster.engines, 0, `at ${t}`);
+    if (between('BOOSTER LANDING BURN', 'DOUBLE CATCH')) assert.ok(f.booster.engines >= 3, `at ${t}`);
+    if (between('SHIP LANDING BURN', 'DOUBLE CATCH')) assert.equal(f.ship.engines, 3, `at ${t}`);
+    for (const v of [f.booster, f.ship]) for (const k of ['kmh', 'altKm', 'pitch', 'throttle', 'lox']) assert.ok(Number.isFinite(v[k]), `${k} at ${t}`);
+  }
+});
+
+inTower('both are caught at the same moment and then hang still', () => {
+  const t = F.showTimeOf(F.FLIGHT.touchdown);
+  assert.ok(Math.abs(F.boosterAt(t).mt - F.FLIGHT.catch) < 0.01);
+  for (const at of [F.boosterAt, F.shipAt]) {
+    assert.ok(at(t - 0.3).engines >= 3 && at(t + 1.5).engines === 0);
+    const [a, b] = [at(t + 0.2), at(F.T_END)];
+    for (const k of ['east', 'alt']) assert.ok(Math.abs(a[k] - b[k]) < 0.15, `${k} ${a[k]} ${b[k]}`);
+  }
+  const s = F.shipAt(F.T_END);
+  for (const [v, want] of [[s.east, F.FLIGHT.downrange], [s.z, F.FLIGHT.across], [s.alt, F.FLIGHT.hang]]) assert.ok(Math.abs(v - want) < 0.05);
+});
+
+inTower('nothing jumps on the way into the arms', () => {
+  for (const at of [F.boosterAt, F.shipAt]) {
+    for (let t = 670; t < F.T_END; t += 0.05) {
+      const [a, b, c] = [at(t - 0.05), at(t), at(t + 0.05)];
+      for (const [k, lim] of [['alt', 0.4], ['east', 0.4], ['z', 0.1], ['pitch', 0.6], ['lean', 0.3]]) {
+        assert.ok(Math.abs((c[k] || 0) - 2 * (b[k] || 0) + (a[k] || 0)) < lim, `${k} jolts at ${t.toFixed(2)}`);
+      }
+    }
+  }
+});
+
+test('the arms climb from the foot of the tower, wait open and close at the catch', () => {
+  assert.equal(armsAt(-70).lift, 0);
+  assert.deepEqual(armsAt(-15), { lift: 1, left: OPEN, right: OPEN });
+  assert.deepEqual(armsAt(0), { lift: 1, left: 0, right: 0 });
+  let apart = false;
+  for (let t = -66; t < 5; t += 0.05) {
+    const [a, b] = [armsAt(t), armsAt(t + 0.05)];
+    assert.ok(b.lift >= a.lift - 1e-9, `the arms sink at ${t}`);
+    for (const k of ['left', 'right']) assert.ok(Math.abs(b[k] - a[k]) < 0.02, `${k} arm snaps at ${t}`);
+    apart ||= Math.abs(a.left - a.right) > 0.3;
+  }
+  assert.ok(apart, 'the arms are also tried one at a time');
 });

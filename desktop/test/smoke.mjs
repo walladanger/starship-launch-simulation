@@ -19,8 +19,8 @@ const page = await app.firstWindow();
 await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(960, 540));
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
-// PARTS=launch,fly,walk,look,restart runs a subset; give parallel runs their own --user-data-dir
-const parts = (process.env.PARTS || 'launch,fly,walk,look,restart').split(',');
+// PARTS=launch,tower,fly,walk,look,restart runs a subset; give parallel runs their own --user-data-dir
+const parts = (process.env.PARTS || 'launch,tower,fly,walk,look,restart').split(',');
 const ready = () => page.waitForFunction(() => window.BRAIN && (window.BRAIN.ready || window.BRAIN.error), null, { timeout: 180000, polling: 1000 });
 const reloaded = () => page.evaluate(() => sessionStorage.getItem('reloaded'));
 const shot = (n) => process.env.SHOTS && page.screenshot({ path: path.join(process.env.SHOTS, `${n}.png`), timeout: 120000 });
@@ -31,7 +31,7 @@ try {
   assert.equal(await page.evaluate(() => typeof require), 'undefined', 'Node must not reach the page');
   await shot('menu');
 
-  for (const [scene, query] of [['launch', 'anim=1'], ['fly', 'fly=1'], ['walk', 'walk=1'], ['look', '']]) {
+  for (const [scene, query] of [['launch', 'landing=barge'], ['tower', 'landing=tower'], ['fly', 'fly=1'], ['walk', 'walk=1'], ['look', '']]) {
     if (!parts.includes(scene)) continue;
     await page.click(`[data-scene=${scene}]`);
     await page.waitForURL(/starship-viewer\.html/, { waitUntil: 'commit' });

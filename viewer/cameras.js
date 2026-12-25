@@ -7,7 +7,7 @@
  * (metres from its base, nose along +Y) into a point in the scene.
  * A view with `vehicle` is always about that one; with `rides`, it moves along.
  */
-import { FLIGHT } from './flight.js';
+import { FLIGHT, landing } from './flight.js';
 
 const D2R = Math.PI / 180;
 const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
@@ -72,10 +72,19 @@ export const VIEWS = [
   } },
   { id: 'landing', name: 'Ship landing', vehicle: 'ship', place: (f, frame) => {
     const x = FLIGHT.downrange;
-    const pos = [x + 150, 16, 210];
     const p = frame('ship', [0, MIDDLE.ship, 0]);
+    if (landing === 'tower') {
+      // level with the arms, looking in between them
+      const spot = [x, FLIGHT.hang + MIDDLE.ship, FLIGHT.across];
+      const from = [x + 235, 70, FLIGHT.across + 120];
+      const close = 1 - smooth(clamp((Math.hypot(...p.map((v, i) => v - spot[i])) - 6000) / 5000, 0, 1));
+      const at = mix(spot, p, f.separated ? close : 0);
+      return { pos: from, target: at, up: [0, 1, 0], fov: zoom(from, at, 125, 5, 30) };
+    }
+    // over the barge to the launch site on the horizon, as in the film
+    const pos = [x + 1700, 40, -26];
     const near = 1 - smooth(clamp((Math.hypot(p[0] - x, p[1], p[2]) - 9000) / 5000, 0, 1));
     const target = mix([x, 22, 0], p, f.separated ? near : 0);
-    return { pos, target, up: [0, 1, 0], fov: zoom(pos, target, 110, 5, 30) };
+    return { pos, target, up: [0, 1, 0], fov: zoom(pos, target, 135, 4, 30) };
   } },
 ];

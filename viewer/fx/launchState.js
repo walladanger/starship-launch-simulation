@@ -12,7 +12,7 @@ export const T_IGNITION = -3;
 export const T_DELUGE = T_IGNITION - 5;
 // ground angle (atan2(z, x)) of the smoke walls: square to the launch camera
 export const WALL_DIR = Math.PI * 0.29;
-export const T_CATCH_BURN = 384; // when the landing flame reaches the ground
+export let T_CATCH_BURN = 384; // when the booster's landing flame reaches the ground
 
 const clamp01 = (x) => Math.min(Math.max(x, 0), 1);
 const ss = (a, b, x) => {
@@ -35,16 +35,42 @@ export function boosterThrottle(t, thr) {
   return thr;
 }
 
-/** Steering deflection (tan of angle, vehicle x/z) from how hard the vehicle
- *  is turning, plus the small constant corrections every rocket makes. */
-export function gimbalAt(pitchAt, t) {
+/** Show time at which the booster's catch burn blows on the pad; it depends on
+ *  the ending. */
+export function setCatchBurn(t) {
+  if (t === T_CATCH_BURN) return;
+  T_CATCH_BURN = t;
+  launchFlow = catchFlow = null;
+}
+
+/** Steering deflection (tan of angle, along world x and z) from how hard the
+ *  vehicle is turning, plus the small constant corrections every rocket makes.
+ *  Turning the nose one way takes exhaust blown out to that same side. leanAt is
+ *  the tilt towards z, where the flight has one. */
+export function gimbalAt(pitchAt, t, leanAt = null) {
   const h = 0.6;
-  const acc = (pitchAt(t + h) - 2 * pitchAt(t) + pitchAt(t - h)) / (h * h);
+  const acc = (f) => (f(t + h) - 2 * f(t) + f(t - h)) / (h * h);
   const wob = ss(0.2, 2.5, t);
   return [
-    clampG(-acc * 0.035 + wob * (0.018 * Math.sin(t * 2.3) + 0.010 * Math.sin(t * 5.1 + 1))),
-    clampG(wob * (0.020 * Math.sin(t * 1.9 + 2) + 0.009 * Math.sin(t * 4.3))),
+    clampG(acc(pitchAt) * 0.5 + wob * (0.018 * Math.sin(t * 2.3) + 0.010 * Math.sin(t * 5.1 + 1))),
+    clampG((leanAt ? acc(leanAt) * 0.5 : 0) + wob * (0.020 * Math.sin(t * 1.9 + 2) + 0.009 * Math.sin(t * 4.3))),
   ];
+}
+
+/** The three middle engines, each steering on its own: [[x, z] x 3], tan of
+ *  angle. `common` is what they all do; `hover` 0..1 adds the separate trims that
+ *  hold a hovering vehicle still: they push against one another to roll it and
+ *  to take up each other's error. `start` is the angle of the first one. */
+export function engineGimbals(common, t, hover, start) {
+  return [0, 1, 2].map((i) => {
+    const a = start + (i * 2 * Math.PI) / 3;
+    const roll = 0.045 * Math.sin(t * 1.3) + 0.02 * Math.sin(t * 3.1 + 0.5);
+    const own = (p, q) => 0.05 * Math.sin(t * (1.7 + 0.37 * i) + p) + 0.028 * Math.sin(t * (4.1 - 0.53 * i) + q);
+    return [
+      clampG(common[0] + hover * (roll * Math.cos(a) + own(i * 2.1, i * 1.3))),
+      clampG(common[1] + hover * (-roll * Math.sin(a) + own(i * 1.7 + 1, i * 2.9 + 2))),
+    ];
+  });
 }
 
 /** Ground cloud: { radius, height, density, rise, drift, dust, age, grow, lift } */

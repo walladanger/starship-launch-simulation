@@ -24,6 +24,8 @@ const PATHS = {
   pip: '<rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11.5" width="6" height="4.5" rx=".8"/>',
   split: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M12 5v14"/>',
   swap: '<path d="M4 8.5h15M15.5 5L19 8.5 15.5 12"/><path d="M20 15.5H5M8.5 12L5 15.5 8.5 19"/>',
+  // two arms closing on a rocket
+  landing: '<path d="M12 3c1.4 1.5 1.9 3.1 1.9 5v6.5h-3.8V8c0-1.9.5-3.5 1.9-5z"/><path d="M3 9.5h4.5M16.5 9.5H21"/><path d="M4 20.5h16M12 17v1"/>',
   hide: '<path d="M3 12c2.2-3.9 5.3-5.8 9-5.8s6.8 1.9 9 5.8c-2.2 3.9-5.3 5.8-9 5.8S5.2 15.9 3 12z"/><path d="M4.5 4.5l15 15"/>',
   annotate: '<path d="M4 5.5h16v11h-8.5L7 20.5v-4H4z"/><path d="M8 9.5h8M8 12.7h5"/>',
 };
