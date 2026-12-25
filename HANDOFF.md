@@ -32,7 +32,8 @@ in `viewer/`, plus an in-progress **Unity migration** (user's explicit choice).
 | `viewer/olm.js` | Pad 1 launch mount from the laser scan; `setOLMRelease` (clamps and booster feed) |
 | `viewer/tower.js` | textured launch tower; `setTowerArms` (chopsticks), `setTowerQD` (quick-disconnect arm). Source licence unknown, see README |
 | `viewer/materials.js` | material library + all canvas textures (steel, tiles, slab, tank paint, panel seams…) |
-| `viewer/launchfx.js` | plumes (`setPlume(alt, thr, {start, flick})`), pad smoke, plasma, boiloff |
+| `viewer/fx/` | volumetric flame, ground cloud, deluge water, debris, steering, Blender bake (see README) |
+| `viewer/launchfx.js` | re-entry plasma, boiloff, and the mesh flame/smoke used only in GLB exports |
 | `viewer/earth.js` | 1/10-scale planet (day/city-lights/water maps + clouds + atmosphere limb) |
 | `viewer/anim.js` | the flight: waypoint tracks, camera keyframes, webcast HUD, Earth handoff |
 | `viewer/sky.js` | gradient sky dome (now has a `uOpacity` uniform for the Earth handoff) |
@@ -94,6 +95,10 @@ in the address bar for the flight.
 14. **Headless Chrome** viewport is 16 px narrower / 95 px shorter than `--window-size`; use `Emulation.setDeviceMetricsOverride` for exact frames.
 15. **GLB export drops InstancedMesh** — `bakeInstanced()` merges instances and promotes instanceColor to COLOR_0.
 16. `buildWorld` opts: `catch`, `launch`, `anim`, `earth` — FX are only attached in launch/anim builds so the default GLB stays clean (glTF has no per-node visibility).
+17. **Never put `viewer/blender/` first on `sys.path`**: its `render.py` shadows a Blender module and Blender aborts. Append it.
+18. The volumetric pass reads the **logarithmic** depth texture; if `camera.far` or the depth mode changes, check `uLogFar` in `viewer/fx/volumetrics.js`.
+19. A graphics reset wipes the noise texture the smoke is built from (blank noise = no smoke at all). `makeNoise` refills it on `webglcontextrestored`, and the Blender bake stops with an error if the smoke comes out empty.
+20. `render.py` re-shows scenery for every shot; objects the volumes replace carry `fx_replaced` so they stay hidden.
 
 ## Flight profile (anim.js)
 

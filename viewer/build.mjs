@@ -19,7 +19,7 @@ const result = await esbuild.build({
   legalComments: 'none',
   write: false,
   logLevel: 'info',
-  loader: { '.jpg': 'dataurl', '.png': 'dataurl', '.bin': 'binary' }, // textures and heights inline — page runs from file://
+  loader: { '.jpg': 'dataurl', '.png': 'dataurl', '.woff2': 'dataurl', '.bin': 'binary' }, // textures, font and heights inline — page runs from file://
 });
 
 const js = result.outputFiles[0].text;
