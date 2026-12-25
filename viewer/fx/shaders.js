@@ -141,7 +141,13 @@ float cloudDensity(vec3 p, bool fine, out float rr) {
   float n;
   vec3 o1 = floor(ph) * vec3(37.0, 11.0, 71.0), o2 = floor(ph + 0.5) * vec3(53.0, 29.0, 17.0);
   if (fine) n = mix(billow(p - v * (f1 - 0.5) * P + o1, true), billow(p - v * (f2 - 0.5) * P + o2, true), w);
-  else n = w < 0.5 ? billow(p - v * (f1 - 0.5) * P + o1, false) : billow(p - v * (f2 - 0.5) * P + o2, false);
+  else {
+    // one loop is enough for shadows, but swapping them at once makes the light jump
+    float k = smoothstep(0.2, 0.8, w);
+    n = 0.0;
+    if (k < 1.0) n += (1.0 - k) * billow(p - v * (f1 - 0.5) * P + o1, false);
+    if (k > 0.0) n += k * billow(p - v * (f2 - 0.5) * P + o2, false);
+  }
   float d = sh * 0.8 + (n - 0.515) * mix(1.5, 4.6, sat(uCloud.y / 45.0)) * (1.0 - 0.25 * sat((uCloudB.x - 11.0) / 14.0));
   d -= 0.6 * smoothstep(-0.10, -0.34, sh); // no scraps floating free of the cloud
   // crisp while it is being driven outward, wispy as it ages and mixes
@@ -410,6 +416,7 @@ uniform sampler2D tScene, tFx, tDepth;
 uniform vec2 uTexel;
 uniform float uLogFar;
 float dist(vec2 uv) { return exp2(texture(tDepth, uv).r / uLogFar); }
+bool bad(vec4 v) { return any(isnan(v)) || any(isinf(v)); }
 void main() {
   // depth-aware upsample: never blend smoke across the edge of the tower
   float z0 = dist(vUv);
@@ -417,10 +424,13 @@ void main() {
   for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) {
     vec2 uv = vUv + vec2(x, y) * uTexel * 0.75;
     float k = (x == 0 ? 1.0 : 0.5) * (y == 0 ? 1.0 : 0.5) / (1e-3 + abs(dist(uv) - z0) / z0);
-    sum += texture(tFx, uv) * k; w += k;
+    vec4 f = texture(tFx, uv);
+    if (bad(f)) continue; // one broken sample would black out the frame in the bloom blur
+    sum += f * k; w += k;
   }
-  sum /= w;
+  sum = w > 0.0 ? sum / w : vec4(0.0, 0.0, 0.0, 1.0);
   vec4 s = texture(tScene, vUv);
+  if (bad(s)) s = vec4(0.0, 0.0, 0.0, 1.0);
   outColor = vec4(s.rgb * sum.a + sum.rgb, s.a);
 }`;
 

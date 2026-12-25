@@ -361,9 +361,11 @@ export function createLaunchAnim(ctx) {
     const track = follow === 'ship' ? SHIP : BOOSTER;
     if (follow) {
       const v = vehicleAt(track, t);
-      out.tx = v.east;
-      out.tz = 0;
-      out.look = Math.max(v.alt, 12); // aim at the vehicle itself
+      // ease from a fixed shot onto the vehicle, so the view never jumps
+      const k = pa.follow || pb.cut ? 1 : u;
+      out.tx = lerp(pa.tx || 0, v.east, k);
+      out.tz = lerp(pa.tz || 0, 0, k);
+      out.look = lerp(pa.look || 0, Math.max(v.alt, 12), k); // aim at the vehicle itself
     } else {
       out.tx = lerp(pa.tx, pb.tx, u);
       out.tz = lerp(pa.tz, pb.tz, u);

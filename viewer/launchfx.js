@@ -276,11 +276,11 @@ export function buildPlasma() {
         void main() {
           #include <logdepthbuf_fragment>
           // thin where we look along the shell, so the outline never shows
-          vec3 n = normalize(cross(dFdx(vP), dFdy(vP)));
-          float body = pow(abs(dot(n, normalize(vP))), 1.6);
+          vec3 n = cross(dFdx(vP), dFdy(vP));
+          float body = pow(abs(dot(n, normalize(vP))) / max(length(n), 1e-12), 1.6);
           // streaks run downstream and slide with the flow
           float s = n2(vec2(vL.y * 0.55, vL.z * 0.045 + uT * 2.6)) * 0.6 + n2(vec2(vL.y * 1.6, vL.z * 0.09 + uT * 5.0)) * 0.4;
-          float fade = pow(1.0 - vLee, 1.7);
+          float fade = pow(clamp(1.0 - vLee, 0.0, 1.0), 1.7);
           float a = body * fade * mix(1.0, 0.25 + 1.5 * s, smoothstep(0.0, 0.35, vLee));
           gl_FragColor = vec4(mix(uOuter, uInner, fade * fade) * a * uGain * uF, 1.0);
         }`,
