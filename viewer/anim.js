@@ -124,6 +124,47 @@ export const cutsNow = () => film().filter(([, c]) => c.cut).map(([t]) => t);
 
 const lerp = (a, b, u) => a + (b - a) * u;
 
+/** Where the film's camera is at show-time t. */
+export function camAt(t) {
+  const CAMS = film();
+  let i = 1;
+  while (i < CAMS.length - 1 && CAMS[i][0] <= t) i++;
+  const a = CAMS[Math.max(0, i - 1)];
+  const b = CAMS[i];
+  const pa = a[1];
+  const pb = b[1];
+  // a cut key holds the previous params until its own timestamp, then the
+  // camera jumps — that's how the film switches shots mid-flight
+  if (pb.cut && t < b[0]) {
+    const out = { ...pa };
+    if (pa.follow) {
+      const v = pa.follow === 'ship' ? shipAt(t) : boosterAt(t);
+      out.tx = v.east;
+      out.tz = v.z || 0;
+      out.look = Math.max(v.alt, 12); // the hold must keep tracking its vehicle
+    }
+    return out;
+  }
+  const u = smooth(Math.min(Math.max((t - a[0]) / Math.max(b[0] - a[0], 1e-6), 0), 1));
+  const out = {};
+  for (const k of ['az', 'el', 'dist', 'look', 'fov']) out[k] = lerp(pa[k], pb[k], u);
+  const follow = pb.follow || pa.follow;
+  if (follow) {
+    const v = follow === 'ship' ? shipAt(t) : boosterAt(t);
+    // how firmly the view holds the vehicle: easing onto it from a fixed shot,
+    // or letting go of it towards one, so the view never jumps
+    const k = !pa.follow ? u : pb.follow ? 1 : 1 - u;
+    const still = pa.follow ? pb : pa;
+    out.tx = lerp(still.tx || 0, v.east, k);
+    out.tz = lerp(still.tz || 0, v.z || 0, k);
+    out.look = lerp(still.look || 0, Math.max(v.alt, 12), k); // aim at the vehicle itself
+  } else {
+    out.tx = lerp(pa.tx, pb.tx, u);
+    out.tz = lerp(pa.tz, pb.tz, u);
+  }
+  return out;
+}
+
 /** Show time at which the booster is caught. */
 const boosterCatch = () => (landing === 'tower' ? showTimeOf(FLIGHT.touchdown) : FLIGHT.catch);
 
@@ -425,45 +466,6 @@ export function createLaunchAnim(ctx) {
     const f = broadcastFrame(t);
     hud.webcast.update({ ...f, focus: mainVehicle(), paired: f.separated });
     hud.bar.style.width = `${((t - T_START) / (S.dur - T_START)) * 100}%`;
-  }
-
-  /* ------------------------------------------------------------- sampling */
-  function camAt(t) {
-    const CAMS = film();
-    let i = 1;
-    while (i < CAMS.length - 1 && CAMS[i][0] <= t) i++;
-    const a = CAMS[Math.max(0, i - 1)];
-    const b = CAMS[i];
-    const pa = a[1];
-    const pb = b[1];
-    // a cut key holds the previous params until its own timestamp, then the
-    // camera jumps — that's how the film switches shots mid-flight
-    if (pb.cut && t < b[0]) {
-      const out = { ...pa };
-      if (pa.follow) {
-        const v = pa.follow === 'ship' ? shipAt(t) : boosterAt(t);
-        out.tx = v.east;
-        out.tz = v.z || 0;
-        out.look = Math.max(v.alt, 12); // the hold must keep tracking its vehicle
-      }
-      return out;
-    }
-    const u = smooth(Math.min(Math.max((t - a[0]) / Math.max(b[0] - a[0], 1e-6), 0), 1));
-    const out = {};
-    for (const k of ['az', 'el', 'dist', 'look', 'fov']) out[k] = lerp(pa[k], pb[k], u);
-    const follow = pb.follow || pa.follow;
-    if (follow) {
-      const v = follow === 'ship' ? shipAt(t) : boosterAt(t);
-      // ease from a fixed shot onto the vehicle, so the view never jumps
-      const k = pa.follow || pb.cut ? 1 : u;
-      out.tx = lerp(pa.tx || 0, v.east, k);
-      out.tz = lerp(pa.tz || 0, v.z || 0, k);
-      out.look = lerp(pa.look || 0, Math.max(v.alt, 12), k); // aim at the vehicle itself
-    } else {
-      out.tx = lerp(pa.tx, pb.tx, u);
-      out.tz = lerp(pa.tz, pb.tz, u);
-    }
-    return out;
   }
 
   /* ------------------------------------------------------- state (pure fn) */
