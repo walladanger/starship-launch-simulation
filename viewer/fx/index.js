@@ -2,7 +2,7 @@
  * debris, engine steering and flame light. */
 import * as THREE from 'three';
 import { PROPELLANTS, jetAt, ambientPressure } from './plumePhysics.js';
-import { boosterEngines, shipEngines, boosterThrottle, gimbalAt, cloudAt } from './launchState.js';
+import { boosterThrottle, gimbalAt, cloudAt } from './launchState.js';
 import { VolumetricPass, makeNoise, makeFieldUniforms } from './volumetrics.js';
 import { bakeFields } from './bake.js';
 import { buildDebris } from './debris.js';
@@ -87,15 +87,15 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
     }
   }
 
-  /** s: { t, booster:{alt,thr,pitchAt}, ship:{alt,thr,pitchAt}, altAt } */
+  /** s: { t, booster:{alt,thr,lit,pitchAt}, ship:{alt,thr,lit,pitchAt}, altAt }; lit = burning share of each ring */
   function update(s) {
     const { t } = s;
     U.uTime.value = t;
     const gb = gimbalAt(s.booster.pitchAt, t);
     const gs = gimbalAt(s.ship.pitchAt, t);
     const thrB = boosterThrottle(t, s.booster.thr);
-    const b = setPlume(0, booster.group, BOOSTER_RINGS, s.booster.alt, thrB, boosterEngines(t), gb);
-    const h = setPlume(1, ship.group, SHIP_RINGS, s.ship.alt, s.ship.thr, shipEngines(t), gs);
+    const b = setPlume(0, booster.group, BOOSTER_RINGS, s.booster.alt, thrB, s.booster.lit, gb);
+    const h = setPlume(1, ship.group, SHIP_RINGS, s.ship.alt, s.ship.thr, s.ship.lit, gs);
     steer(booster.gimbals, b.on ? gb : [0, 0]);
     steer(ship.gimbals, h.on ? gs : [0, 0]);
 
