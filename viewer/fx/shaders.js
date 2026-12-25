@@ -186,6 +186,7 @@ struct Plume {
   vec4 ring[3]; // engine count, ring radius, start angle, exit radius
   vec4 lit;     // lit fraction per ring, w = merged-jet strength
   vec4 gim;     // inner tan x/z, whole-plume tan x/z
+  vec4 c;       // few: 1 when only a handful of engines burn, 0 for a full cluster
 };
 uniform Plume uP[2];
 uniform vec3 uNozzle, uCore, uAfter, uEdge, uHigh, uGlow;
@@ -203,14 +204,21 @@ vec3 plumeField(Plume P, vec3 p, out float sigma) {
   float flow = s - uTime * 210.0;
   float n1 = texture(uNoise, vec3(mq.x / 26.0, flow / 105.0, mq.y / 26.0)).b;
   float n2 = texture(uNoise, vec3(mq.x / 9.0, flow / 44.0 + 0.3, mq.y / 9.0)).b;
-  float n = n1 * 0.62 + n2 * 0.38;
+  float n3 = texture(uNoise, vec3(mq.x / 3.6, (s - uTime * 260.0) / 23.0 + 0.6, mq.y / 3.6)).b;
+  float n = n1 * 0.50 + n2 * 0.32 + n3 * 0.18;
+  float few = P.c.x;
+  float press = smoothstep(0.004, 0.20, air);            // no air pressure, no shock cells
 
   // ---- one jet per engine, with its own small shock diamonds
-  float solo = exp(-s / min(P.b.x * 2.4, P.b.y * 5.0));
+  // with few engines nothing merges: the jets stay separate to the end
+  float reach = mix(min(P.b.x * 2.4, P.b.y * 5.0), P.b.x * 3.6, few * press);
+  float solo = exp(-s / reach) * (1.0 - smoothstep(0.50, 1.02, s / len + (n - 0.5) * 0.9 * few));
+  // they snake a little as they go
+  vec2 sway = few * min(s * 0.030, 1.1) * (vec2(texture(uNoise, vec3(flow / 60.0, 0.2, 0.7)).b, texture(uNoise, vec3(flow / 60.0, 0.6, 0.1)).b) - 0.5) * 3.0;
   if (solo > 0.02) {
     for (int k = 0; k < 3; k++) {
       if (P.lit[k] < 0.01 || P.ring[k].x < 0.5) continue;
-      vec2 q = p.xz - (k == 0 || (k == 1 && P.ring[2].x > 0.5) ? P.gim.xy : P.gim.zw * 0.4) * s;
+      vec2 q = p.xz - (k == 0 || (k == 1 && P.ring[2].x > 0.5) ? P.gim.xy : P.gim.zw * 0.4) * s - sway;
       float sec = TAU / P.ring[k].x;
       float a = mod(atan(q.x, q.y) - P.ring[k].z + 0.5 * sec, sec) - 0.5 * sec;
       float r = length(q);
@@ -218,9 +226,12 @@ vec3 plumeField(Plume P, vec3 p, out float sigma) {
       float re = P.ring[k].w;
       float c = s / P.b.x + float(k) * 0.21, pc = fract(c), nc = floor(c);
       float rj = re * mix(1.0, ex, sat(s / (re * 5.0 * ex))) * (1.0 - 0.17 * cos(TAU * c) * exp(-c * 0.4)) + 0.02 * s;
-      float body = exp(-pow(d / rj, 2.0) * 2.2);
-      float dia = smoothstep(0.0, 0.45, 1.0 - abs(pc - 0.60) / 0.36 - d / (rj * 0.80)) * exp(-nc * 0.42);
-      em += P.lit[k] * solo * (uNozzle * body * 6.0 * mix(0.35, 1.0, air)
+      rj *= 1.0 + few * 0.9 * (n3 - 0.5) * sat(s / (re * 14.0));
+      float body = exp(-pow(d / rj, 2.0) * 2.2) * mix(1.0, smoothstep(0.30, 0.55, n + 0.42 - 0.20 * s / reach), few);
+      float dia = smoothstep(0.0, 0.45, 1.0 - abs(pc - 0.60) / 0.36 - d / (rj * 0.80)) * exp(-nc * mix(0.42, 0.10, few)) * press;
+      float tail = few * sat(s / (reach * 0.9) - 0.45) * air;   // burns orange once it has mixed with air
+      vec3 jet = mix(mix(uNozzle, vec3(1.0, 0.66, 0.90), 0.62 * few * press), uAfter * 1.25, sat(tail));
+      em += P.lit[k] * solo * (jet * body * mix(6.0, 24.0 * (1.0 - 0.35 * sat(tail)), few * press) * mix(0.35, 1.0, air)
           + mix(uNozzle, vec3(1.0, 0.93, 0.86), 0.75) * dia * 60.0 * uProp.z * mix(0.30, 1.0, air));
     }
   }
@@ -231,7 +242,8 @@ vec3 plumeField(Plume P, vec3 p, out float sigma) {
   float R = P.b.y * grow * (1.0 + 0.10 * cos(TAU * (c + 0.45)) * exp(-c * 0.55)) + mix(0.10, 0.082, air) * s;
   float d = length(mq);
   float turb = mix(0.25, 1.25, sat(s / (len * 0.55)));
-  float dd = d / R + (n - 0.5) * turb;
+  float lick = n + (n3 - 0.5) * 0.35;                    // fine torn licks on the skin
+  float dd = d / R + (lick - 0.5) * turb;
   float ax = s / len + (n - 0.5) * 0.55;                 // ragged tail
   float fade = 1.0 - smoothstep(0.52, 1.0, ax);
   float on = P.lit.w * fade * mix(0.10, 1.0, smoothstep(P.b.y * 0.6, P.b.y * 5.5, s)) * smoothstep(0.0, 2.0, s);
@@ -241,17 +253,32 @@ vec3 plumeField(Plume P, vec3 p, out float sigma) {
   float heat = core * (1.0 - 0.62 * sat(ax));
   vec3 fire = mix(uEdge, uAfter, smoothstep(0.02, 0.38, heat));
   fire = mix(fire, uCore, smoothstep(0.34, 0.85, heat));
-  em += fire * on * burn * (body * 2.0 + 17.0 * heat * heat + 5.0 * heat) * pow(0.36 + 1.28 * n, 2.4);
+  // a violet-white column down the middle, giving way to fire as air mixes in
+  float inner = exp(-pow(d / (R * 0.50), 2.0) * 2.0) * exp(-s / (Lc * 2.6)) * press;
+  // the gas brightens through each shock and cools between them
+  float beat = 1.0 + 0.55 * cos(TAU * (c - 0.58)) * exp(-c * 0.30) * press;
+  em += fire * on * burn * (body * 1.3 + 6.5 * heat * heat + 2.6 * heat) * beat * pow(0.22 + 1.56 * lick, 3.0);
+  em += vec3(0.92, 0.72, 1.0) * inner * on * beat * 5.0 * uProp.z * air * (1.0 - few);
 
   // cluster-scale diamonds down the middle
   float pc = fract(c), nc = floor(c);
-  float big = smoothstep(0.0, 0.6, 1.0 - abs(pc - 0.58) / 0.34 - d / (R * 0.62)) * exp(-nc * 0.50);
-  em += mix(uCore, vec3(1.0, 0.95, 0.88), 0.6) * big * on * 38.0 * uProp.z * mix(0.12, 1.0, air);
+  float big = smoothstep(0.0, 0.6, 1.0 - abs(pc - 0.58) / 0.34 - d / (R * 0.55)) * exp(-nc * 0.34) * press * (1.0 - 0.8 * few);
+  em += mix(uCore, vec3(1.0, 0.95, 0.88), 0.6) * big * on * 46.0 * uProp.z * mix(0.12, 1.0, air);
 
-  // thin air: a wide, faint, glassy bell with a brighter skin
-  float thin = 1.0 - air;
-  float skin = exp(-pow((dd - 0.82) / 0.20, 2.0)) * 0.55 + exp(-dd * dd * 2.0);
-  em += uHigh * skin * P.lit.w * fade * thin * thin * 2.6 / max(ex, 1.0) * exp(-1.6 * s / len);
+  // thin air: nothing holds the exhaust in, so it fans out as a clear, faint
+  // cone that simply fades with distance
+  float thin = pow(1.0 - air, 6.0);
+  if (thin > 0.01) {
+    float src = P.b.y * 1.2;
+    float ang = d / (s + src);
+    vec2 way = mq / max(d, 0.05);
+    float ray = texture(uNoise, vec3(way * 0.9 + 0.5, ang * 0.7 + uTime * 0.21)).b;
+    float cone = exp(-ang * ang * 5.5) + 0.55 * exp(-pow((ang - 0.40) / 0.11, 2.0)) * smoothstep(0.0, src * 2.5, s);
+    float spread = 1.0 / (1.0 + pow(s / (src * 2.6), 1.45));
+    float end = 1.0 - smoothstep(0.35, 1.0, s / len + ang * 0.35);
+    em += mix(uHigh, vec3(0.80, 0.76, 1.0), 0.65 * exp(-s / (src * 1.6))) * cone * spread * end * end
+        * (0.45 + 1.1 * ray) * thin * sat(0.35 + P.lit.w) * 0.55 * max(ex, 1.0);
+  }
 
   sigma = on * body * (uProp.x + 0.02) * 0.5 * air / max(ex, 1.0);
   return em * thr * uProp.w / (P.b.y * grow * 0.55);
