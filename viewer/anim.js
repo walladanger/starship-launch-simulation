@@ -49,10 +49,11 @@ const CAMS = [
   [340, { az: 30, el: 16, dist: 330, fov: 35, follow: 'booster', cut: true }],
   [366, { az: 82, el: 12, dist: 340, fov: 34, follow: 'booster' }],
   [380, { az: 118, el: 6, dist: 330, fov: 34, follow: 'booster' }],
-  // wide on the tower as it drops in; stay until the arms have closed
-  [381.5, { az: 140, el: 3, dist: 950, look: 260, fov: 40, tx: -12, tz: -6, cut: true }],
-  [389, { az: 142, el: 6, dist: 460, look: 100, fov: 34, tx: -12, tz: -6 }],
-  [399.9, { az: 138, el: 9, dist: 300, look: 75, fov: 34, tx: -12, tz: -6 }],
+  // wide on the tower as it drops in; stay until the arms have closed. Aimed low,
+  // so the flame and the smoke on the pad stay above the broadcast graphics
+  [381.5, { az: 140, el: 5, dist: 950, look: 165, fov: 40, tx: -12, tz: -6, cut: true }],
+  [389, { az: 142, el: 9, dist: 480, look: 48, fov: 34, tx: -12, tz: -6 }],
+  [399.9, { az: 138, el: 11, dist: 360, look: 42, fov: 34, tx: -12, tz: -6 }],
   // the ship again: last of the climb, the coast, the way down
   [400, { az: 160, el: 31, dist: 300, fov: 34, follow: 'ship', cut: true }],
   [508, { az: 205, el: 33, dist: 240, fov: 34, follow: 'ship' }],
