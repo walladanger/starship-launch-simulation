@@ -18,6 +18,9 @@ import { buildWorld, STACK_TOP, SHIP_BASE, OLM_TOP, BOOSTER_H, SHIP_H } from '..
 import { createLaunchAnim } from '../anim.js';
 import { groundY, setGroundCurve } from '../terrain.js';
 import { createLaunchFx } from '../fx/index.js';
+import { createOcean } from '../ocean/index.js';
+import { seaOn } from '../ocean/coast.js';
+import { FLIGHT, shipAt, showTimeOf } from '../flight.js';
 
 const P = new URLSearchParams(location.search);
 const SHOT = P.get('shot') === '1';
@@ -56,6 +59,8 @@ let TILE_GEO = [];
 let TILE_SHELL = null;
 let FX = null; // volumetric flame, smoke and debris (?anim=1, ?launch=1)
 let ANIM = null; // launch-cycle animation (?anim=1)
+let SEA = null; // ocean and landing barge (?anim=1)
+let shadowAt = 'pad'; // where the sun's shadow map is aimed, see aimSun()
 const view = {
   az: num('az', 0),
   el: num('el', 2),
@@ -303,7 +308,7 @@ function buildWalkColliders(root) {
     let skip = false;
     while (p) {
       const n = p.name || '';
-      if (n === 'Ground' || n === 'Water' || n === 'Scrub' || n === 'Boiloff' || n === 'PadSmoke') {
+      if (n === 'Ground' || n === 'Water' || n === 'Scrub' || n === 'Boiloff' || n === 'PadSmoke' || n === 'Ocean') {
         skip = true;
         break;
       }
@@ -485,7 +490,10 @@ function init() {
         camera.position.z += amp * 0.5 * Math.sin(t * 47 + 2.6);
       }
     };
+    SEA = createOcean({ renderer, scene, sunDir, sky: SKY, rng: mulberry32(71), shipAt, touchdown: showTimeOf(FLIGHT.touchdown) });
+    window.BRAIN.sea = SEA;
     ANIM = createLaunchAnim({
+      sea: SEA,
       booster: world.booster,
       ship: world.ship,
       fx: FX,
@@ -783,7 +791,7 @@ function lightFromSky(light) {
   sunLight.intensity = peak;
   // from the horizon up, so shadows never stretch without end
   const d = light.sunDir;
-  sunLight.position.copy(d).multiplyScalar(420).add(sunLight.target.position);
+  placeSun();
   fillLight.position.set(-d.x * 300, 120, -d.z * 300);
   const a = light.ambient;
   const amb = (a.r + a.g + a.b) / 3 / AMBIENT_REF;
@@ -810,7 +818,31 @@ function setSky(name) {
   return true;
 }
 
+function placeSun() {
+  sunLight.position.copy(SKY.light.sunDir).multiplyScalar(420).add(sunLight.target.position);
+}
+
+/* The sun's shadow map covers a few hundred metres, so it moves out to the
+ * barge when the camera is there. */
+function aimSun(where) {
+  if (where === shadowAt) return;
+  shadowAt = where;
+  const sea = where === 'sea';
+  sunLight.target.position.set(sea ? 17000 : 0, sea ? 25 : 60, 0);
+  const c = sunLight.shadow.camera;
+  [c.left, c.right, c.top, c.bottom] = sea ? [-85, 85, 95, -75] : [-235, 235, 275, -150];
+  c.updateProjectionMatrix();
+  placeSun();
+}
+
 function render() {
+  if (SEA) {
+    const { active, nearBarge } = SEA.update(ANIM.state.t, camera);
+    aimSun(nearBarge ? 'sea' : 'pad');
+    // the flat stand-in sea and the photo's open water give way to the real one
+    WORLD.root.getObjectByName('Terrain_sea').visible = !active;
+    seaOn.value = active ? 1 : 0;
+  }
   camera.updateMatrixWorld();
   const planetKm = WORLD.earth ? WORLD.earth.radiusKm() : 6371;
   setGroundCurve(planetKm / 637.1, WORLD.earth ? WORLD.earth.group.position.x : 0);
@@ -833,6 +865,10 @@ function loop() {
   const dt = (now - lastT) / 1000;
   lastT = now;
   if (ANIM) ANIM.tick(dt);
+  if (SEA && !SHOT && ANIM.state.t >= ANIM.state.dur) {
+    SEA.runOn(ANIM.state.t, dt);
+    ANIM.api.resettle();
+  }
   stepWalk(Math.min(dt, 0.1));
   if (!SHOT || dirty) render();
   requestAnimationFrame(loop);

@@ -27,7 +27,9 @@ const g3 = (a) => `vec3(${a.map((x) => x.toExponential(6)).join(', ')})`;
 /* ------------------------------------------------------------ shared GLSL */
 
 const MEDIUM = /* glsl */ `
+#ifndef PI
 #define PI 3.14159265359
+#endif
 const float R0 = ${R0}.0, TOP = ${TOP}.0;
 uniform vec2 uHaze;  // low haze: scattering per km at sea level, scale height km
 #ifndef sat
