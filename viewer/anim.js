@@ -11,6 +11,8 @@
  */
 import { ACTIVE, eventsFor } from './timeline.js';
 import { createWebcast } from './webcast.js';
+import { chaseCam, otherVehicle, pairedAt, pictureRects } from './director.js';
+import { createIconBar } from './icons.js';
 import { FLIGHT, T_START, T_END, boosterAt, shipAt, flightAt, clockAt, showTimeOf, smooth } from './flight.js';
 import { VIEWS } from './cameras.js';
 import { setTowerArms, setTowerQD } from './tower.js';
@@ -91,9 +93,17 @@ export function broadcastFrame(t) {
 }
 
 export function createLaunchAnim(ctx) {
-  const { booster, ship, plasma, boiloff, earth, tower, olm, dome, water, applyCam, view, dirtyFn, shakeFn, fx, setFly, flyHeight, placeCam } = ctx;
+  const { booster, ship, plasma, boiloff, earth, tower, olm, dome, water, applyCam, view, dirtyFn, shakeFn, fx, setFly, flyHeight, flyVehicle, placeCam } = ctx;
 
-  const S = { playing: false, t: T_START, dur: T_END, free: !!ctx.free, ended: false, rate: 1, fly: false, view: 'film' };
+  const S = { playing: false, t: T_START, dur: T_END, free: !!ctx.free, ended: false, rate: 1, fly: false, layout: 'pip', pin: null, view: 'film' };
+
+  /** The vehicle in the main picture: the nearest one while flying, the one the
+   * viewer pinned, or the one with the action (FLIGHT.focus). */
+  const named = () => VIEWS.find((v) => v.id === S.view);
+  const directed = () => (S.fly && flyVehicle ? flyVehicle() : named().vehicle || flightAt(S.t).focus);
+  const mainVehicle = () => (S.fly ? directed() : S.pin || directed());
+  const at = (who, t = S.t) => (who === 'ship' ? shipAt(t) : boosterAt(t));
+  const pairedNow = () => (clockAt(S.t) < FLIGHT.separation ? 0 : pairedAt(at('booster'), at('ship')));
 
   /* ------------------------------------------------------------------ HUD */
   const hud = {};
@@ -113,31 +123,42 @@ export function createLaunchAnim(ctx) {
     hud.bar = document.createElement('div');
     hud.bar.style.cssText = 'position:absolute;bottom:0;left:0;height:3px;width:0;background:#ff5a3c';
     root.appendChild(hud.bar);
-    // camera: AUTO follows the film, ORBIT circles the vehicle, FLY goes anywhere
-    const camCss = 'position:absolute;top:18px;font-size:12px;font-weight:600;pointer-events:auto;cursor:pointer;user-select:none;';
-    hud.cams = [['fly', 'FLY', 18], ['orbit', 'ORBIT', 86], ['auto', 'AUTO', 172]].map(([mode, label, right]) => {
-      const c = chip(`${camCss}right:${right}px`);
-      c.textContent = label;
-      c.dataset.cam = mode;
-      c.onclick = () => setCamera(mode);
-      return c;
+    hud.frames = ['main', 'second'].map((which) => {
+      const f = document.createElement('div');
+      f.dataset.picture = which;
+      f.style.cssText = 'position:absolute;display:none;box-sizing:border-box';
+      const name = document.createElement('div');
+      name.style.cssText = 'position:absolute;left:0;top:0;padding:4px 10px;background:rgba(8,10,14,.6);font:600 12px WebcastDIN,"Segoe UI",sans-serif;letter-spacing:.14em';
+      f.appendChild(name);
+      root.appendChild(f);
+      return { f, name };
     });
     // which of the named cameras is on (number keys)
-    hud.view = chip('position:absolute;top:56px;left:50%;transform:translateX(-50%);font-size:12px;font-weight:600;display:none');
-    // slow motion, for looking closely at smoke, staging and the catch
-    hud.rate = chip(`${camCss}right:254px`);
-    hud.rate.dataset.rate = '1';
-    hud.rate.onclick = cycleRate;
-    // playback cluster: play/pause + restart, under the camera chip
-    hud.play = chip(
-      'position:absolute;top:56px;right:146px;font-size:13px;font-weight:600;pointer-events:auto;cursor:pointer;user-select:none'
-    );
-    hud.play.onclick = () => (S.playing ? doPause() : doPlay());
-    hud.restart = chip(
-      'position:absolute;top:56px;right:18px;font-size:13px;font-weight:600;pointer-events:auto;cursor:pointer;user-select:none'
-    );
-    hud.restart.textContent = '↺ RESTART';
-    hud.restart.onclick = doRestart;
+    hud.view = chip('position:absolute;top:18px;left:50%;transform:translateX(-50%);font-size:12px;font-weight:600;display:none');
+    const inset = hud.frames[1].f;
+    inset.title = 'Make this the main picture (X)';
+    inset.onclick = swapPictures;
+
+    const bar = createIconBar(root);
+    hud.icons = bar;
+    const b = (group, id, icon, label, key, onClick) => bar.add({ group, id, icon, label, key, onClick });
+    hud.btn = {
+      restart: b('play', 'restart', 'restart', 'Restart', '', () => doRestart()),
+      back: b('play', 'back', 'back', 'Previous event', '[', () => skip(-1)),
+      play: b('play', 'play', 'play', 'Play', 'P', () => (S.playing ? doPause() : doPlay())),
+      next: b('play', 'next', 'next', 'Next event', ']', () => skip(1)),
+      // faster through the climb, or slow motion, for looking closely at smoke, staging and the catch
+      rate: b('play', 'rate', 'speed', 'Playback speed', 'T', () => cycleRate()),
+      // camera: auto follows the film, orbit circles the vehicle, fly goes anywhere
+      auto: b('camera', 'auto', 'auto', 'Film camera', '', () => setCamera('auto')),
+      orbit: b('camera', 'orbit', 'orbit', 'Orbit the vehicle', '', () => setCamera('orbit')),
+      fly: b('camera', 'fly', 'fly', 'Fly anywhere', 'V', () => setCamera('fly')),
+      pip: b('pictures', 'pip', 'pip', 'Small second picture', 'L', () => setLayout('pip')),
+      split: b('pictures', 'split', 'split', 'Side by side', 'L', () => setLayout('split')),
+      swap: b('pictures', 'swap', 'swap', 'Swap ship and booster', 'X', () => swapPictures()),
+      hide: b('screen', 'hide', 'hide', 'Hide graphics', 'H', () => api.showGraphics(false)),
+    };
+    bar.addMenu({ id: 'views', group: 'camera', icon: 'views', label: 'Camera views (1 to 0)', items: () => api.views, current: () => S.view, onPick: setView });
     // end-of-mission overlay
     hud.replay = chip(
       'position:absolute;top:42%;left:50%;transform:translateX(-50%);font-size:24px;font-weight:700;pointer-events:auto;cursor:pointer;user-select:none;display:none;padding:12px 26px;border-radius:6px;border:1px solid rgba(255,90,60,.55);background:rgba(8,10,14,.78);letter-spacing:.18em'
@@ -152,6 +173,8 @@ export function createLaunchAnim(ctx) {
     hud.root = root;
     showCamera();
     showRate();
+    showLayout();
+    syncPlay();
   }
 
   const RATES = [1, 2, 5, 10, 0.5, 0.25, 0.1];
@@ -160,16 +183,84 @@ export function createLaunchAnim(ctx) {
     showRate();
   }
   function showRate() {
-    if (hud.rate) hud.rate.textContent = `${S.rate}× SPEED`;
+    if (!hud.btn) return;
+    hud.btn.rate.set('speed', 'Playback speed', `${S.rate}×`);
+    hud.btn.rate.setActive(S.rate !== 1);
   }
   function showCamera() {
     const mode = S.fly ? 'fly' : S.free ? 'orbit' : 'auto';
     if (hud.view) {
-      const named = mode === 'auto' && S.view !== 'film';
-      hud.view.style.display = named ? 'block' : 'none';
-      hud.view.textContent = VIEWS.find((v) => v.id === S.view).name.toUpperCase();
+      hud.view.style.display = mode === 'auto' && S.view !== 'film' ? 'block' : 'none';
+      hud.view.textContent = named().name.toUpperCase();
     }
-    for (const c of hud.cams || []) c.style.background = c.dataset.cam === mode ? 'rgba(255,90,60,.85)' : 'rgba(8,10,14,.55)';
+    if (hud.btn) for (const m of ['auto', 'orbit', 'fly']) hud.btn[m].setActive(m === mode && (m !== 'auto' || S.view === 'film'));
+  }
+
+  /* ------------------------------------------------------------- pictures */
+  function showLayout() {
+    if (!hud.btn) return;
+    for (const l of ['pip', 'split']) hud.btn[l].setActive(l === S.layout);
+    hud.btn.swap.setActive(!!S.pin);
+  }
+  /** 'pip' | 'split'; with no argument, the other one. */
+  function setLayout(layout = S.layout === 'pip' ? 'split' : 'pip') {
+    S.layout = layout;
+    showLayout();
+    apply(S.t);
+  }
+  /** Put the other vehicle in the main picture and keep it there. Swapping back
+   * to the one the film would show hands the choice back to the film. */
+  function swapPictures() {
+    if (pairedNow() < 0.5) return;
+    if (S.fly) {
+      setCamera('auto'); // a free camera belongs to no vehicle, so leave it first
+    }
+    const next = otherVehicle(mainVehicle());
+    if (named().vehicle) setView('film'); // a camera on one vehicle cannot show the other
+    S.pin = next === directed() ? null : next;
+    showLayout();
+    apply(S.t);
+  }
+
+  /** What to draw right now; see views.js. */
+  function pictures(W, H) {
+    const paired = pairedNow();
+    const main = mainVehicle();
+    const second = paired > 0.01 ? otherVehicle(main) : null;
+    const bare = !hud.root || hud.root.style.display === 'none';
+    const rects = pictureRects(S.layout, second, W, H, hud.webcast.unit(), bare);
+    if (S.layout === 'pip' && second && paired < 1) {
+      // slides in from its side of the screen as the vehicles part
+      const away = second === 'booster' ? -(rects.second.x + rects.second.w) : W - rects.second.x;
+      rects.second.x += Math.round(away * (1 - paired));
+    }
+    const p = { ...rects, layout: S.layout, vehicle: second, view: null };
+    if (second) {
+      // the film camera is free when the viewer pinned the other vehicle
+      const film = S.layout === 'pip' && !S.fly && !S.free && S.view === 'film' && directed() === second;
+      p.view = film ? camAt(S.t) : chaseCam(second, at(second), S.t);
+    }
+    drawFrames(p, main);
+    return p;
+  }
+
+  function drawFrames(p, main) {
+    const put = ({ f, name }, r, who, on) => {
+      f.style.display = on ? 'block' : 'none';
+      if (!on) return;
+      Object.assign(f.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
+      const text = who === 'ship' ? 'STARSHIP' : 'SUPER HEAVY';
+      if (name.textContent !== text) name.textContent = text;
+    };
+    const split = p.layout === 'split';
+    put(hud.frames[0], p.main, main, !!p.second && split);
+    put(hud.frames[1], p.second, p.vehicle, !!p.second);
+    const inset = hud.frames[1].f.style;
+    inset.border = split ? '0' : '2px solid rgba(255,255,255,.75)';
+    inset.boxShadow = split ? 'none' : '0 4px 24px rgba(0,0,0,.45)';
+    inset.pointerEvents = 'auto';
+    inset.cursor = 'pointer';
+    hud.btn.swap.setEnabled(!!p.second);
   }
   /** One of the named launch cameras; 'film' is the edited sequence. */
   function setView(id) {
@@ -192,6 +283,8 @@ export function createLaunchAnim(ctx) {
   function setCamera(mode) {
     if (mode === 'auto') S.view = 'film';
     S.free = mode === 'orbit' || (mode === 'fly' && S.free);
+    if (mode !== 'orbit') S.pin = null; // the film decides again, or the nearest vehicle
+    showLayout();
     if (setFly) setFly(mode === 'fly'); // reports back through api.flying()
     showCamera();
     if (hud.root && mode !== 'fly') apply(S.t);
@@ -220,7 +313,7 @@ export function createLaunchAnim(ctx) {
   }
 
   function syncPlay() {
-    if (hud.play) hud.play.textContent = S.playing ? '❚❚ PAUSE' : '▶ PLAY';
+    if (hud.btn) hud.btn.play.set(S.playing ? 'pause' : 'play', S.playing ? 'Pause' : 'Play');
   }
 
   function doPlay() {
@@ -239,6 +332,8 @@ export function createLaunchAnim(ctx) {
   }
 
   function doRestart() {
+    S.pin = null;
+    showLayout();
     seekTo(T_START);
     S.ended = false;
     S.playing = true;
@@ -261,7 +356,8 @@ export function createLaunchAnim(ctx) {
   }
 
   function updateHud(t) {
-    hud.webcast.update(broadcastFrame(t));
+    const f = broadcastFrame(t);
+    hud.webcast.update({ ...f, focus: mainVehicle(), paired: f.separated });
     hud.bar.style.width = `${((t - T_START) / (S.dur - T_START)) * 100}%`;
   }
 
@@ -307,7 +403,8 @@ export function createLaunchAnim(ctx) {
   function apply(t) {
     S.t = t;
     const now = flightAt(t);
-    const { clock, focus, booster: b, ship: s } = now;
+    const { clock, booster: b, ship: s } = now;
+    const main = mainVehicle();
 
     // chopsticks: open from the count, closing on the descending booster
     setTowerArms(tower, 0.3 * (1 - smooth(Math.min(Math.max((clock - (FLIGHT.catch - 4)) / 4, 0), 1))));
@@ -339,51 +436,64 @@ export function createLaunchAnim(ctx) {
     if (S.free) {
       // free cam: the look target stays locked to the focused vehicle while
       // az/el/dist/fov stay under the user's orbit controls
-      const pos = focus === 'ship' ? s : b;
+      const pos = main === 'ship' ? s : b;
       view.tx = pos.east;
       view.tz = 0;
       view.look = Math.max(pos.alt, 12);
       applyCam();
     } else if (S.view !== 'film' && !S.fly) {
-      placeCam(VIEWS.find((v) => v.id === S.view).place(now, frame));
+      placeCam(named().place({ ...now, focus: main }, frame));
     } else {
-      const c = camAt(t);
+      // side by side, both get a close camera; full screen, so does a pinned
+      // vehicle that the film is not following
+      const split = S.layout === 'split' && pairedNow() > 0.01;
+      const film = main === directed() ? camAt(t) : null;
+      const c = film && !split ? film : chaseCam(main, main === 'ship' ? s : b, t, !split);
+      if (film && split) Object.assign(c, { az: film.az, el: film.el }); // same angle, closer
       Object.assign(view, c);
       applyCam();
     }
 
     // after the camera is placed, or it is overwritten; the fly camera stays steady
-    if (shakeFn && !S.fly) shakeFn(clock, s.heat);
+    // the main vehicle's own shaking: the catch does not rattle the ship's picture
+    if (shakeFn && !S.fly && (main === 'booster' || clock > FLIGHT.catch + 2)) shakeFn(clock, main === 'ship' ? s.heat : 0);
 
     updateSky();
     if (hud.root) updateHud(t);
     dirtyFn();
   }
 
-  function updateSky() {
+  /** Sky and ground for the main picture, or for `who` seen from close by.
+   * Called once per picture, since the two can differ: blue sky round the
+   * booster while the ship is in space. */
+  function updateSky(who = null) {
     const t = S.t;
-    const now = flightAt(t);
-    const focus = now[now.focus];
+    const focus = at(who || mainVehicle());
     // planet handoff: above ~15 km the flat world cross-fades to the Earth
     // sphere (1/10 scale — curvature reads dramatically at 100 km)
     if (earth) {
       // a flying camera sees the sky of its own height, not the vehicle's
-      const own = flyHeight ? flyHeight() : null;
+      const own = who || !flyHeight ? null : flyHeight();
       const focusAlt = own ?? focus.alt;
       const f = Math.min(Math.max((focusAlt - 15000) / 20000, 0), 1);
       const fade = f * f * (3 - 2 * f);
       earth.setFade(fade, t);
-      earth.setUnder(own == null ? focus.east : 0, own == null ? focus.down : 0);
+      // a camera that stands still, or flies by hand, stays over Starbase
+      const over = own == null || (!S.fly && named().rides) ? focus : { east: 0, down: 0 };
+      earth.setUnder(over.east, over.down);
       if (dome) {
         dome.material.uniforms.uOpacity.value = 1 - fade;
         dome.visible = fade < 0.999;
       }
       if (water) {
         water.visible = fade < 0.99;
+        // with two pictures one may need it faded, so it stays blended for both
+        // instead of switching shaders twice a frame
+        const blended = fade > 0 || pairedNow() > 0;
         water.traverse((o) => {
           if (o.isMesh && o.material) {
-            if (o.material.transparent !== fade > 0) {
-              o.material.transparent = fade > 0;
+            if (o.material.transparent !== blended) {
+              o.material.transparent = blended;
               o.material.needsUpdate = true; // opaque shaders ignore opacity
             }
             o.material.opacity = 1 - fade;
@@ -424,6 +534,12 @@ export function createLaunchAnim(ctx) {
     setFree,
     setCamera,
     updateSky,
+    setLayout,
+    swapPictures,
+    pictures,
+    get bar() {
+      return hud.icons; // other tools add their button here (icons.js)
+    },
     toggle: () => (S.playing ? doPause() : doPlay()),
     cycleRate,
     skip,
@@ -436,7 +552,9 @@ export function createLaunchAnim(ctx) {
       showCamera();
     },
     showGraphics(on) {
-      hud.root.style.display = on ? 'block' : 'none';
+      if (on) showHud();
+      else hud.root.style.display = 'none';
+      dirtyFn();
     },
     graphicsShown: () => hud.root.style.display !== 'none',
     state: S,

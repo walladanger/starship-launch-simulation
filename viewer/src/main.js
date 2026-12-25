@@ -20,6 +20,7 @@ import { buildWorld, STACK_TOP, SHIP_BASE, OLM_TOP, BOOSTER_H, SHIP_H } from '..
 import { createLaunchAnim } from '../anim.js';
 import { groundY } from '../terrain.js';
 import { createLaunchFx } from '../fx/index.js';
+import { aimCamera, createPictures, sceneTarget } from '../views.js';
 
 const P = new URLSearchParams(location.search);
 const SHOT = P.get('shot') === '1';
@@ -44,6 +45,7 @@ let renderer;
 let scene;
 let camera;
 let composer;
+let PICTURES = null; // draws the main picture and, after separation, the second
 let sunLight;
 let fillLight;
 let sunTex = null;
@@ -53,6 +55,7 @@ let bloomOn = P.get('bloom') !== '0';
 let WORLD = null;
 let TILE_GEO = [];
 let TILE_SHELL = null;
+let tilesNear = false; // the main picture is close enough for real hexagons
 let FX = null; // volumetric flame, smoke and debris (?anim=1, ?launch=1)
 let ANIM = null; // launch-cycle animation (?anim=1)
 const view = {
@@ -171,6 +174,7 @@ function showFlyHelp() {
     ['W A S D', 'move'], ['E / Q', 'up / down'], ['Drag', 'look around'],
     ['Scroll', `speed: ${v < 10 ? v.toFixed(1) : Math.round(v)} m/s`], ['Shift', 'faster'],
     ['G', `ride with rocket: ${who}`], ['P', 'play / pause'], ['T', 'slow motion'],
+    ['X', 'swap ship and booster'], ['L', 'small picture / side by side'],
     ['H', 'hide the graphics'], ['V', 'leave fly camera'],
   ];
   walkHint.replaceChildren(...line.map(([k, what]) => {
@@ -329,6 +333,8 @@ function installWalk() {
         const v = ANIM.api.views[(Number(k) + 9) % 10]; // 1 is the film
         return v && ANIM.api.setView(v.id);
       }
+      if (k === 'x') return ANIM.api.swapPictures();
+      if (k === 'l') return ANIM.api.setLayout();
       if (k === ']') return ANIM.api.skip(1);
       if (k === '[') return ANIM.api.skip(-1);
       if (k === 'h') {
@@ -517,6 +523,7 @@ function init() {
       // a camera that stands or flies on its own sees the sky of its own height
       flyHeight: () => (walk.on || (ANIM && ANIM.state.view !== 'film' && !ANIM.state.free) ? camera.position.y : null),
       placeCam,
+      flyVehicle: () => ((walk.ride || nearestVehicle()) === WORLD.booster ? 'booster' : 'ship'),
       dirtyFn: () => {
         dirty = true;
       },
@@ -556,12 +563,7 @@ function init() {
   applyCam();
 
   // ---------------- post
-  // half-float colour plus a readable depth texture for the volumetric pass
-  const sceneRT = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, {
-    type: THREE.HalfFloatType,
-    depthTexture: new THREE.DepthTexture(window.innerWidth, window.innerHeight, THREE.FloatType),
-  });
-  composer = new EffectComposer(renderer, sceneRT);
+  composer = new EffectComposer(renderer, sceneTarget(window.innerWidth, window.innerHeight));
   composer.setPixelRatio(1);
   composer.setSize(window.innerWidth, window.innerHeight);
   // SSAOPass renders the scene itself (OUTPUT.Default), so it replaces the
@@ -586,6 +588,16 @@ function init() {
   );
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
+  if (ANIM) {
+    PICTURES = createPictures({
+      renderer, scene, camera, composer, fx: FX, steady: SHOT,
+      prepare: (cam, picture) => {
+        setHaze(cam);
+        ANIM.api.updateSky(picture ? picture.vehicle : null);
+        if (TILE_GEO.length) showTiles(picture ? picture.view.dist < 200 : tilesNear);
+      },
+    });
+  }
 
   window.addEventListener('resize', onResize);
   onResize();
@@ -604,7 +616,7 @@ function init() {
     if (ANIM) {
       // the launch graphics fill the bottom, so the key list sits at the left
       walkHint.style.cssText =
-        'position:fixed;left:18px;top:104px;padding:10px 14px;border-radius:6px;background:rgba(8,10,14,.6);' +
+        'position:fixed;left:18px;top:64px;padding:10px 14px;border-radius:6px;background:rgba(8,10,14,.6);' +
         'color:#e9edf2;font:12px/1.7 "Segoe UI",system-ui,sans-serif;pointer-events:none;display:none;z-index:41;';
     }
     document.body.appendChild(walkHint);
@@ -715,20 +727,8 @@ function applyCam() {
     updateWalkCam();
     return;
   }
-  const az = (view.az * Math.PI) / 180;
-  const el = (view.el * Math.PI) / 180;
-  const camY = view.camY != null ? view.camY : view.look + view.dist * Math.tan(el);
-  camera.position.set(
-    view.tx + view.dist * Math.cos(el) * Math.sin(az),
-    camY,
-    view.tz + view.dist * Math.cos(el) * Math.cos(az)
-  );
-  camera.fov = view.fov;
-  camera.aspect = window.innerWidth / Math.max(window.innerHeight, 1);
-  camera.updateProjectionMatrix();
-  camera.near = 1;
-  camera.up.set(0, 1, 0);
-  camera.lookAt(view.tx, view.look, view.tz);
+  camera.near = 1; // the named cameras come closer
+  aimCamera(camera, view, camera.aspect);
   // real hexagons only pay off up close; past ~200 m they alias into noise, so
   // the flat shell takes over exactly like it does in the Cycles frames
   if (TILE_GEO.length) applyTileLOD(view.dist < 200 ? 'geo' : 'far');
@@ -741,7 +741,6 @@ function placeCam({ pos, target, up, fov }) {
   camera.up.set(...up);
   camera.fov = fov;
   camera.near = 0.3;
-  camera.aspect = window.innerWidth / Math.max(window.innerHeight, 1);
   camera.updateProjectionMatrix();
   camera.lookAt(...target);
   // the full-detail heat shield, whenever the ship fills enough of the frame
@@ -751,12 +750,16 @@ function placeCam({ pos, target, up, fov }) {
 }
 
 function applyTileLOD(mode) {
-  const geo = mode === 'geo';
+  tilesNear = mode === 'geo';
+  showTiles(tilesNear);
+  dirty = true;
+}
+
+function showTiles(geo) {
   TILE_GEO.forEach((m) => {
     m.visible = geo;
   });
   if (TILE_SHELL) TILE_SHELL.visible = !geo;
-  dirty = true;
 }
 
 /* -------------------------------------------------------------- GLB export */
@@ -818,13 +821,27 @@ async function exportGLB(root) {
   console.log(`glb: ${(glb.byteLength / 1e6).toFixed(1)} MB, baked ${baked} instances`);
 }
 
-function render() {
-  // haze thins with height, or the ground turns white seen from altitude
-  const up = Math.max(camera.position.y, 0);
+// haze thins with height, or the ground turns white seen from altitude
+function setHaze(cam) {
+  const up = Math.max(cam.position.y, 0);
   scene.fog.near = 2500 + up * 2;
   scene.fog.far = 26000 + up * 12;
   if (FX) FX.uniforms.uFogR.value.set(scene.fog.near, scene.fog.far); // smoke hazes with the ground
-  composer.render();
+}
+
+function render() {
+  const pictures = PICTURES && ANIM.api.pictures(window.innerWidth, window.innerHeight);
+  if (pictures) {
+    const aspect = pictures.main.w / Math.max(pictures.main.h, 1);
+    if (Math.abs(camera.aspect - aspect) > 1e-6) {
+      camera.aspect = aspect;
+      camera.updateProjectionMatrix();
+    }
+    PICTURES.render(pictures);
+  } else {
+    setHaze(camera);
+    composer.render();
+  }
   window.BRAIN.frames++;
   dirty = false;
 }
@@ -847,6 +864,7 @@ function onResize() {
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   composer.setSize(w, h);
+  if (PICTURES) PICTURES.invalidate();
   dirty = true;
 }
 
@@ -939,6 +957,7 @@ function wireUI() {
 
   document.getElementById('hide').onclick = () => toggleUI(false);
   window.addEventListener('keydown', (e) => {
+    if (ANIM) return; // H shows and hides the launch graphics instead
     if (e.key === 'h' || e.key === 'H') toggleUI(panel.style.display === 'none');
   });
   const pill = document.getElementById('pill');

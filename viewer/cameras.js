@@ -5,6 +5,7 @@
  * place(flight, frame) returns { pos, target, up, fov }, or null when the view
  * has nothing to show. frame(vehicle, [x, y, z]) turns a point on a vehicle
  * (metres from its base, nose along +Y) into a point in the scene.
+ * A view with `vehicle` is always about that one; with `rides`, it moves along.
  */
 import { FLIGHT } from './flight.js';
 
@@ -51,7 +52,7 @@ export const VIEWS = [
     return { pos, target: mix([0, 60, 0], aim, near), up: [0, 1, 0], fov: 62 };
   } },
   { id: 'wide', name: 'Wide from the south', place: fixed([1050, 26, 1250], 560, 14, 22, 14000) },
-  { id: 'chase', name: 'Chase', place: (f, frame) => {
+  { id: 'chase', name: 'Chase', rides: true, place: (f, frame) => {
     const who = f.focus;
     const mid = who === 'ship' ? MIDDLE.ship : f.separated ? MIDDLE.booster : MIDDLE.stack;
     const target = frame(who, [0, mid, 0]);
@@ -60,14 +61,14 @@ export const VIEWS = [
     pos[1] = Math.max(pos[1], 6);
     return { pos, target, up: [0, 1, 0], fov: 38 };
   } },
-  { id: 'booster', name: 'On the booster', vehicle: 'booster', place: onboard('booster', [0, 61, -6.4], [0, 0, -8.5], [0, 0, -1], 72) },
-  { id: 'ship', name: 'On the ship', vehicle: 'ship', place: onboard('ship', [2.6, 33, -5.6], [6.2, 6, -1.2], [0, 0, -1], 72) },
-  { id: 'engines', name: 'Engines', place: (f, frame) => {
+  { id: 'booster', name: 'On the booster', vehicle: 'booster', rides: true, place: onboard('booster', [0, 61, -6.4], [0, 0, -8.5], [0, 0, -1], 72) },
+  { id: 'ship', name: 'On the ship', vehicle: 'ship', rides: true, place: onboard('ship', [2.6, 33, -5.6], [6.2, 6, -1.2], [0, 0, -1], 72) },
+  { id: 'engines', name: 'Engines', rides: true, place: (f, frame) => {
     const who = f.focus;
     const k = who === 'ship' ? 0.9 : 1;
     return onboard(who, [3.4 * k, -10 * k, 12.6 * k], [0, 1.5, 0], [0, 1, 0], 50)(f, frame);
   } },
-  { id: 'landing', name: 'Ship landing', place: (f, frame) => {
+  { id: 'landing', name: 'Ship landing', vehicle: 'ship', place: (f, frame) => {
     const x = FLIGHT.downrange;
     const pos = [x + 150, 16, 210];
     const p = frame('ship', [0, MIDDLE.ship, 0]);

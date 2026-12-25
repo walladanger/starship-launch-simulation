@@ -125,5 +125,8 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
     return out;
   };
 
-  return { pass, update, uniforms: U, prop, bake };
+  /** The same flame and smoke, drawn for another camera. */
+  const viewFrom = (cam) => new VolumetricPass(cam, field, { scale, share: U });
+
+  return { pass, update, uniforms: U, prop, bake, viewFrom };
 }

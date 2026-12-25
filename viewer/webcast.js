@@ -5,7 +5,8 @@
  * pure function of `frame`, so recorded video stays frame-exact:
  *
  *   { clock,                      mission time, s
- *     focus: 'booster' | 'ship',  the vehicle on camera
+ *     focus: 'booster' | 'ship',  the vehicle in the main picture
+ *     paired,                     true when the other one is on screen too
  *     separated,                  false while the two are one stack
  *     pace,                       how much faster than real time the clock runs
  *     booster, ship: { kmh, altKm, pitch, engines, throttle, lox, ch4, done } }
@@ -161,7 +162,7 @@ export function createWebcast(parent, events) {
 
   /* -------------------------------------------------------------- update */
   function setPanel(p, v, kind, onCamera, stacked) {
-    p.g.setAttribute('opacity', onCamera || stacked ? 1 : v.done ? 0.35 : 0.65);
+    p.g.setAttribute('opacity', onCamera ? 1 : v.done ? 0.35 : 0.65);
     p.speed.textContent = Math.round(v.kmh);
     p.alt.textContent = altText(v.altKm);
     p.engines.textContent = v.engines ? `${v.engines} ENGINES · ${Math.round(v.throttle * 100)}%` : 'ENGINES OFF';
@@ -231,8 +232,8 @@ export function createWebcast(parent, events) {
     ui.note.textContent = f.pace > 1 ? `TIME ×${f.pace < 10 ? Math.round(f.pace) : Math.round(f.pace / 10) * 10}` : 'STARSHIP FLIGHT TEST';
 
     const stacked = !f.separated;
-    setPanel(ui.booster, f.booster, 'booster', f.focus === 'booster', stacked);
-    setPanel(ui.ship, f.ship, 'ship', f.focus === 'ship', stacked);
+    setPanel(ui.booster, f.booster, 'booster', f.paired || stacked || f.focus === 'booster', stacked);
+    setPanel(ui.ship, f.ship, 'ship', f.paired || stacked || f.focus === 'ship', stacked);
   }
 
   function layout() {
@@ -246,6 +247,8 @@ export function createWebcast(parent, events) {
   window.addEventListener('resize', layout);
 
   return {
+    /** screen pixels per unit of the drawing */
+    unit: () => window.innerWidth / W,
     update(frame) {
       lastFrame = frame;
       draw(frame);
