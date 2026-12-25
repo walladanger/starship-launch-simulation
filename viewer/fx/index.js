@@ -2,7 +2,7 @@
  * debris, engine steering and flame light. */
 import * as THREE from 'three';
 import { PROPELLANTS, jetAt, ambientPressure } from './plumePhysics.js';
-import { boosterThrottle, gimbalAt, cloudAt } from './launchState.js';
+import { boosterThrottle, gimbalAt, cloudAt, smokeLayers } from './launchState.js';
 import { VolumetricPass, makeNoise, makeFieldUniforms } from './volumetrics.js';
 import { bakeFields } from './bake.js';
 import { buildDebris } from './debris.js';
@@ -87,7 +87,21 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
     }
   }
 
-  /** s: { t, booster:{alt,thr,lit,pitchAt}, ship:{alt,thr,lit,pitchAt}, altAt }; lit = burning share of each ring */
+  /** Re-entry glow. s.heat 0..1; s.wind = world direction of the air (default:
+   *  the ship moving along +X, slightly downward). */
+  function plasma(s, t) {
+    const heat = Math.min(Math.max(s.heat || 0, 0), 1);
+    U.uQ.value.set(heat > 0.01 ? heat : 0, t, 38 + 34 * heat, 170);
+    if (heat <= 0.01) return 0;
+    ship.group.updateMatrixWorld(true);
+    pass.toShip.copy(ship.group.matrixWorld).invert();
+    U.uQRot.value.setFromMatrix4(pass.toShip);
+    dir.set(...(s.wind || [-1, 0.03, 0])).applyMatrix3(U.uQRot.value).normalize();
+    U.uQDir.value.copy(dir);
+    return heat;
+  }
+
+  /** s: { t, booster:{alt,thr,lit,pitchAt}, ship:{alt,thr,lit,heat,pitchAt}, altAt }; lit = burning share of each ring */
   function update(s) {
     const { t } = s;
     U.uTime.value = t;
@@ -104,18 +118,31 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
     U.uCloudB.value.set(c.age, c.grow, c.lift, c.dome);
     U.uCloudC.value.set(0, 0, c.drift[0], c.drift[1]);
 
+    smokeLayers(t).forEach((l, i) => {
+      U.uLayA.value[i].set(l.sx, l.sy, l.turn, l.w);
+      U.uLayB.value[i].set(...l.seed, l.grown);
+    });
+
     // flame reaching the pad spreads sideways as a sheet of fire
     const e = booster.group.matrixWorld.elements;
     const hit = b.on ? Math.min(Math.max(1.15 - e[13] / b.len, 0), 1) : 0;
     U.uBlast.value.set(hit * hit * b.thr * 2.4 || 0, 44, e[12], 0);
 
+    const heat = plasma(s.ship, t);
     const near = b.on && e[13] < 3000;
     lamp.position.set(e[12], Math.max(e[13] - 26, 7), e[14] + 0.01);
     lamp.intensity = near ? 26000 * b.thr * b.share * (1 + 0.06 * Math.sin(t * 37) + 0.04 * Math.sin(t * 53)) : 0;
 
+    if (heat > 0) {
+      // the glow under the belly lights the hull and flaps
+      lamp.position.set(0, 26, 15).applyMatrix4(ship.group.matrixWorld);
+      lamp.intensity = 34 * heat * heat * (1 + 0.10 * Math.sin(t * 19) + 0.07 * Math.sin(t * 31));
+    }
+    lamp.color.setRGB(...(heat > 0 ? [1, 0.42, 0.24] : prop.glow));
+
     debris.update(t, s.altAt);
     water.update(t, near ? Math.min(hit * b.thr, 1) * 0.5 : 0);
-    pass.setActive(b.on || h.on || c.density > 0.002);
+    pass.setActive(b.on || h.on || c.density > 0.002 || heat > 0);
   }
 
   /** Voxel grids of the current moment, for Blender (see capture.mjs vdb). */
@@ -126,7 +153,11 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
   };
 
   /** The same flame and smoke, drawn for another camera. */
-  const viewFrom = (cam) => new VolumetricPass(cam, field, { scale, share: U });
+  const viewFrom = (cam) => {
+    const v = new VolumetricPass(cam, field, { scale, share: U });
+    v.toShip = pass.toShip;
+    return v;
+  };
 
   return { pass, update, uniforms: U, prop, bake, viewFrom };
 }

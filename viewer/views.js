@@ -109,7 +109,10 @@ export function createPictures({ renderer, scene, camera, composer, fx, prepare,
       drawn = holds;
       aimCamera(cam2, p.view, w / h);
       prepare(cam2, p);
-      if (fx2) fx2.enabled = fx.pass.enabled;
+      if (fx2) {
+        fx2.enabled = fx.pass.enabled;
+        fx2.live = fx.pass.live;
+      }
       renderer.shadowMap.autoUpdate = false; // the sun has not moved since the main picture
       comp2.render();
       renderer.shadowMap.autoUpdate = true;

@@ -100,6 +100,8 @@ in the address bar for the flight.
 18. The volumetric pass reads the **logarithmic** depth texture; if `camera.far` or the depth mode changes, check `uLogFar` in `viewer/fx/volumetrics.js`.
 19. A graphics reset wipes the noise texture the smoke is built from (blank noise = no smoke at all). `makeNoise` refills it on `webglcontextrestored`, and the Blender bake stops with an error if the smoke comes out empty.
 20. `render.py` re-shows scenery for every shot; objects the volumes replace carry `fx_replaced` so they stay hidden.
+21. **Never animate smoke by sliding noise and wrapping it back** (the usual two-phase flow loop): every wrap reads as a jolt. Use the layers from `smokeLayers`. If `cloudAt` changes shape, `tools/fxtest.mjs` checks that nothing jumps.
+22. `VolumetricPass.live` must stay off for recorded frames, or each frame depends on the one before.
 
 ## Flight profile (anim.js)
 

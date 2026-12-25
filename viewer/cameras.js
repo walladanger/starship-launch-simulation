@@ -45,7 +45,7 @@ const onboard = (who, at, look, up, fov) => (f, frame) => {
 export const VIEWS = [
   { id: 'film', name: 'Film' },
   { id: 'track', name: 'Tracking camera', place: fixed([2440, 14, -890], 230, 1.6, 7, 60000) },
-  { id: 'pad', name: 'Pad close-up', place: fixed([350, 62, -262], 250, 20, 30, 9000) },
+  { id: 'pad', name: 'Pad close-up', place: fixed([600, 40, -450], 230, 10, 18, 9000) },
   { id: 'tower', name: 'Top of the tower', place: (f, frame) => {
     const { aim, near } = overPad(f, frame, 9000);
     const pos = [-7, 156, -13];

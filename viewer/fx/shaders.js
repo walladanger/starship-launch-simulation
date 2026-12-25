@@ -69,7 +69,7 @@ float cloudShape(vec3 p, out float rr) {
   // walls with an open gap between them until the vehicle has gone.
   float bowl = sat(-uCloudB.w);
   float way = mix(1.0, smoothstep(0.30, 0.80, abs(cos(a - uWallDir) + 0.30 * (rag - 0.5))), bowl);
-  float R = uCloud.x * lobe * mix(0.30, 1.0, way);
+  float R = uCloud.x * lobe * mix(0.36, 1.0, way) * (1.0 - 0.13 * bowl * cos(a - uWallDir));
   rr = r / R;
   // While the jet fires at the pad it sweeps the middle low and piles the smoke
   // into walls further out (dome < 0). Once it has gone, the middle fills in.
@@ -83,9 +83,11 @@ float cloudShape(vec3 p, out float rr) {
   float over = max((p.y - Hm) / 26.0, (rr - 1.15) * R / 34.0);
   if (over > 0.5) return -10.0 - over;
   // smoke towers: some patches boil up far higher than their neighbours
-  vec2 tq = q * mix(1.0, 200.0 / max(uCloud.x, 60.0), 0.6);
+  // Looked up in the cloud's own coordinates, so towers ride outward with it.
+  vec2 tq = q * 260.0 / uCloud.x;
+  float ty = p.y * min(260.0 / uCloud.x, 1.4);
   // pushing the lookup around with height keeps towers from being straight walls
-  vec3 wp = p / 430.0 + vec3(0.0, -uTime * 0.008, 0.3);
+  vec3 wp = vec3(tq.x, ty, tq.y) / 320.0 + vec3(0.0, -uTime * 0.008, 0.3);
   vec2 wob = vec2(texture(uNoise, wp).b, texture(uNoise, wp + vec3(0.47, 0.13, 0.29)).b) - 0.5;
   tq += wob * (30.0 + 0.7 * min(p.y, 130.0));
   float boil = texture(uNoise, vec3(tq / 470.0, 0.21 + uTime * 0.004)).b * 0.8
@@ -100,7 +102,8 @@ float cloudShape(vec3 p, out float rr) {
 
 // 0..1 share of dirt: thick at the skirt, dragged up in streaks, clean on top
 float cloudDirt(vec3 p, float rr) {
-  float n = texture(uNoise, vec3(p.x / 190.0, p.y / 170.0 - uTime * 0.012, p.z / 190.0) + 0.17).b;
+  vec2 q = (p.xz - uCloudC.xy - uCloudC.zw * sat(p.y / 60.0)) * 300.0 / uCloud.x;
+  float n = texture(uNoise, vec3(q.x / 190.0, p.y * 130.0 / uCloud.y / 170.0 - uTime * 0.006, q.y / 190.0) + 0.17).b;
   float m = smoothstep(0.38, 0.66, n);
   float low = exp(-p.y / (9.0 + 40.0 * m));
   float edge = smoothstep(0.45, 1.0, rr) * exp(-p.y / 48.0);
@@ -109,17 +112,32 @@ float cloudDirt(vec3 p, float rr) {
   return uCloud.w * sat(0.55 * low + 0.45 * edge * (0.35 + m) + 0.62 * pocket);
 }
 
-vec3 cloudVel(vec3 p, float rr) {
-  vec2 q = p.xz - uCloudC.xy;
-  float r = max(length(q), 1.0);
-  float roll = exp(-pow((rr - 0.85) / 0.25, 2.0)) * uCloudB.y * 0.12; // head rolls over
-  float yy = p.y / max(uCloud.y, 1.0);
-  return vec3(q / r * uCloudB.y * min(rr, 1.1) * (0.75 + 0.5 * yy), 0.0).xzy
-       + vec3(0.0, uCloudB.z * (0.5 + yy) + roll * (1.0 - yy), 0.0);
+/* Where the gas now at p sat at a billow layer's own moment. Undo the cloud's
+ * growth, then unwind the eddies: sine shears keep volume, and composed they
+ * curl the billows over instead of rocking them back and forth. */
+uniform vec4 uLayA[2]; // scale xz, scale y, stirring time, weight
+uniform vec4 uLayB[2]; // noise offset, how far billows have grown
+vec3 carried(vec3 p, float rr, vec4 A) {
+  vec3 q = p;
+  q.xz -= uCloudC.xy + uCloudC.zw * sat(p.y / 60.0);
+  float size = min(uCloud.x / 260.0, 1.0), turn = A.z * size;
+  // the head of the cloud rolls: up its outer face, back over the top
+  float yy = sat(p.y / max(uCloud.y, 1.0));
+  float face = exp(-pow((rr - 0.80) / 0.30, 2.0));
+  vec2 dir = q.xz / max(length(q.xz), 1.0);
+  q.y -= turn * (3.0 + 4.5 * face * (1.0 - 0.6 * yy));
+  q.xz += dir * turn * 2.5 * face * (yy - 0.35);
+  q *= A.xyx;
+  float k = 1.0 / max(size, 0.12);
+  float a = turn * 0.5;
+  for (int i = 0; i < 2; i++) {
+    q += a * 6.5 * sin(q.yzx * 0.031 * k + vec3(0.4, 2.1, 4.4) + float(i) * 1.9);
+    q += a * 2.4 * sin(q.zxy * 0.083 * k + vec3(3.7, 0.9, 5.2) + float(i) * 2.7);
+  }
+  return q;
 }
 
-float billow(vec3 q, bool fine) {
-  float grown = sat((uCloudB.x - 9.0) / 18.0);
+float billow(vec3 q, bool fine, float grown) {
   q /= 1.0 + 0.9 * grown;                 // billows swell as the cloud ages
   float detail = 1.0 - 0.45 * grown;      // and their fine crumble mixes away
   float n = texture(uNoise, q / 230.0).r * (0.60 + 0.12 * grown) + texture(uNoise, q / 97.0 + 0.37).r * (0.28 - 0.12 * grown);
@@ -132,22 +150,11 @@ float billow(vec3 q, bool fine) {
 float cloudDensity(vec3 p, bool fine, out float rr) {
   float sh = cloudShape(p, rr);
   if (sh <= -0.35 || p.y < 0.0 || uCloud.z <= 0.001) return 0.0;
-  // noise carried along with the flow: two overlapping loops hide the reset
-  vec3 v = cloudVel(p, rr);
-  const float P = 3.0;
-  float ph = uTime / P;
-  float f1 = fract(ph), f2 = fract(ph + 0.5);
-  float w = abs(2.0 * f1 - 1.0);
-  float n;
-  vec3 o1 = floor(ph) * vec3(37.0, 11.0, 71.0), o2 = floor(ph + 0.5) * vec3(53.0, 29.0, 17.0);
-  if (fine) n = mix(billow(p - v * (f1 - 0.5) * P + o1, true), billow(p - v * (f2 - 0.5) * P + o2, true), w);
-  else {
-    // one loop is enough for shadows, but swapping them at once makes the light jump
-    float k = smoothstep(0.2, 0.8, w);
-    n = 0.0;
-    if (k < 1.0) n += (1.0 - k) * billow(p - v * (f1 - 0.5) * P + o1, false);
-    if (k > 0.0) n += k * billow(p - v * (f2 - 0.5) * P + o2, false);
-  }
+  float n = 0.0;
+  for (int i = 0; i < 2; i++) if (uLayA[i].w > 0.004)
+    n += uLayA[i].w * (billow(carried(p, rr, uLayA[i]) + uLayB[i].xyz, fine, uLayB[i].w) - 0.515);
+  // averaging two layers flattens them, which would show as a slow pulse
+  n = 0.515 + n / length(vec2(uLayA[0].w, uLayA[1].w));
   float d = sh * 0.8 + (n - 0.515) * mix(1.5, 4.6, sat(uCloud.y / 45.0)) * (1.0 - 0.25 * sat((uCloudB.x - 11.0) / 14.0));
   d -= 0.6 * smoothstep(-0.10, -0.34, sh); // no scraps floating free of the cloud
   // crisp while it is being driven outward, wispy as it ages and mixes
@@ -251,12 +258,94 @@ vec3 plumeField(Plume P, vec3 p, out float sigma) {
 }
 `;
 
+export const PLASMA_GLSL = /* glsl */ `
+/* ---------------------------------------------------------- re-entry plasma
+ * Ship frame: +Y nose, +Z heat shield, flaps along X. The air is squeezed into
+ * a hot layer standing off everything that faces it, spills over the edges of
+ * hull and flaps, and streams away behind as torn glowing sheets. All of it is
+ * measured from the hull's own outline, so it can only ever wrap the ship. */
+uniform mat3 uQRot;  // world -> ship
+uniform vec3 uQCam;  // camera in the ship frame
+uniform vec3 uQDir;  // where the air is going, ship frame
+uniform vec4 uQ;     // heat, seconds, wake length, flow speed
+
+float hullR(float y) { float k = max(y - 35.0, 0.0) / 15.4; return 4.5 * sqrt(max(1.0 - pow(k, 1.75), 0.0)); }
+float box2(vec2 p, vec2 b) { vec2 d = abs(p) - b; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }
+float smin(float a, float b, float k) { float h = max(k - abs(a - b), 0.0) / k; return min(a, b) - h * h * k * 0.25; }
+// outline of the ship as the oncoming air sees it
+float outline(vec2 q) {
+  float x = abs(q.x);
+  float h = max(x - hullR(q.y), max(-q.y, q.y - 50.3));
+  float f = min(box2(vec2(x - 6.4, q.y - 7.2), vec2(2.0, 2.7)), box2(vec2(x - 6.1, q.y - 36.6), vec2(1.7, 2.1)));
+  return smin(h, f, 1.2);
+}
+// distance to the hull and flaps themselves
+float shipDist(vec3 p) {
+  float y = clamp(p.y, 0.0, 50.2);
+  float h = length(vec2(max(length(p.xz) - hullR(y), 0.0), p.y - y));
+  vec3 a = vec3(abs(p.x), p.y, p.z);
+  vec3 f1 = max(abs(a - vec3(6.4, 7.2, 0.0)) - vec3(2.1, 2.7, 0.15), 0.0);
+  vec3 f2 = max(abs(a - vec3(6.1, 36.6, 0.0)) - vec3(1.8, 2.1, 0.15), 0.0);
+  return smin(h, min(length(f1), length(f2)), 1.0);
+}
+vec3 hotColor(float k) { // 1 = just shocked, 0 = nearly gone
+  vec3 c = mix(vec3(0.24, 0.12, 0.58), vec3(0.92, 0.22, 0.33), smoothstep(0.04, 0.34, k));
+  c = mix(c, vec3(1.0, 0.36, 0.13), smoothstep(0.30, 0.62, k));
+  return mix(c, vec3(1.0, 0.80, 0.60), smoothstep(0.62, 1.0, k));
+}
+vec3 plasmaField(vec3 p) {
+  float back = max(-uQDir.z, 0.35);
+  float s = -p.z / back;                         // metres downstream of the ship's middle
+  vec2 q = p.xy + uQDir.xy * -s;                 // where this gas crossed the ship
+  float heat = uQ.x, sec = uQ.y, V = uQ.w;
+  float d = shipDist(p);
+  vec3 em = vec3(0.0);
+
+  // squeezed layer on everything facing the wind, thinnest at the middle
+  float y = clamp(p.y, 0.0, 50.0);
+  float face = smoothstep(-0.30, 0.75, p.z / max(length(vec2(p.xz)), 0.5));
+  float thick = 0.55 + 0.9 * (1.0 - face);
+  float curl = texture(uNoise, vec3(q / 11.0, sec * 0.9)).b;
+  float lay = exp(-pow(d / thick, 2.0) * 1.6) * face * step(0.0, p.y + 1.5);
+  em += hotColor(0.44 + 0.26 * face * heat + 0.30 * (curl - 0.4)) * lay * (0.35 + 1.3 * curl) * 3.4;
+
+  if (s > -5.0) {
+    float sp = max(s, 0.0);
+    // sheets flap like cloth, more the further they trail
+    vec3 wp = vec3(q / 46.0, (s - sec * V * 0.55) / 120.0);
+    vec2 wav = vec2(texture(uNoise, wp).b, texture(uNoise, wp + vec3(0.37, 0.61, 0.13)).b) - 0.5;
+    vec2 u = q + wav * min(sp * 0.42, 17.0);
+    float o = outline(u);
+    // the flow closes in behind the ship, then slowly widens
+    float mid = 0.55 - 3.6 * smoothstep(3.0, 40.0, sp) + 0.012 * sp;
+    float wide = 0.42 + 0.075 * sp;
+    float sheet = exp(-pow((o - mid) / wide, 2.0));
+    // fine threads drawn out along the stream
+    float th = texture(uNoise, vec3(u / 6.5, (s - sec * V) / 75.0)).b * 0.6
+             + texture(uNoise, vec3(u / 2.6, (s - sec * V * 1.25) / 48.0) + 0.41).b * 0.4;
+    float gust = texture(uNoise, vec3(q / 70.0 + 0.2, (s - sec * V * 0.8) / 210.0)).b;
+    float torn = pow(smoothstep(0.34, 0.70, th), 1.5 + sp * 0.014) * smoothstep(0.30, 0.62, gust + 0.16 * exp(-sp / 25.0));
+    float fade = exp(-sp / uQ.z) * smoothstep(-5.0, 0.0, s);
+    float edge = exp(-sp / 9.0);                 // white-hot where it leaves the edge
+    em += hotColor((0.20 + 0.50 * edge + 0.44 * exp(-sp / 48.0)) * (0.55 + 0.45 * heat) * (0.80 + 0.35 * th)) * sheet * torn * fade * (0.40 + 2.0 * edge);
+    // thin glow filling the wake
+    float inside = smoothstep(4.0 + 0.10 * sp, -3.0, o);
+    em += hotColor(0.10 + 0.20 * exp(-sp / 45.0)) * inside * exp(-sp / (uQ.z * 0.8)) * smoothstep(0.0, 9.0, s) * (0.25 + 1.2 * gust) * 0.055;
+  }
+  // faint outer halo: ultraviolet-looking air just outside the shock
+  em += vec3(0.50, 0.20, 0.75) * exp(-d / 2.6) * smoothstep(-0.7, 0.6, face - 0.3) * 0.035;
+  return em * heat * heat;
+}
+`;
+
 export const MARCH_FRAG = /* glsl */ `
 precision highp float;
 precision highp sampler3D;
 in vec2 vUv;
-out vec4 outColor;
+layout(location = 0) out vec4 outColor;
+layout(location = 1) out vec4 outDist; // how far away the smoke or flame seen here is
 uniform sampler2D tDepth;
+uniform float uFrame; // live frames only: shifts the dither so it averages away
 uniform vec3 uCam, uCx, uCy, uCz; // camera basis scaled by tan(half fov)
 uniform float uLogFar;
 uniform vec3 uSun, uSunCol, uSkyCol, uGndCol, uFog;
@@ -265,6 +354,7 @@ uniform vec4 uJet[2];   // engine-plane centre xyz, glow strength
 uniform vec4 uJetB[2];  // unit exhaust direction xyz, lit length
 uniform float uSteps;
 ${FIELD_GLSL}
+${PLASMA_GLSL}
 
 vec2 boxHit(vec3 o, vec3 inv, vec3 lo, vec3 hi) {
   vec3 a = (lo - o) * inv, b = (hi - o) * inv;
@@ -272,11 +362,13 @@ vec2 boxHit(vec3 o, vec3 inv, vec3 lo, vec3 hi) {
   return vec2(max(max(m.x, m.y), max(m.z, 0.0)), min(M.x, min(M.y, M.z)));
 }
 
-float sunThrough(vec3 p) {
-  float tau = 0.0, st = 5.0, d = 2.5, rr;
+// off: 0..1, a different start per pixel, so the few samples never line up
+// into visible bands across the shaded side
+float sunThrough(vec3 p, float off) {
+  float tau = 0.0, st = 5.0, d = 5.0 * off + 0.5, rr;
   for (int i = 0; i < 6; i++) {
     tau += cloudDensity(p + uSun * d, false, rr) * st;
-    d += st * 1.3; st *= 1.75;
+    d += st * (0.55 + 0.75 * (1.0 - off)) + st * 1.75 * 0.75 * off; st *= 1.75;
   }
   return tau;
 }
@@ -321,8 +413,29 @@ void main() {
   }
 
   float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  jit = fract(jit + uFrame * 0.61803399);
+  if (uQ.x > 0.002) {
+    // re-entry: nothing else is burning, so the plasma gets the pass to itself
+    vec3 pd = uQRot * rd, g = vec3(0.0);
+    vec2 B = boxHit(uQCam, 1.0 / (pd + vec3(1e-7)), vec3(-30.0, -48.0, -uQ.z * 3.2), vec3(30.0, 64.0, 9.0));
+    B.y = min(B.y, tScene);
+    float s = B.x, far = 0.0, w = 1e-5, grain = 1.0 + 0.0012 * B.x;
+    for (int i = 0; i < 220 && s < B.y; i++) {
+      vec3 p = uQCam + pd * s;
+      float dn = max(-p.z, 0.0);
+      // fine beside the hull, coarser down the wake and in empty air
+      float dt = min(grain * clamp(0.30 * shipDist(p), 0.14, 0.45 + 0.030 * dn), B.y - s + 1e-3);
+      if (i == 0) dt *= jit;
+      vec3 e = plasmaField(p + pd * dt * (jit - 0.5));
+      g += e * dt; float k = e.r * dt; far += s * k; w += k;
+      s += dt;
+    }
+    outColor = vec4(g * 0.26, 1.0);
+    outDist = vec4(w > 2e-5 ? far / w : min(tScene, 1e5), 0.0, 0.0, 1.0);
+    return;
+  }
   vec3 L = vec3(0.0);
-  float T = 1.0, t = 1e9, end = 0.0;
+  float T = 1.0, t = 1e9, end = 0.0, seen = 0.0, seenW = 1e-5;
   if (C.y > C.x) { t = C.x; end = C.y; }
   for (int i = 0; i < 2; i++) if (I[i].y > I[i].x) { t = min(t, I[i].x); end = max(end, I[i].y); }
 
@@ -376,7 +489,7 @@ void main() {
         vec3 alb = mix(vec3(0.95, 0.955, 0.96), mix(vec3(0.50, 0.375, 0.255), vec3(0.47, 0.41, 0.36), sat(p.y / 60.0)), dirt);
         alb = mix(vec3(0.66, 0.84, 0.93), alb, sat(uCloudB.x / 1.2)); // cool water mist until the engines light
         // shade varies slowly: deeper in, reuse it for a few steps
-        if (t > tNext) { tauSun = sunThrough(p) * 0.20; tNext = t + dt * (T > 0.8 ? 0.5 : T > 0.35 ? 1.5 : 3.5); }
+        if (t > tNext) { tauSun = sunThrough(p, jit) * 0.20; tNext = t + dt * (T > 0.8 ? 0.5 : T > 0.35 ? 1.5 : 3.5); }
         float tau = tauSun;
         // single scatter plus two softer octaves standing in for multiple scatter
         float sun = exp(-tau) * (0.35 + 0.30 * phase) + exp(-tau * 0.25) * 0.20 + exp(-tau * 0.06) * 0.05;
@@ -395,6 +508,8 @@ void main() {
       }
     }
     float a = exp(-sig * dt);
+    float wt = T * (1.0 - a) + 1e-4 * min(dot(em, vec3(1.0)), 1.0);
+    seen += t * wt; seenW += wt;
     L += T * src * (sig > 1e-4 ? (1.0 - a) / sig : dt);
     T *= a;
     t += dt;
@@ -402,10 +517,46 @@ void main() {
 
   // the cloud's shadow on whatever solid surface sits behind it
   if (uCloud.z > 0.05 && tScene < 6000.0 && T > 0.02) {
-    float tau = sunThrough(uCam + rd * tScene + vec3(0.0, 0.5, 0.0)) * 0.20;
+    float tau = sunThrough(uCam + rd * tScene + vec3(0.0, 0.5, 0.0), jit) * 0.20;
     T *= mix(1.0, exp(-tau), 0.62);
   }
   outColor = vec4(L, T);
+  outDist = vec4(seenW > 2e-5 ? seen / seenW : min(tScene, 1e5), 0.0, 0.0, 1.0);
+}`;
+
+/* Live view only: blend each frame with the last few, moved to where the camera
+ * now sees them. Smooths out the dither and the steps between frames. */
+export const STEADY_FRAG = /* glsl */ `
+precision highp float;
+in vec2 vUv;
+out vec4 outColor;
+uniform sampler2D tNow, tDist, tPast;
+uniform vec2 uTexel;
+uniform vec3 uCam, uCx, uCy, uCz, uPCam, uPCx, uPCy, uPCz;
+uniform float uKeep;
+bool bad(vec4 v) { return any(isnan(v)) || any(isinf(v)); }
+void main() {
+  vec4 c = texture(tNow, vUv);
+  if (bad(c)) c = vec4(0.0, 0.0, 0.0, 1.0);
+  vec4 m1 = vec4(0.0), m2 = vec4(0.0);
+  for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) {
+    vec4 s = texture(tNow, vUv + vec2(x, y) * uTexel);
+    if (bad(s)) s = c;
+    m1 += s; m2 += s * s;
+  }
+  m1 /= 9.0;
+  vec4 sd = sqrt(max(m2 / 9.0 - m1 * m1, 0.0));
+  vec2 nd = vUv * 2.0 - 1.0;
+  vec3 w = uCam + normalize(uCz + uCx * nd.x + uCy * nd.y) * texture(tDist, vUv).r - uPCam;
+  float z = dot(w, uPCz);
+  vec2 q = vec2(dot(w, uPCx) / dot(uPCx, uPCx), dot(w, uPCy) / dot(uPCy, uPCy)) / max(z, 1e-3);
+  vec2 uv = q * 0.5 + 0.5;
+  float keep = z > 0.0 && all(greaterThan(uv, vec2(0.0))) && all(lessThan(uv, vec2(1.0))) ? uKeep : 0.0;
+  vec4 h = texture(tPast, uv);
+  if (bad(h)) keep = 0.0;
+  // a past colour unlike anything here now is out of date, not detail
+  h = clamp(h, m1 - 1.25 * sd, m1 + 1.25 * sd);
+  outColor = keep > 0.0 ? mix(c, h, keep) : c;
 }`;
 
 export const COMPOSITE_FRAG = /* glsl */ `

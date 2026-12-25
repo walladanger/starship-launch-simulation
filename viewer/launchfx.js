@@ -1,4 +1,4 @@
-/* Launch-event FX: flame plumes, pad steam, re-entry plasma.
+/* Launch-event FX: flame plumes and pad steam.
  *
  * Flame length is cross-referenced from the launch photo set: the bright core
  * at sea level measures ≈1.2× the booster (≈90 m, Bell 2297569039), stretching
@@ -230,80 +230,4 @@ export function buildBoiloff(MAT, rng) {
   }
   setBoiloff(0);
   return { group: g, setBoiloff };
-}
-
-/* Re-entry plasma: a bright layer hugging the belly and a fading wake swept
- * back over the ship.  Local frame: +Y nose, +Z belly (into the airflow).  Each
- * shell is a capsule around the hull whose lee side is dragged downstream. */
-export function buildPlasma() {
-  const g = new THREE.Group();
-  g.name = 'ReentryPlasma';
-  const uF = { value: 0 };
-  const uT = { value: 0 };
-
-  const shell = (radius, wake, inner, outer, gain) => {
-    const m = new THREE.ShaderMaterial({
-      uniforms: {
-        uF, uT, uWake: { value: wake }, uGain: { value: gain },
-        uInner: { value: new THREE.Color(inner) }, uOuter: { value: new THREE.Color(outer) },
-      },
-      vertexShader: /* glsl */ `
-        #include <common>
-        #include <logdepthbuf_pars_vertex>
-        uniform float uWake;
-        varying vec3 vP; varying vec3 vL; varying float vLee;
-        void main() {
-          vec3 p = position;
-          vLee = max(-normal.z, 0.0);
-          p.z -= uWake * vLee * vLee;
-          p.xy = mix(p.xy, vec2(p.x * 0.55, p.y * 0.9), vLee);
-          vL = p;
-          vec4 mv = modelViewMatrix * vec4(p, 1.0);
-          vP = mv.xyz;
-          gl_Position = projectionMatrix * mv;
-          #include <logdepthbuf_vertex>
-        }`,
-      fragmentShader: /* glsl */ `
-        #include <common>
-        #include <logdepthbuf_pars_fragment>
-        uniform float uF, uT, uGain; uniform vec3 uInner, uOuter;
-        varying vec3 vP; varying vec3 vL; varying float vLee;
-        float h(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
-        float n2(vec2 p) {
-          vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-          return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y);
-        }
-        void main() {
-          #include <logdepthbuf_fragment>
-          // thin where we look along the shell, so the outline never shows
-          vec3 n = cross(dFdx(vP), dFdy(vP));
-          float body = pow(abs(dot(n, normalize(vP))) / max(length(n), 1e-12), 1.6);
-          // streaks run downstream and slide with the flow
-          float s = n2(vec2(vL.y * 0.55, vL.z * 0.045 + uT * 2.6)) * 0.6 + n2(vec2(vL.y * 1.6, vL.z * 0.09 + uT * 5.0)) * 0.4;
-          float fade = pow(clamp(1.0 - vLee, 0.0, 1.0), 1.7);
-          float a = body * fade * mix(1.0, 0.25 + 1.5 * s, smoothstep(0.0, 0.35, vLee));
-          gl_FragColor = vec4(mix(uOuter, uInner, fade * fade) * a * uGain * uF, 1.0);
-        }`,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-    });
-    const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(radius, 50 - radius, 24, 96, 48), m);
-    mesh.position.set(0, 24.5, 0);
-    mesh.frustumCulled = false;
-    g.add(mark(mesh));
-  };
-  shell(5.3, 14, '#ffd9b8', '#ff6a3a', 0.95); // shock layer on the tiles
-  shell(7.0, 60, '#ff8a4a', '#c0308a', 0.45); // wake
-  shell(9.5, 110, '#ff5a50', '#5a2ab0', 0.2); // thin outer glow
-
-  function setPlasma(f01, t = 0) {
-    g.visible = f01 > 0.01;
-    uF.value = f01;
-    uT.value = t;
-  }
-  setPlasma(0);
-
-  return { group: g, setPlasma };
 }

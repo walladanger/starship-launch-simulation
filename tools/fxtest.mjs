@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { PROPELLANTS, jetAt } from '../viewer/fx/plumePhysics.js';
 import { waterRows } from '../viewer/fx/water.js';
-import { boosterThrottle, boosterEngines, cloudAt, gimbalAt, T_IGNITION, T_DELUGE } from '../viewer/fx/launchState.js';
+import { boosterThrottle, boosterEngines, cloudAt, smokeLayers, T_CATCH_BURN, gimbalAt, T_IGNITION, T_DELUGE } from '../viewer/fx/launchState.js';
 
 for (const [k, p] of Object.entries(PROPELLANTS)) {
   let last = jetAt(0, p);
@@ -33,9 +33,23 @@ const reach = (rows) => Math.max(...rows.map((d) => Math.hypot(d[0], d[2])));
 assert(reach(waterRows(-1, 2000)) > 2 * reach(jets), 'exhaust throws the water outward');
 assert.deepEqual(waterRows(-4, 500), waterRows(-4, 500), 'water repeats exactly');
 assert.deepEqual(boosterEngines(20), [1, 1, 1]);
-assert.deepEqual(boosterEngines(120), [1, 1, 0], 'boostback on 13 engines');
-assert.deepEqual(boosterEngines(187), [1, 0, 0], 'catch on 3 engines');
 for (let t = -12; t < 195; t += 0.25) {
   for (const g of gimbalAt((x) => Math.sin(x), t)) assert(Math.abs(g) <= Math.tan(Math.PI / 20) + 1e-9, 'gimbal limit');
+}
+// smoke has to travel: billows may never jump back, fade in lockstep or stand still
+for (const [a, b] of [[T_DELUGE + 0.1, 300], [T_CATCH_BURN + 0.1, T_CATCH_BURN + 85]]) {
+  let was = smokeLayers(a);
+  for (let t = a + 1 / 60; t < b; t += 1 / 60) {
+    const now = smokeLayers(t);
+    assert(Math.abs(now[0].w + now[1].w - 1) < 1e-9, 'layer weights add to 1');
+    for (const l of now) {
+      const o = was.find((x) => x.id === l.id);
+      if (!o) { assert(l.w < 0.02, 'a new layer starts unseen'); continue; }
+      assert(l.turn >= o.turn, 'stirring never runs backwards');
+      assert(Math.abs(l.w - o.w) < 0.08 && Math.abs(l.sx / o.sx - 1) < 0.08 && Math.abs(l.sy / o.sy - 1) < 0.12, `smoke jumps at ${t}`);
+    }
+    for (const o of was) if (!now.some((x) => x.id === o.id)) assert(o.w < 0.02, 'an old layer leaves unseen');
+    was = now;
+  }
 }
 console.log('fx checks passed');

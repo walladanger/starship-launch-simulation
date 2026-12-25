@@ -101,7 +101,7 @@ export function broadcastFrame(t) {
 }
 
 export function createLaunchAnim(ctx) {
-  const { booster, ship, plasma, boiloff, earth, tower, olm, dome, water, applyCam, view, dirtyFn, shakeFn, fx, setFly, flyHeight, flyVehicle, placeCam, sea } = ctx;
+  const { booster, ship, boiloff, earth, tower, olm, dome, water, applyCam, view, dirtyFn, shakeFn, fx, setFly, flyHeight, flyVehicle, placeCam, sea } = ctx;
 
   const S = { playing: false, t: T_START, dur: T_END, free: !!ctx.free, ended: false, rate: 1, fly: false, layout: 'pip', pin: null, view: 'film' };
 
@@ -434,14 +434,13 @@ export function createLaunchAnim(ctx) {
     if (boiloff) {
       boiloff.setBoiloff(t < -8 ? 0 : t < -3 ? (t + 8) / 5 : t < 8 ? 1 - Math.max(0, (t - 4) / 6) : 0);
     }
-    plasma.setPlasma(s.heat, t);
 
-    // flame, ground cloud, debris and engine steering all live in viewer/fx
+    // flame, ground cloud, re-entry plasma, debris and engine steering all live in viewer/fx
     if (fx) {
       fx.update({
         t,
         booster: { alt: b.alt, thr: b.thr, lit: b.lit, pitchAt: (x) => boosterAt(x).pitch * D2R },
-        ship: { alt: s.alt, thr: s.thr, lit: s.lit, pitchAt: (x) => shipAt(x).pitch * D2R },
+        ship: { alt: s.alt, thr: s.thr, lit: s.lit, heat: s.heat, pitchAt: (x) => shipAt(x).pitch * D2R },
         altAt: (x) => boosterAt(x).alt,
       });
     }

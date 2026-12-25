@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { buildStarbase } from './site.js';
 import { buildOLM, setOLMRelease } from './olm.js';
 import { setTowerArms, setTowerQD } from './tower.js';
-import { buildPlume, buildPadSmoke, buildPlasma, buildBoiloff } from './launchfx.js';
+import { buildPlume, buildPadSmoke, buildBoiloff } from './launchfx.js';
 import { buildEarth } from './earth.js';
 import { hullBarrel, film, makeSkin, SKIN_H } from './vehicle/skin.js';
 import { makeRaptor } from './vehicle/engines.js';
@@ -400,14 +400,12 @@ export function buildWorld(MAT, rng, opts = {}) {
   // cones would come back to life in Blender)
   let plumeB = null;
   let plumeS = null;
-  let plasma = null;
   let smoke = null;
   let boiloff = null;
   let earth = null;
   if (opts.launch || opts.anim) {
     plumeB = buildPlume(MAT, rng, 1);
     plumeS = buildPlume(MAT, rng, 0.55);
-    plasma = buildPlasma(MAT);
     boiloff = buildBoiloff(MAT, rng);
     // mesh cones and puffs exist only for the GLB; on screen the flame and
     // smoke are ray-marched (viewer/fx)
@@ -415,7 +413,6 @@ export function buildWorld(MAT, rng, opts = {}) {
       booster.add(plumeB.group);
       ship.group.add(plumeS.group);
     }
-    ship.group.add(plasma.group);
     booster.add(boiloff.group); // rides the stack; wispy pre-launch vent
     smoke = buildPadSmoke(MAT, rng);
     if (opts.meshFx) root.add(smoke.group);
@@ -426,7 +423,6 @@ export function buildWorld(MAT, rng, opts = {}) {
     } else {
       plumeB.setPlume(0, 0);
       plumeS.setPlume(0, 0);
-      plasma.setPlasma(0);
       smoke.setFade(0);
     }
   }
@@ -441,6 +437,6 @@ export function buildWorld(MAT, rng, opts = {}) {
 
   return {
     root, tiles: ship.tiles, detail: createDetail(boosterParts, ship),
-    booster, ship, plumeB, plumeS, plasma, smoke, boiloff, earth, tower, olm,
+    booster, ship, plumeB, plumeS, smoke, boiloff, earth, tower, olm,
   };
 }
