@@ -40,7 +40,7 @@ in `viewer/`, plus an in-progress **Unity migration** (user's explicit choice).
 | `viewer/launchfx.js` | re-entry plasma, boiloff, and the mesh flame/smoke used only in GLB exports |
 | `viewer/earth.js` | 1/10-scale planet (day/city-lights/water maps + clouds + atmosphere limb) |
 | `viewer/anim.js` | the flight: waypoint tracks, camera keyframes, webcast HUD, Earth handoff |
-| `viewer/sky.js` | gradient sky dome (now has a `uOpacity` uniform for the Earth handoff) |
+| `viewer/sky/` | physical sky, haze, volumetric clouds, sun glare; `sky.light` holds the sun and sky colours (see README) |
 | `viewer/src/main.js` | renderer/composer/UI/orbit+walk cams/GLB export/animation wiring |
 | `viewer/build.mjs` | esbuild bundle (jpg/png → dataurl, bin → binary) → `viewer/dist/` + root `starship-viewer.html` |
 | `viewer/capture.mjs` | headless-Chrome CDP harness: `shot`, `plan`, `glb`, `anim` (record), `--gpu` flag |
@@ -89,7 +89,7 @@ in the address bar for the flight.
 4. **Pre-separation ship must ride the tilted stack axis**: `east + 71·sin(pitch)`, `alt + 71·cos(pitch)` — a vertical offset visually tears the stack apart ("ship separates almost immediately").
 5. **Camera cut keys (`cut: true`) must re-apply the follow anchor** in the hold branch or the camera falls to a stale ground look-at (empty hazy frames).
 6. **`BRAIN.anim` is the API object** — call `.seek(t)`, `.play()`, `.pause()`, `.setFree(bool)`; not a function.
-7. **Sky dome (140 km radius) must fade via `uOpacity`** or it occludes the 637 km planet limb; water plane cross-fades too. Handoff = smoothstep(15 km, 35 km) of the followed vehicle's altitude.
+7. **Earth hand-over**: `earth.js` shrinks the planet from full size to 1/10 between 15 and 35 km of altitude, and the sky, haze and `setGroundCurve` follow the same radius. The water plane still cross-fades.
 8. **Logarithmic depth buffer is mandatory** now (planet radius); camera far = 3,000,000. Ground scenes verified unchanged after the switch.
 9. **Flame flicker must be deterministic** (multi-sine of t) or recorded frames stop being reproducible.
 10. **Mimosa blocks**: Bash-written source files, `.py` command lines, unseeded RNG (use `mulberry32` + the `rng` everywhere, no `Math.random()`).

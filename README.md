@@ -47,9 +47,28 @@ Two things differ from the real flight on purpose: its booster called off the
 catch, and its ship was caught by the tower.
 
 Keys during the launch: `P` play/pause · `T` speed · `[` `]` previous/next event
-· `V` fly camera · `H` hide the graphics
+· `V` fly camera · `H` hide the graphics · `K` next sky
 · `1` to `0` named cameras (`viewer/cameras.js`): film, tracking, pad, tower top,
 wide, chase, on the booster, on the ship, engines, ship landing.
+
+## Sky, haze and clouds (`viewer/sky/`)
+
+Sky colour is worked out from the real air (Rayleigh, aerosol, ozone), so the
+sun's height sets the colours of the sky, the clouds, the haze, the steel and
+the smoke together. It runs from the ground to orbit without a cut.
+
+| file | role |
+|---|---|
+| `index.js` | the sky presets, and `sky.light` (sun and sky colours for other parts to use) |
+| `atmosphere.js` | the air: lookup textures, sky colour, distance haze (Hillaire 2020) |
+| `clouds.js` | cumulus as a true volume (after Schneider's Nubis), cirrus, their shadow on the ground |
+| `pass.js` | draws clouds, sunbeams and haze over the scene; sun glare |
+
+`K` steps through the skies. URL options: `&sky=morning|sunrise|golden|midday|hazy|broken|clear|sunset` ·
+`&clouds=0` · `&skyq=0.5` cloud resolution · `&skysteps=48` cloud steps · `&glare=1` strength, 0 = off.
+There is no `scene.fog`: haze is one screen pass over everything that writes depth.
+Recording (`?shot=1`) averages 8 finished cloud passes per frame, so frames repeat exactly;
+live view averages over earlier frames instead.
 
 ## Launch flame and smoke (`viewer/fx/`)
 

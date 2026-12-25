@@ -136,15 +136,17 @@ export function createSurface({ waves, wash, shared, rng, sky }) {
         vec3 push = seaPush(rest, uSpan.z * length(vec3(rest.x, uHull.w, rest.y) - uEye));
         push *= 1.0 - smoothstep(3000.0, 9000.0, reach);
         vec2 at = rest + push.xz;
-        // far out the sea bends away with the 1/10-scale planet (earth.js)
-        float bend = max(reach - 18000.0, 0.0);
-        vec3 transformed = vec3(at.x, uHull.w + push.y + tankAt(at).x - bend * bend / 1274200.0, at.y);
+        // far out the sea bends away with the planet, which is full size at
+        // every height the sea is drawn from (earth.js)
+        float bend = max(reach * reach - 3.24e8, 0.0);
+        vec3 transformed = vec3(at.x, uHull.w + push.y + tankAt(at).x - bend / 12742000.0, at.y);
         vRest = rest; vPos = transformed; vLift = push.y;`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
+        ${sky ? sky.GLSL : ''}
         uniform sampler2D uFoamTex;
-        uniform float uSeaT; uniform vec4 uShip; uniform vec4 uShipAxis; uniform vec4 uFlame; uniform vec3 uSunDir;
-        ${SEA_GLSL}${HULL_GLSL}${TANK_GLSL}${COAST_GLSL}${sky ? sky.GLSL : ''}
+        uniform float uSeaT; uniform vec4 uShip; uniform vec4 uShipAxis; uniform vec4 uFlame;${sky ? '' : ' uniform vec3 uSunDir;'}
+        ${SEA_GLSL}${HULL_GLSL}${TANK_GLSL}${COAST_GLSL}
         varying vec2 vRest; varying vec3 vPos; varying float vLift;
         float gFoam, gSss, gLost; vec3 gN; vec3 gGlow;
         // first hit of a ray with the hull box, in the barge's own axes; -1 = miss
@@ -286,7 +288,7 @@ export function createSurface({ waves, wash, shared, rng, sky }) {
     u.uEz.value.set(-e[8], -e[9], -e[10]);
     const h = Math.max(u.uEye.value.y - SEA_Y, 0.3);
     // screen row where the sheet reaches its far end
-    const reach = 22000 + 1.2 * Math.sqrt(2 * 637100 * h); // just past the horizon
+    const reach = 22000 + 1.2 * Math.sqrt(2 * 6371000 * h); // just past the horizon
     const top = u.uEy.value.y > 1e-4 ? (-u.uEz.value.y - Math.abs(u.uEx.value.y) * 1.12 - h / reach) / u.uEy.value.y : 1.2;
     const low = -1.2 - Math.min(4 / h, 3) / Math.max(ty * 3, 0.3); // waves nearer than the frame can stand up into it
     u.uSpan.value.set(low, Math.min(Math.max(top, low), 1.2), (2.24 * ty * cam.aspect) / COLS, reach);

@@ -256,26 +256,48 @@ function tierMesh(k, rng) {
   return m;
 }
 
-/* Plain sea (side 1) or land (side -1) from the coast to the horizon, 80 km out.
- * It tucks under the photo and, past 25 km, curves away with the 1/10-scale
- * planet in earth.js so the hand-over at altitude has no hard edge. */
-function apron(side, color, rough) {
+/* Plain sea (side 1) or land (side -1) from the coast to past the horizon.
+ * It tucks under the photo and, past 25 km, curves away with the planet in
+ * earth.js, taking on the planet map's colour, so the hand-over has no hard
+ * edge. Built for the 1/10 planet; setGroundCurve flattens it low down. */
+const curved = [];
+export function setGroundCurve(planetScale, east = 0) {
+  // the globe stays under the vehicle, not the pad: lean the same way, but only
+  // once it takes over, so the sea stays level for anything near it
+  const over = Math.min(Math.max((10 - planetScale) / 1.5, 0), 1);
+  const lean = (east / (637100 * planetScale)) * over;
+  for (const m of curved) {
+    // a touch steeper than the planet, so far out the sea slips under the globe
+    // and its rim never stands above the globe's while it fades
+    m.scale.y = 1.05 / planetScale;
+    m.rotation.z = lean;
+    m.position.y = -2.6 - (east * lean) / 2;
+  }
+}
+
+function apron(side, color, far, rough) {
   const t = TIERS.far;
   const R = 637100;
   const line = [];
   for (let v = 0; v <= 16000; v += 1000) line.push(v);
-  while (line[line.length - 1] < 80000) line.push(line[line.length - 1] * 1.25);
+  while (line[line.length - 1] < 400000) line.push(line[line.length - 1] * 1.25);
   const zs = [...line.slice(1).reverse().map((v) => -v), ...line];
   const pos = [];
   const idx = [];
+  const col = [];
+  const ca = new THREE.Color(color);
+  const cb = new THREE.Color(far);
+  const cc = new THREE.Color();
   const w = line.length;
   zs.forEach((z, j) => {
     line.forEach((u, i) => {
       // the coast, as a straight line; land and sea overlap and coast.js draws the real shore
       const x = (side > 0 ? u - 1200 : 1200 - u) + 0.3186 * z + 590;
       const under = inside(t, x, z, -1200);
-      const drop = Math.max(0, Math.hypot(x, z) - 25000) ** 2 / (2 * R);
-      pos.push(x, (under ? -14 : side > 0 ? -3.4 : -2.6) - drop, z);
+      const drop = Math.max(0, x * x + z * z - 25000 ** 2) / (2 * R); // stays level with the planet's own curve
+      pos.push(x, (under ? -14 : side > 0 ? -0.8 : 0) - drop, z);
+      cc.copy(ca).lerp(cb, Math.min(Math.max((Math.hypot(x, z) - 14000) / 46000, 0), 1));
+      col.push(cc.r, cc.g, cc.b);
       if (!i || !j) return;
       const a = (j - 1) * w + i - 1;
       if (side > 0) idx.push(a, a + w, a + 1, a + 1, a + w, a + w + 1);
@@ -284,9 +306,12 @@ function apron(side, color, rough) {
   });
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   geo.setIndex(idx);
   geo.computeVertexNormals();
-  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0 }));
+  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rough, metalness: 0 }));
+  m.position.y = -2.6;
+  curved.push(m);
   m.name = side > 0 ? 'Terrain_sea' : 'Terrain_land';
   return m;
 }
@@ -299,11 +324,11 @@ export function buildGround(rng) {
 
   const wide = new THREE.Group();
   wide.name = 'Water'; // anim.js fades this group as the planet takes over
-  const [mid, far, land] = [tierMesh('mid', rng), tierMesh('far', rng), apron(-1, 0xffffff, 0.97)];
+  const [mid, far, land] = [tierMesh('mid', rng), tierMesh('far', rng), apron(-1, 0x77705f, 0x6d6a4e, 0.97)];
   giveWay(mid.material);
   giveWay(far.material);
   giveWay(land.material, true);
-  wide.add(mid, far, apron(1, 0x5f7a72, 0.45), land);
+  wide.add(mid, far, apron(1, 0x4d6b68, 0x142a4a, 0.5), land);
   return { near, wide };
 }
 

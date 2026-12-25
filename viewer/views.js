@@ -6,20 +6,11 @@
  */
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
 const INSET_SHARPNESS = 1.5; // drawn larger, then scaled down: there is no other anti-aliasing
-
-export function sceneTarget(w, h) {
-  // half-float colour plus a readable depth texture for the volumetric pass
-  return new THREE.WebGLRenderTarget(w, h, {
-    type: THREE.HalfFloatType,
-    depthTexture: new THREE.DepthTexture(w, h, THREE.FloatType),
-  });
-}
 
 /** Point `cam` at view.{tx, look, tz} from the view's angle and distance. */
 export function aimCamera(cam, view, aspect) {
@@ -39,10 +30,11 @@ export function aimCamera(cam, view, aspect) {
 }
 
 /** prepare(cam, picture) sets whatever depends on the viewer: haze, sky, tiles. */
-export function createPictures({ renderer, scene, camera, composer, fx, prepare, steady }) {
+export function createPictures({ renderer, camera, composer, fx, addScene, prepare, steady }) {
   let cam2 = null;
   let comp2 = null;
   let fx2 = null;
+  let glare2 = null;
   let count = 0;
   let drawn = ''; // what the inset currently holds
   const size = { main: '', second: '' };
@@ -55,14 +47,11 @@ export function createPictures({ renderer, scene, camera, composer, fx, prepare,
 
   function buildSecond(w, h) {
     cam2 = new THREE.PerspectiveCamera(30, w / h, camera.near, camera.far);
-    comp2 = new EffectComposer(renderer, sceneTarget(w, h));
+    comp2 = new EffectComposer(renderer);
     comp2.setPixelRatio(1);
     comp2.renderToScreen = false;
-    comp2.addPass(new RenderPass(scene, cam2));
-    if (fx) {
-      fx2 = fx.viewFrom(cam2);
-      comp2.addPass(fx2);
-    }
+    if (fx) fx2 = fx.viewFrom(cam2);
+    glare2 = addScene(comp2, cam2, fx2);
     comp2.addPass(new UnrealBloomPass(new THREE.Vector2(w, h), 0.2, 0.55, 1.15));
     comp2.addPass(new OutputPass());
   }
@@ -109,6 +98,7 @@ export function createPictures({ renderer, scene, camera, composer, fx, prepare,
       drawn = holds;
       aimCamera(cam2, p.view, w / h);
       prepare(cam2, p);
+      glare2.aim();
       if (fx2) {
         fx2.enabled = fx.pass.enabled;
         fx2.live = fx.pass.live;

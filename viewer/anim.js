@@ -101,7 +101,7 @@ export function broadcastFrame(t) {
 }
 
 export function createLaunchAnim(ctx) {
-  const { booster, ship, boiloff, earth, tower, olm, dome, water, applyCam, view, dirtyFn, shakeFn, fx, setFly, flyHeight, flyVehicle, placeCam, sea } = ctx;
+  const { booster, ship, boiloff, earth, tower, olm, water, applyCam, view, dirtyFn, shakeFn, fx, setFly, flyHeight, flyVehicle, placeCam, sea } = ctx;
 
   const S = { playing: false, t: T_START, dur: T_END, free: !!ctx.free, ended: false, rate: 1, fly: false, layout: 'pip', pin: null, view: 'film' };
 
@@ -493,10 +493,6 @@ export function createLaunchAnim(ctx) {
       // a camera that stands still, or flies by hand, stays over Starbase
       const over = own == null || (!S.fly && named().rides) ? focus : { east: 0, down: 0 };
       earth.setUnder(over.east, over.down);
-      if (dome) {
-        dome.material.uniforms.uOpacity.value = 1 - fade;
-        dome.visible = fade < 0.999;
-      }
       if (water) {
         water.visible = fade < 0.99;
         // with two pictures one may need it faded, so it stays blended for both
