@@ -175,8 +175,8 @@ try {
 
   if (parts.includes('look')) {
   /* the rocket: a 3D object */
-  const [w, h] = await size();
   await open('look');
+  const [w, h] = await size();
   await point(w / 2, h / 2);
   await write('This panel');
   await point(w * 0.3, h * 0.8125); // a tank merged into one mesh with all the others

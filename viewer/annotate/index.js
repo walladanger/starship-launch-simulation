@@ -212,7 +212,9 @@ export function installNotes({ scene, camera, renderer }) {
     root.classList.add('notes-hide');
     try {
       await frames(2); // let the screen redraw without our own controls
-      return await createImageBitmap(new Blob([await host.capture()], { type: 'image/png' }));
+      // a picture that never arrives must not leave the tool stuck
+      const late = new Promise((_, no) => setTimeout(() => no(new Error('the screen did not answer. Try again.')), 30000));
+      return await createImageBitmap(new Blob([await Promise.race([host.capture(), late])], { type: 'image/png' }));
     } finally {
       root.classList.remove('notes-hide');
     }
