@@ -109,9 +109,18 @@ Origin = launch mount 1, metres, y = 0 at the pad concrete, +X = compass 103.4°
 Tanks, walls and factory outlines are hand-traced from the photo into
 `viewer/assets/site/structures.json`; each entry says whether its height was
 measured (`lidar`) or estimated (`est`). Village houses are extracted from the
-laser scan (`tools/site/buildings.py`). Pipework, facades and roadside
-props are still procedural approximations. Pad 2 is shown as in the 2025 photo:
+laser scan (`tools/site/buildings.py`). Pad 2 is shown as in the 2025 photo:
 tower up, launch mount unfinished.
+
+Close-up detail is built in code from the parts in `viewer/kit.js` (pipes, flanges,
+valves, ladders, stairs, handrails):
+
+| file | what | measured | typical, not measured |
+|---|---|---|---|
+| `farm.js` | tank yard, water farm | tank positions and tops, pipe rack routes | saddles, nozzles, valves, pump skids, vaporiser fins |
+| `padworks.js` | blast berm, walls, fences, light masts | berm profile, wall and fence lines | block joints, chain link, lamp heads |
+| `towerbase.js` | tower columns, cladding, building at the foot | building outline and roof, column spacing | stairs, risers, doors, panel joints |
+| `factory.js` | Starfactory, bays, houses | outlines and roof heights | glazing, doors, roof units |
 
 Tower arms are separate pieces, `Tower1_ArmLeft` / `Tower1_ArmRight` (same for
 `Tower2`), hinged at their own origin: rotation 0 = closed.

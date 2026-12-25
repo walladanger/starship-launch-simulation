@@ -149,11 +149,8 @@ function makeMaterials(M) {
     dark: std({ normalMap: ribs, map: facade('#26292d', 'rgba(150,160,170,.35)'), roughness: 0.45, metalness: 0.4, normalScale: new THREE.Vector2(0.35, 0.35) }),
     house: std({ map: facade('#cdc6ba', 'rgba(80,70,60,.18)') }),
     shingle: std({ color: 0x4b4e52, roughness: 0.95 }),
-    tank: std({ color: 0xe4e1da, roughness: 0.45 }),
-    pipe: std({ color: 0xb4b8ba, roughness: 0.4, metalness: 0.7 }),
     steel: std({ color: 0x55595d, roughness: 0.6, metalness: 0.5 }),
     concrete: M.concrete,
-    earth: std({ color: 0xa0937f, roughness: 1, metalness: 0 }),
     hopper: std({ color: 0xaab0b3, roughness: 0.38, metalness: 0.85 }),
   };
 }
