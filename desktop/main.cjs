@@ -13,6 +13,7 @@ const VIEWER = fs.existsSync(packaged) ? packaged : path.join(__dirname, '..', '
 
 const SCENES = {
   launch: { anim: '1', autoplay: '1', ui: '0' },
+  fly: { anim: '1', fly: '1', ui: '0' },
   walk: { walk: '1' },
   look: {},
 };

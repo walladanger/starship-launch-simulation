@@ -108,6 +108,9 @@ const walk = {
   pitch: num('wpitch', 8),
   keys: new Set(),
   saved: null,
+  speed: 34, // fly speed, m/s; the scroll wheel changes it
+  ride: null, // vehicle group the fly camera travels with
+  rideAt: new THREE.Vector3(),
 };
 let walkHint = null;
 let walkBtn = null;
@@ -119,20 +122,74 @@ function groundEye() {
 }
 
 function updateWalkCam() {
+  if (walk.fly) {
+    // stay above ground (the terrain data ends a few km out)
+    walk.pos.y = Math.max(walk.pos.y, Math.max(groundY(walk.pos.x, walk.pos.z), -1) + 0.5);
+  }
   camera.position.copy(walk.pos);
   camera.rotation.set(walk.pitch * D2R, walk.yaw * D2R, 0, 'YXZ');
   camera.fov = WALK_FOV;
   camera.updateProjectionMatrix();
   // real hexagons pay off close up, same rule as the orbit camera
+  if (ANIM) TILE_ANCHOR.copy(WORLD.ship.group.position);
   applyTileLOD(camera.position.distanceTo(TILE_ANCHOR) < 260 ? 'geo' : 'far');
+  if (ANIM) ANIM.api.updateSky();
   dirty = true;
+}
+
+/* Fly camera during the launch.  It starts exactly where the film's camera is,
+ * and can ride along with whichever vehicle is nearest. */
+function enterFly() {
+  const d = camera.getWorldDirection(new THREE.Vector3());
+  walk.pos.copy(camera.position);
+  walk.yaw = (Math.atan2(-d.x, -d.z) / D2R + 360) % 360;
+  walk.pitch = Math.max(-85, Math.min(85, Math.asin(d.y) / D2R));
+  walk.fly = true;
+  // off the pad the vehicle would be gone in a second, so go along with it
+  const v = nearestVehicle();
+  walk.ride = v.position.y > 150 ? v : null;
+  if (walk.ride) walk.rideAt.copy(v.position);
+}
+
+function nearestVehicle() {
+  const d = (v) => v.position.distanceTo(walk.pos);
+  const { booster, ship } = WORLD;
+  return d(booster) < d(ship.group) ? booster : ship.group;
+}
+
+function rideAlong() {
+  if (!walk.ride) return;
+  walk.pos.add(walk.ride.position).sub(walk.rideAt);
+  walk.rideAt.copy(walk.ride.position);
+}
+
+function showFlyHelp() {
+  if (!walkHint || !ANIM) return;
+  const who = !walk.ride ? 'off' : walk.ride === WORLD.booster ? 'Super Heavy' : 'Starship';
+  const v = walk.speed;
+  const line = [
+    ['W A S D', 'move'], ['E / Q', 'up / down'], ['Drag', 'look around'],
+    ['Scroll', `speed: ${v < 10 ? v.toFixed(1) : Math.round(v)} m/s`], ['Shift', 'faster'],
+    ['G', `ride with rocket: ${who}`], ['P', 'play / pause'], ['T', 'slow motion'],
+    ['H', 'hide the graphics'], ['V', 'leave fly camera'],
+  ];
+  walkHint.replaceChildren(...line.map(([k, what]) => {
+    const row = document.createElement('div');
+    const key = document.createElement('b');
+    key.textContent = k;
+    key.style.cssText = 'display:inline-block;width:64px;font-weight:600';
+    row.append(key, what);
+    return row;
+  }));
 }
 
 function setWalk(on) {
   if (on === walk.on) return;
   walk.on = on;
+  walk.keys.clear();
   if (on) {
     walk.saved = { ...view };
+    if (ANIM) enterFly();
     walk.pos.y = groundEye();
     camera.near = 0.12;
     updateWalkCam();
@@ -140,6 +197,11 @@ function setWalk(on) {
     camera.near = 1.0;
     if (walk.saved) Object.assign(view, walk.saved);
     applyCam();
+  }
+  if (ANIM) {
+    ANIM.api.flying(on);
+    if (!on) ANIM.api.seek(ANIM.state.t); // put the film's camera and sky back
+    showFlyHelp();
   }
   if (walkHint) walkHint.style.display = on && !SHOT ? '' : 'none';
   if (walkBtn) walkBtn.textContent = on ? 'EXIT WALK' : 'WALK';
@@ -149,7 +211,7 @@ function setWalk(on) {
 function stepWalk(dt) {
   if (!walk.on || dt <= 0) return;
   const k = walk.keys;
-  const sp = (walk.fly ? 34 : 7.2) * (k.has('shift') ? 4.2 : 1);
+  const sp = (walk.fly ? walk.speed : 7.2) * (k.has('shift') ? 4.2 : 1);
   const yawR = walk.yaw * D2R;
   const pitchR = walk.pitch * D2R;
   const f = walk.fly
@@ -172,8 +234,10 @@ function stepWalk(dt) {
   if (!mv.lengthSq()) return;
   mv.normalize().multiplyScalar(sp * dt);
   walk.pos.add(mv);
-  walk.pos.x = Math.max(-4700, Math.min(1250, walk.pos.x));
-  walk.pos.z = Math.max(-2500, Math.min(3450, walk.pos.z));
+  if (!ANIM || !walk.fly) {
+    walk.pos.x = Math.max(-4700, Math.min(1250, walk.pos.x));
+    walk.pos.z = Math.max(-2500, Math.min(3450, walk.pos.z));
+  }
   if (!walk.fly) {
     walk.pos.y = groundEye();
     resolveWalkCollisions();
@@ -258,6 +322,21 @@ function installWalk() {
       setWalk(!walk.on);
       return;
     }
+    if (ANIM && !e.repeat && !e.ctrlKey && !e.altKey) {
+      if (k === 'p') return ANIM.api.toggle();
+      if (k === 't') return ANIM.api.cycleRate();
+      if (k === 'h') {
+        const on = !ANIM.api.graphicsShown();
+        ANIM.api.showGraphics(on);
+        if (walkHint) walkHint.style.display = on && walk.on ? '' : 'none';
+        return;
+      }
+      if (k === 'g' && walk.on) {
+        walk.ride = walk.ride ? null : nearestVehicle();
+        if (walk.ride) walk.rideAt.copy(walk.ride.position);
+        return showFlyHelp();
+      }
+    }
     if (k === 'escape' && walk.on) {
       setWalk(false);
       return;
@@ -265,7 +344,11 @@ function installWalk() {
     if (!walk.on) return;
     if (k === 'f') {
       walk.fly = !walk.fly;
-      if (!walk.fly) walk.pos.y = groundEye();
+      if (!walk.fly) {
+        walk.pos.y = groundEye();
+        walk.ride = null;
+      }
+      showFlyHelp();
       updateWalkCam();
       return;
     }
@@ -424,6 +507,8 @@ function init() {
       free: P.get('free') === '1', // user-driven orbit; target tracks the vehicle
       autoplay: P.get('autoplay') === '1',
       shakeFn,
+      setFly: (on) => setWalk(on),
+      flyHeight: () => (walk.on ? walk.pos.y : null),
       dirtyFn: () => {
         dirty = true;
       },
@@ -508,9 +593,22 @@ function init() {
       'position:fixed;left:50%;bottom:14px;transform:translateX(-50%);padding:6px 14px;' +
       'border-radius:14px;background:rgba(10,12,16,.62);color:#dfe5ea;' +
       'font:12px/1.4 system-ui,sans-serif;letter-spacing:.04em;pointer-events:none;display:none;z-index:9;';
+    if (ANIM) {
+      // the launch graphics fill the bottom, so the key list sits at the left
+      walkHint.style.cssText =
+        'position:fixed;left:18px;top:104px;padding:10px 14px;border-radius:6px;background:rgba(8,10,14,.6);' +
+        'color:#e9edf2;font:12px/1.7 "Segoe UI",system-ui,sans-serif;pointer-events:none;display:none;z-index:41;';
+    }
     document.body.appendChild(walkHint);
   }
   if (P.get('walk') === '1') setWalk(true);
+  // ?anim=1&fly=1 -> launch paused at the countdown, camera ready to fly
+  if (ANIM && P.get('fly') === '1') {
+    ANIM.api.play();
+    ANIM.api.pause();
+    ANIM.api.seek(-12);
+    setWalk(true);
+  }
 
   // first frame
   render();
@@ -603,6 +701,12 @@ function init() {
 }
 
 function applyCam() {
+  if (walk.on) {
+    // the launch moves on underneath, but the camera stays the visitor's
+    rideAlong();
+    updateWalkCam();
+    return;
+  }
   const az = (view.az * Math.PI) / 180;
   const el = (view.el * Math.PI) / 180;
   const camY = view.camY != null ? view.camY : view.look + view.dist * Math.tan(el);
@@ -753,9 +857,10 @@ function installOrbit() {
       updateWalkCam();
       return;
     }
+    if (ANIM && !ANIM.state.free) ANIM.api.setFree(true); // taking hold of the view
     view.az = (view.az - dx * 0.28 + 360) % 360;
-    const elDeg = Math.atan2(view.camY - view.look, view.dist);
-    view.el = Math.max(-24, Math.min(80, (elDeg * 180) / Math.PI + dy * 0.18));
+    if (view.camY != null) view.el = Math.atan2(view.camY - view.look, view.dist) / D2R;
+    view.el = Math.max(-24, Math.min(80, view.el + dy * 0.18));
     view.camY = null;
     applyCam();
   });
@@ -763,6 +868,12 @@ function installOrbit() {
     'wheel',
     (e) => {
       e.preventDefault();
+      if (walk.on) {
+        if (!walk.fly) return;
+        walk.speed = Math.max(1, Math.min(5000, walk.speed * (e.deltaY < 0 ? 1.25 : 0.8)));
+        showFlyHelp();
+        return;
+      }
       view.dist = Math.max(28, Math.min(1400, view.dist * (1 + Math.sign(e.deltaY) * 0.08)));
       applyCam();
     },
@@ -783,6 +894,7 @@ function wireUI() {
     const b = document.createElement('button');
     b.textContent = label;
     b.onclick = () => {
+      setWalk(false);
       Object.assign(view, v);
       view.camY = null;
       applyCam();

@@ -1,0 +1,91 @@
+/* Fly camera check during the launch: moves, stays put while the film plays,
+ * rides with the rocket, gets the right sky, and hands the view back.
+ *
+ *   node tools/flytest.mjs [folder for screenshots]
+ */
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const { chromium } = createRequire(path.join(root, 'desktop/package.json'))('playwright-core');
+const shots = process.argv[2];
+const b = await chromium.launch({
+  executablePath: process.env.CHROME_PATH || '/opt/pw-browsers/chromium',
+  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-gpu-watchdog', '--no-sandbox'],
+});
+try {
+  const p = await b.newPage({ viewport: { width: 960, height: 540 } });
+  p.setDefaultTimeout(200000);
+  const errs = [];
+  p.on('pageerror', (e) => errs.push(e.stack));
+  await p.goto(`${pathToFileURL(path.join(root, 'starship-viewer.html'))}?anim=1&fly=1&ui=0&fxq=0.4`, { waitUntil: 'commit' });
+  await p.waitForFunction('window.BRAIN && (BRAIN.ready || BRAIN.error)', null, { polling: 500 });
+  assert.equal(await p.evaluate('BRAIN.error'), null);
+  const st = () => p.evaluate(() => {
+    const { t, playing, fly, free, rate } = BRAIN.anim.state;
+    const ride = document.getElementById('walkHint').innerText.match(/ride with rocket: (.*)/)?.[1];
+    return { ...BRAIN.walkState(), t, playing, flying: fly, free, rate, ride };
+  });
+  const go = (o) => p.evaluate((o) => BRAIN.walkTo({ fly: true, ...o }), o);
+  const seek = (t) => p.evaluate((t) => BRAIN.anim.seek(t), t);
+  const key = (k) => p.keyboard.press(k);
+  const snap = async (n) => { if (shots) { await p.waitForTimeout(1500); await p.screenshot({ path: path.join(shots, `fly-${n}.jpg`), type: 'jpeg' }); } };
+
+  const s = await st();
+  assert.ok(s.on && s.fly && s.flying && !s.playing && s.t === -12);
+  await snap(1);
+  await p.keyboard.down('w');
+  await p.waitForTimeout(4000);
+  await p.keyboard.up('w');
+  let a = await st();
+  assert.ok(Math.hypot(a.x - s.x, a.z - s.z) > 5, 'W moves');
+
+  await seek(5);
+  await go({ x: 40, y: 120, z: 60, yaw: 35, pitch: -10 });
+  await snap(2);
+  await key('p');
+  await p.waitForTimeout(6000);
+  a = await st();
+  assert.ok(a.playing && a.t > 5 && a.x === 40 && a.y === 120, 'the camera stays put while the launch plays');
+  await key('t');
+  assert.equal((await st()).rate, 0.5);
+  await key('p');
+
+  await p.evaluate(() => BRAIN.anim.setCamera('auto'));
+  assert.ok(!(await st()).on, 'AUTO leaves the fly camera');
+  await seek(60);
+  await key('v');
+  const y = (await st()).y;
+  await seek(62);
+  a = await st();
+  assert.ok(a.ride !== 'off' && a.y > y + 500, 'rides with the rocket');
+  await snap(3);
+  await key('g');
+  await seek(64);
+  const c = await st();
+  assert.ok(c.ride === 'off' && c.y === a.y, 'G lets go');
+
+  // rocket in space, camera at the pad: the ground and blue sky must be back
+  await go({ x: 300, y: 60, z: 300, yaw: 45, pitch: 5 });
+  await snap(4);
+  await go({ y: -500 });
+  assert.ok((await st()).y > -1, 'stays above ground');
+  await key('v');
+  a = await st();
+  assert.ok(!a.on && !a.flying);
+  await snap(5);
+  await p.mouse.move(500, 200);
+  await p.mouse.down();
+  await p.mouse.move(560, 180, { steps: 3 });
+  await p.mouse.up();
+  assert.ok((await st()).free, 'dragging takes hold of the view');
+  await snap(6);
+  await key('h');
+  assert.ok(await p.evaluate(() => !BRAIN.anim.graphicsShown()));
+  assert.deepEqual(errs, []);
+  console.log('fly camera test passed');
+} finally {
+  await b.close();
+}

@@ -228,9 +228,9 @@ export function broadcastFrame(t) {
 }
 
 export function createLaunchAnim(ctx) {
-  const { booster, ship, plasma, boiloff, earth, tower, dome, water, applyCam, view, dirtyFn, shakeFn, fx } = ctx;
+  const { booster, ship, plasma, boiloff, earth, tower, dome, water, applyCam, view, dirtyFn, shakeFn, fx, setFly, flyHeight } = ctx;
 
-  const S = { playing: false, t: -12, dur: 195, free: !!ctx.free, ended: false };
+  const S = { playing: false, t: -12, dur: 195, free: !!ctx.free, ended: false, rate: 1, fly: false };
 
   /* ------------------------------------------------------------------ HUD */
   const hud = {};
@@ -250,11 +250,19 @@ export function createLaunchAnim(ctx) {
     hud.bar = document.createElement('div');
     hud.bar.style.cssText = 'position:absolute;bottom:0;left:0;height:3px;width:0;background:#ff5a3c';
     root.appendChild(hud.bar);
-    // free-cam toggle: the only interactive HUD element
-    hud.cam = chip(
-      'position:absolute;top:18px;right:18px;font-size:12px;font-weight:600;pointer-events:auto;cursor:pointer;user-select:none'
-    );
-    hud.cam.onclick = () => setFree(!S.free);
+    // camera: AUTO follows the film, ORBIT circles the vehicle, FLY goes anywhere
+    const camCss = 'position:absolute;top:18px;font-size:12px;font-weight:600;pointer-events:auto;cursor:pointer;user-select:none;';
+    hud.cams = [['fly', 'FLY', 18], ['orbit', 'ORBIT', 86], ['auto', 'AUTO', 172]].map(([mode, label, right]) => {
+      const c = chip(`${camCss}right:${right}px`);
+      c.textContent = label;
+      c.dataset.cam = mode;
+      c.onclick = () => setCamera(mode);
+      return c;
+    });
+    // slow motion, for looking closely at smoke, staging and the catch
+    hud.rate = chip(`${camCss}right:254px`);
+    hud.rate.dataset.rate = '1';
+    hud.rate.onclick = cycleRate;
     // playback cluster: play/pause + restart, under the camera chip
     hud.play = chip(
       'position:absolute;top:56px;right:146px;font-size:13px;font-weight:600;pointer-events:auto;cursor:pointer;user-select:none'
@@ -277,11 +285,32 @@ export function createLaunchAnim(ctx) {
     root.appendChild(hud.scrub);
     document.body.appendChild(root);
     hud.root = root;
+    showCamera();
+    showRate();
+  }
+
+  const RATES = [1, 0.5, 0.25, 0.1];
+  function cycleRate() {
+    S.rate = RATES[(RATES.indexOf(S.rate) + 1) % RATES.length];
+    showRate();
+  }
+  function showRate() {
+    if (hud.rate) hud.rate.textContent = `${S.rate}× SPEED`;
+  }
+  function showCamera() {
+    const mode = S.fly ? 'fly' : S.free ? 'orbit' : 'auto';
+    for (const c of hud.cams || []) c.style.background = c.dataset.cam === mode ? 'rgba(255,90,60,.85)' : 'rgba(8,10,14,.55)';
+  }
+  function setCamera(mode) {
+    S.free = mode === 'orbit' || (mode === 'fly' && S.free);
+    if (setFly) setFly(mode === 'fly'); // reports back through api.flying()
+    showCamera();
+    if (hud.root && mode !== 'fly') apply(S.t);
   }
 
   function setFree(v) {
     S.free = v;
-    if (hud.cam) hud.cam.textContent = v ? 'CAM · FREE — drag to orbit, scroll to zoom' : 'CAM · AUTO CINEMATIC';
+    showCamera();
   }
 
   function seekTo(t) {
@@ -442,10 +471,19 @@ export function createLaunchAnim(ctx) {
       applyCam();
     }
 
+    updateSky();
+    if (hud.root) updateHud(t);
+    dirtyFn();
+  }
+
+  function updateSky() {
+    const t = S.t;
     // planet handoff: above ~15 km the flat world cross-fades to the Earth
     // sphere (1/10 scale — curvature reads dramatically at 100 km)
     if (earth) {
-      const focusAlt = Math.max(b.alt, s.alt);
+      // a flying camera sees the sky of its own height, not the vehicle's
+      const own = flyHeight ? flyHeight() : null;
+      const focusAlt = own ?? Math.max(vehicleAt(BOOSTER, t).alt, vehicleAt(SHIP, t).alt);
       const f = Math.min(Math.max((focusAlt - 15000) / 20000, 0), 1);
       const fade = f * f * (3 - 2 * f);
       earth.setFade(fade, t);
@@ -466,9 +504,6 @@ export function createLaunchAnim(ctx) {
         });
       }
     }
-
-    if (hud.root) updateHud(t);
-    dirtyFn();
   }
 
   buildHud();
@@ -500,6 +535,19 @@ export function createLaunchAnim(ctx) {
       this.seek(-12);
     },
     setFree,
+    setCamera,
+    updateSky,
+    toggle: () => (S.playing ? doPause() : doPlay()),
+    cycleRate,
+    /** main.js calls this whenever the fly camera starts or stops */
+    flying(on) {
+      S.fly = on;
+      showCamera();
+    },
+    showGraphics(on) {
+      hud.root.style.display = on ? 'block' : 'none';
+    },
+    graphicsShown: () => hud.root.style.display !== 'none',
     state: S,
   };
 
@@ -510,7 +558,7 @@ export function createLaunchAnim(ctx) {
     api,
     tick(dt) {
       if (!S.playing) return;
-      const t = S.t + dt;
+      const t = S.t + dt * S.rate;
       if (t >= S.dur) {
         apply(S.dur);
         S.playing = false;
