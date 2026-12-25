@@ -1,0 +1,20 @@
+{
+  "name": "starship-desktop",
+  "productName": "Starship",
+  "version": "0.6.0",
+  "private": true,
+  "description": "Windows desktop app for the Starship launch simulation",
+  "author": "walladanger",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node test/smoke.mjs",
+    "test:notes": "node test/notes.mjs",
+    "dist": "electron-builder --win --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "playwright-core": "^1.66.1"
+  }
+}

@@ -5,6 +5,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { groundTexture, groundUV, groundY } from './terrain.js';
+import { buildFarm } from './farm.js';
+import { buildPadWorks } from './padworks.js';
+import { buildFactoryDetail } from './factory.js';
+import { kitMaterials } from './kit.js';
+import { mulberry32 } from './materials.js';
 import S from './assets/site/structures.json';
 import HOUSES from './assets/site/houses.json';
 
@@ -96,18 +101,37 @@ class Batch {
   }
 }
 
+/* Metal wall sheeting: 12 m square, girts every 6 m, rain streaks, dusty foot. */
 function facade(base, seam, band) {
+  const N = 1024;
+  const rng = mulberry32(base.charCodeAt(1) * 77 + base.charCodeAt(3));
   const c = document.createElement('canvas');
-  c.width = c.height = 256; // 12 m x 12 m
+  c.width = c.height = N;
   const g = c.getContext('2d');
   g.fillStyle = base;
-  g.fillRect(0, 0, 256, 256);
+  g.fillRect(0, 0, N, N);
+  for (let x = 0; x < 12; x++) { // sheets differ slightly from their neighbours
+    for (let y = 0; y < 2; y++) {
+      g.fillStyle = `rgba(${rng() < 0.5 ? '0,0,0' : '255,255,255'},${rng() * 0.05})`;
+      g.fillRect((x * N) / 12, (y * N) / 2, N / 12, N / 2);
+    }
+  }
+  for (let i = 0; i < 360; i++) {
+    const y = rng() < 0.6 ? (Math.floor(rng() * 2) * N) / 2 : rng() * N;
+    const h = 40 + rng() * 300;
+    const gr = g.createLinearGradient(0, y, 0, y + h);
+    gr.addColorStop(0, `rgba(70,62,50,${0.04 + rng() * 0.1})`);
+    gr.addColorStop(1, 'rgba(70,62,50,0)');
+    g.fillStyle = gr;
+    g.fillRect(rng() * N, y, 1 + rng() * 6, h);
+  }
   g.fillStyle = seam;
-  for (let x = 0; x < 256; x += 21.33) g.fillRect(x, 0, 1.6, 256);
-  for (let y = 0; y < 256; y += 128) g.fillRect(0, y, 256, 2.5);
+  for (let x = 0; x < 12; x++) g.fillRect((x * N) / 12, 0, 2, N);
+  for (let y = 0; y < N; y += N / 2) g.fillRect(0, y, N, 5);
+  for (let x = 0; x < N; x += N / 48) for (let y = 12; y < N; y += N / 8) g.fillRect(x + 3, y, 2.5, 2.5); // screws
   if (band) {
     g.fillStyle = band;
-    g.fillRect(0, 40, 256, 34);
+    g.fillRect(0, N * 0.16, N, N * 0.13);
   }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
@@ -117,98 +141,24 @@ function facade(base, seam, band) {
 }
 
 function makeMaterials(M) {
+  const ribs = kitMaterials().ribs(12);
   const std = (o) => new THREE.MeshStandardMaterial({ roughness: 0.7, metalness: 0.1, ...o });
   return {
-    white: std({ map: facade('#dcdcd8', 'rgba(90,90,90,.35)') }),
-    grey: std({ map: facade('#a3a6a6', 'rgba(50,50,50,.4)') }),
-    dark: std({ map: facade('#26292d', 'rgba(150,160,170,.35)'), roughness: 0.3, metalness: 0.4 }),
-    house: std({ map: facade('#cdc6ba', 'rgba(80,70,60,.18)', '#3f474c') }),
+    white: std({ normalMap: ribs, map: facade('#dcdcd8', 'rgba(90,90,90,.35)') }),
+    grey: std({ normalMap: ribs, map: facade('#a3a6a6', 'rgba(50,50,50,.4)') }),
+    dark: std({ normalMap: ribs, map: facade('#26292d', 'rgba(150,160,170,.35)'), roughness: 0.45, metalness: 0.4, normalScale: new THREE.Vector2(0.35, 0.35) }),
+    house: std({ map: facade('#cdc6ba', 'rgba(80,70,60,.18)') }),
     shingle: std({ color: 0x4b4e52, roughness: 0.95 }),
-    tank: std({ color: 0xe4e1da, roughness: 0.45 }),
-    pipe: std({ color: 0xb4b8ba, roughness: 0.4, metalness: 0.7 }),
     steel: std({ color: 0x55595d, roughness: 0.6, metalness: 0.5 }),
     concrete: M.concrete,
-    earth: std({ color: 0xa0937f, roughness: 1, metalness: 0 }),
     hopper: std({ color: 0xaab0b3, roughness: 0.38, metalness: 0.85 }),
   };
 }
 
-/* Tanks, water farm, piping, walls and huts around the two launch pads. */
+/* The launch site proper: farm.js and padworks.js, plus Starhopper. */
 export function buildLaunchSite(M0) {
   const M = makeMaterials(M0);
   const b = new Batch('LaunchSite');
-
-  const lying = (x0, z0, x1, z1, d) => {
-    const y = Math.max(groundY((x0 + x1) / 2, (z0 + z1) / 2), 0) + d / 2 + 1.1;
-    b.tube([x0, y, z0], [x1, y, z1], d / 2, M.tank, 28, true);
-    const len = Math.hypot(x1 - x0, z1 - z0);
-    const n = Math.max(2, Math.round(len / 9));
-    const yaw = Math.atan2(x1 - x0, z1 - z0);
-    for (let i = 0; i < n; i++) {
-      const t = (i + 0.5) / n;
-      b.box(d * 0.8, 1.9, 0.7, x0 + (x1 - x0) * t, y - d / 2, z0 + (z1 - z0) * t, M.concrete, yaw);
-    }
-  };
-  for (const t of S.tanksZ) for (const x of t.x) lying(x, t.z - t.len / 2, x, t.z + t.len / 2, t.d);
-  for (const t of S.tanksX) for (const z of t.z) lying(t.x - t.len / 2, z, t.x + t.len / 2, z, t.d);
-  for (const w of S.waterFarm) {
-    const a = (w.yaw * Math.PI) / 180;
-    const ux = Math.cos(a), uz = -Math.sin(a), vx = Math.sin(a), vz = Math.cos(a);
-    for (let i = 0; i < w.n; i++) {
-      const o = (i - (w.n - 1) / 2) * w.pitch;
-      const cx = w.x + ux * o, cz = w.z + uz * o;
-      lying(cx - (vx * w.len) / 2, cz - (vz * w.len) / 2, cx + (vx * w.len) / 2, cz + (vz * w.len) / 2, w.d);
-    }
-  }
-  for (const t of S.tanksV) {
-    for (const x of t.x) {
-      const y = groundY(x, t.z);
-      b.tube([x, y + 1, t.z], [x, y + t.h, t.z], t.d / 2, M.tank, 24, true);
-      b.box(t.d, 1.4, t.d, x, y + 0.7, t.z, M.concrete);
-    }
-  }
-  for (const s of S.boxes) {
-    const y = groundY(s.x, s.z);
-    b.box(s.w, s.h + 0.5, s.d, s.x, y + s.h / 2 - 0.25, s.z, M[s.mat], ((s.yaw || 0) * Math.PI) / 180);
-  }
-  for (const r of S.racks) {
-    const y = groundY(r.x, r.z);
-    for (let i = 0; i <= r.len / 6; i++) {
-      const x = r.x - r.len / 2 + i * 6;
-      for (const s of [-1.6, 1.6]) b.box(0.3, 5, 0.3, x, y + 2.5, r.z + s, M.steel);
-      b.box(0.3, 0.3, 3.5, x, y + 3.2, r.z, M.steel);
-      b.box(0.3, 0.3, 3.5, x, y + 5, r.z, M.steel);
-    }
-    for (const [dz, dy, rad] of [[-1.1, 3.6, 0.28], [-0.3, 3.55, 0.2], [0.5, 3.6, 0.28], [1.2, 3.5, 0.14], [-0.8, 5.45, 0.32], [0.4, 5.4, 0.24]]) {
-      b.tube([r.x - r.len / 2, y + dy, r.z + dz], [r.x + r.len / 2, y + dy, r.z + dz], rad, M.pipe, 10);
-    }
-  }
-  // tank farm feed line running down to the launch mount
-  for (const dx of [-0.9, 0, 0.9]) b.tube([12 + dx, 1.2, -62], [12 + dx, 1.2, -16], 0.32, M.pipe, 10);
-
-  // sloped-side earth berm shielding the tanks from the pad
-  {
-    const { x, z, w, d, h } = S.berm;
-    const sh = new THREE.Shape([[-d / 2, -0.5], [d / 2, -0.5], [d / 5, h], [-d / 5, h]].map((p) => new THREE.Vector2(...p)));
-    const g = new THREE.ExtrudeGeometry(sh, { depth: w, bevelEnabled: false });
-    g.rotateY(Math.PI / 2);
-    g.translate(x - w / 2, 0, z);
-    b.add(g, M.earth);
-  }
-  for (const w of S.walls) {
-    for (let i = 1; i < w.pts.length; i++) {
-      const [x0, z0] = w.pts[i - 1];
-      const [x1, z1] = w.pts[i];
-      const len = Math.hypot(x1 - x0, z1 - z0);
-      const n = Math.ceil(len / 12); // short panels, so the wall follows the ground
-      for (let k = 0; k < n; k++) {
-        const t = (k + 0.5) / n;
-        const x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t;
-        b.box(len / n + 0.05, w.h + 2, 0.45, x, groundY(x, z) + w.h / 2 - 1, z, M.concrete, -Math.atan2(z1 - z0, x1 - x0));
-      }
-    }
-  }
-
   // Starhopper on its lot across the highway
   {
     const { x, z } = S.starhopper;
@@ -226,7 +176,9 @@ export function buildLaunchSite(M0) {
       b.box(2.4, 0.3, 2.4, x + c * 7.2, y + 0.15, z + s * 7.2, M.steel);
     }
   }
-  return b.done();
+  const g = b.done();
+  g.add(buildFarm(), buildPadWorks());
+  return g;
 }
 
 /* Starfactory, bays and tents: real outlines, real roofs from the photo. */
@@ -308,7 +260,7 @@ export function buildFactory(M0) {
     b.add(roof, M.shingle, false);
   }
   const g = b.done();
-  g.add(...faces);
+  g.add(...faces, buildFactoryDetail());
   return g;
 }
 

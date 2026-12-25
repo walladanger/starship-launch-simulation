@@ -1,0 +1,46 @@
+name: Windows app
+
+on:
+  pull_request:
+    paths: ['desktop/**', 'viewer/**', 'package*.json', '.github/workflows/desktop.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Build the viewer
+        run: |
+          npm ci
+          npm run build
+      - name: Build the installer
+        working-directory: desktop
+        run: |
+          npm ci
+          npm run dist
+      - name: Install it and drive every scene
+        working-directory: desktop
+        env:
+          # No graphics card here: draw in software, and let slow frames finish.
+          ELECTRON_ARGS: --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader --disable-gpu-watchdog
+        run: |
+          $setup = Get-Item dist/Starship-Setup-*.exe
+          $target = "$env:RUNNER_TEMP\StarshipApp"
+          Start-Process $setup.FullName -ArgumentList '/S', "/D=$target" -Wait
+          node test/smoke.mjs "$target\Starship.exe"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node test/notes.mjs "$target\Starship.exe"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Starship-Setup
+          path: desktop/dist/Starship-Setup-*.exe
+          if-no-files-found: error

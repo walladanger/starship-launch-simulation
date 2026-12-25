@@ -4,15 +4,20 @@
  * centreline, so azimuth 0 looks at the heat shield.  Units are metres.
  */
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { HEX_PATCH } from './materials.js';
 import { buildStarbase } from './site.js';
+import { buildOLM, setOLMRelease } from './olm.js';
 import { setTowerArms, setTowerQD } from './tower.js';
-import { buildPlume, buildPadSmoke, buildPlasma, buildBoiloff } from './launchfx.js';
+import { buildPlume, buildPadSmoke, buildBoiloff } from './launchfx.js';
 import { buildEarth } from './earth.js';
+import { hullBarrel, film, makeSkin, SKIN_H } from './vehicle/skin.js';
+import { makeRaptor } from './vehicle/engines.js';
+import { TileField } from './vehicle/shield.js';
+import { gridFin, chine, flap, hingeCover, merge } from './vehicle/parts.js';
+import { createDetail } from './vehicle/detail.js';
+import { mulberry32 } from './materials.js';
 
 export const R = 4.5; // vehicle radius (9 m diameter)
-export const OLM_TOP = 18.0; // orbital launch mount table height
+export const OLM_TOP = 18.0; // booster base, on the clamps inside the mount (deck: 21.2)
 export const BOOSTER_H = 71.0; // Super Heavy, base to top of hot-stage ring
 export const SHIP_H = 50.3; // Ship, engine skirt to nose tip
 export const SHIP_BASE = OLM_TOP + BOOSTER_H; // 89.0
@@ -29,758 +34,324 @@ function mark(m, cast = true, recv = true) {
   return m;
 }
 
-function scaleUV(g, su, sv) {
-  const uv = g.attributes.uv;
-  if (uv) for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * su, uv.getY(i) * sv);
-  return g;
-}
-
-function box(w, h, d, mat) {
-  return new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
-}
-
 function cyl(rt, rb, h, seg, mat, open = false) {
   return new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg, 1, open), mat);
 }
 
-/* Merge pre-transformed geometries sharing one material into a single mesh. */
-function merged(geos, mat, name) {
-  const norm = geos.map((g) => (g.index ? g.toNonIndexed() : g));
-  const out = new THREE.Mesh(mergeGeometries(norm), mat);
-  out.name = name;
-  return mark(out);
-}
-
-/* Barrel section with weld-seam UVs (one texture tile per 1.83 m ring). */
-function barrel(y0, y1, r, mat, seg = 96, seam = 1.83, thetaStart = 0, thetaLen = TAU) {
-  const h = y1 - y0;
-  const g = new THREE.CylinderGeometry(r, r, h, seg, 1, true, thetaStart, thetaLen);
-  scaleUV(g, 1, h / seam);
-  const m = new THREE.Mesh(g, mat);
-  m.position.y = (y0 + y1) / 2;
-  return mark(m);
-}
-
-/* Tangent-ogive nose profile. r(y) and dr/dy for a nose starting at yBase. */
-function ogive(yBase, L, rBase) {
+/* Nose profile: tangent ogive with a rounded tip, L metres tall in all.
+ * r(y) and dr/dy for a nose starting at yBase. */
+const TIP_R = 0.75;
+function bluntOgive(yBase, H, rBase) {
+  const L = H + 0.59; // where the ogive would come to a point
+  const yc = yBase + H - TIP_R; // centre of the tip sphere
   const rho = (rBase * rBase + L * L) / (2 * rBase);
-  const rAt = (y) => {
+  const body = (y) => {
     const x = Math.min(Math.max(y - yBase, 0), L);
     return Math.max(Math.sqrt(Math.max(rho * rho - x * x, 0)) + rBase - rho, 0);
   };
+  const tip = (y) => (y < yc ? Infinity : Math.sqrt(Math.max(TIP_R * TIP_R - (y - yc) ** 2, 0)));
+  const rAt = (y) => Math.min(body(y), tip(y));
   const slopeAt = (y) => {
+    if (tip(y) < body(y)) return -(y - yc) / Math.max(tip(y), 1e-3);
     const x = Math.min(Math.max(y - yBase, 0), L);
-    const s = Math.sqrt(Math.max(rho * rho - x * x, 1e-6));
-    return -x / s;
+    return -x / Math.sqrt(Math.max(rho * rho - x * x, 1e-6));
   };
-  return { yBase, L, rBase, rAt, slopeAt, rho };
-}
-
-/* ---------------------------------------------------------------- engines */
-
-function heatTint(y, bellLen) {
-  const t = Math.min(1, Math.max(0, y / bellLen));
-  const stops = [
-    [0.0, '#c8ccd1'],
-    [0.34, '#d0ccc0'],
-    [0.52, '#c9b48e'],
-    [0.68, '#b092ae'],
-    [0.82, '#7d8cb4'],
-    [1.0, '#55627f'],
-  ];
-  let a = stops[0];
-  let b = stops[stops.length - 1];
-  for (let i = 0; i < stops.length - 1; i++) {
-    if (t >= stops[i][0] && t <= stops[i + 1][0]) {
-      a = stops[i];
-      b = stops[i + 1];
-      break;
-    }
-  }
-  const f = (t - a[0]) / Math.max(b[0] - a[0], 1e-6);
-  return new THREE.Color(a[1]).lerp(new THREE.Color(b[1]), f);
-}
-
-function makeEngine(MAT, exitR, bellLen, rich = true) {
-  const g = new THREE.Group();
-  const N = 26;
-  const rOf = (t) => 0.17 + (exitR - 0.17) * Math.pow(1 - t, 1.55);
-  const pts = [];
-  for (let i = 0; i <= N; i++) {
-    const t = i / N;
-    pts.push(new THREE.Vector2(rOf(t), t * bellLen));
-  }
-  const outerG = new THREE.LatheGeometry(pts, 56);
-  const pos = outerG.attributes.position;
-  const cols = new Float32Array(pos.count * 3);
-  const c = new THREE.Color();
-  for (let i = 0; i < pos.count; i++) {
-    c.copy(heatTint(pos.getY(i), bellLen));
-    cols[i * 3] = c.r;
-    cols[i * 3 + 1] = c.g;
-    cols[i * 3 + 2] = c.b;
-  }
-  outerG.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-  const outer = mark(new THREE.Mesh(outerG, MAT.nozzle));
-  g.add(outer);
-
-  // inner wall, darker and slightly offset
-  const innerPts = pts.map((p) => new THREE.Vector2(Math.max(p.x - 0.05, 0.02), p.y + 0.03));
-  const inner = new THREE.Mesh(new THREE.LatheGeometry(innerPts, 48), MAT.nozzleInner);
-  g.add(inner);
-
-  // exit lip
-  const lip = mark(new THREE.Mesh(new THREE.TorusGeometry(exitR - 0.012, 0.028, 6, 64), MAT.engine));
-  lip.rotation.x = Math.PI / 2;
-  lip.position.y = 0.01;
-  g.add(lip);
-
-  // throat + chamber
-  const throat = mark(cyl(0.195, 0.185, 0.16, 24, MAT.engine));
-  throat.position.y = bellLen + 0.02;
-  g.add(throat);
-
-  const chamber = mark(cyl(0.28, 0.2, 0.52, 24, MAT.darkSteel));
-  chamber.position.y = bellLen + 0.33;
-  g.add(chamber);
-
-  const dome = mark(new THREE.Mesh(new THREE.SphereGeometry(0.26, 20, 12, 0, TAU, 0, 1.6), MAT.engine));
-  dome.position.y = bellLen + 0.58;
-  g.add(dome);
-
-  if (rich) {
-    // twin turbopumps
-    for (const s of [-1, 1]) {
-      const tp = mark(cyl(0.15, 0.19, 0.44, 18, MAT.darkSteel));
-      tp.position.set(s * 0.32, bellLen + 0.34, s * 0.06);
-      tp.rotation.z = s * 0.16;
-      g.add(tp);
-      const cap = mark(cyl(0.11, 0.15, 0.1, 14, MAT.engine));
-      cap.position.set(s * 0.36, bellLen + 0.58, s * 0.06);
-      g.add(cap);
-      // feed line into the chamber
-      const pipe = mark(cyl(0.055, 0.055, 0.42, 10, MAT.greySteel));
-      pipe.position.set(s * 0.2, bellLen + 0.44, s * 0.1);
-      pipe.rotation.z = s * 0.9;
-      g.add(pipe);
-    }
-    // gimbal block
-    const gim = mark(box(0.3, 0.22, 0.3, MAT.darkSteel));
-    gim.position.y = bellLen + 0.72;
-    g.add(gim);
-    const pin = mark(cyl(0.085, 0.085, 0.46, 12, MAT.greySteel));
-    pin.rotation.z = Math.PI / 2;
-    pin.position.y = bellLen + 0.84;
-    g.add(pin);
-  }
-  return g;
-}
-
-/* --------------------------------------------------------------- grid fin */
-
-function makeGridFin(MAT) {
-  const g = new THREE.Group();
-  const W = 2.55;
-  const H = 4.5;
-  const T = 0.34;
-  const bar = 0.045;
-
-  for (let i = 0; i <= 8; i++) {
-    const x = (i / 8) * W;
-    const m = mark(box(bar, H, T, MAT.structure));
-    m.position.set(x, 0, 0);
-    g.add(m);
-  }
-  for (let j = 0; j <= 9; j++) {
-    const y = -H / 2 + (j / 9) * H;
-    const m = mark(box(W, bar, T, MAT.structure));
-    m.position.set(W / 2, y, 0);
-    g.add(m);
-  }
-  // perimeter frame
-  const frame = [
-    [W, 0.17, 0, -H / 2],
-    [W, 0.17, 0, H / 2],
-    [0.17, H, 0, 0],
-  ];
-  const f1 = mark(box(W + 0.1, 0.17, T + 0.06, MAT.structure));
-  f1.position.set(W / 2, -H / 2, 0);
-  g.add(f1);
-  const f2 = f1.clone();
-  f2.position.y = H / 2;
-  g.add(f2);
-  const f3 = mark(box(0.17, H, T + 0.06, MAT.structure));
-  f3.position.set(0, 0, 0);
-  g.add(f3);
-  const f4 = f3.clone();
-  f4.position.x = W;
-  g.add(f4);
-  void frame;
-  return g;
-}
-
-/* ------------------------------------------------------------- heat shield */
-
-function tileField(group, MAT, rng, opts) {
-  const { yStart, yEnd, rAt, slopeAt, azHalf, hexR = 0.168 } = opts;
-  const dx = Math.sqrt(3) * hexR;
-  const ds = 1.5 * hexR;
-
-  const items = [];
-  const pos = new THREE.Vector3();
-  const nrm = new THREE.Vector3();
-  const up = new THREE.Vector3(0, 1, 0);
-  const q = new THREE.Quaternion();
-  const qs = new THREE.Quaternion();
-  const scl = new THREE.Vector3(1, 1, 1);
-  const m4 = new THREE.Matrix4();
-
-  let y = yStart;
-  let row = 0;
-  while (y <= yEnd) {
-    const r = rAt(y);
-    if (r < 0.55) break;
-    const arc = 2 * azHalf * r;
-    const n = Math.floor(arc / dx);
-    if (n < 3) break;
-    const dTh = (2 * azHalf) / n;
-    const off = row % 2 ? dTh * 0.5 : 0;
-    const sl = slopeAt ? slopeAt(y) : 0;
-
-    for (let i = 0; i < n; i++) {
-      const th = -azHalf + off + i * dTh + dTh * 0.5;
-      if (Math.abs(th) > azHalf * 0.99) continue;
-      // a few positions ship with the tile missing — bare tank wall shows
-      if (rng() < 0.007) continue;
-      const st = Math.sin(th);
-      const ct = Math.cos(th);
-      pos.set(r * st, y, r * ct);
-      nrm.set(st, -sl, ct).normalize();
-      pos.addScaledVector(nrm, 0.042);
-      // a touch of build tolerance so the skin does not read as a perfect grid
-      pos.x += (rng() - 0.5) * 0.004;
-      pos.y += (rng() - 0.5) * 0.004;
-      pos.z += (rng() - 0.5) * 0.004;
-      q.setFromUnitVectors(up, nrm);
-      qs.setFromAxisAngle(up, (rng() - 0.5) * 0.03);
-      q.multiply(qs);
-      m4.compose(pos, q, scl);
-      items.push(m4.clone());
-    }
-    y += ds / Math.sqrt(1 + sl * sl);
-    row++;
-  }
-
-  const geo = new THREE.CylinderGeometry(hexR * 0.995, hexR * 0.975, 0.028, 6, 1);
-  const mesh = new THREE.InstancedMesh(geo, MAT.tile, items.length);
-  mesh.name = "tileGeo";
-  mesh.instanceMatrix.setUsage(THREE.StaticDrawUsage);
-
-  const col = new THREE.Color();
-  const base = new THREE.Color('#313338'); // flight tiles: black that still reads under AgX
-  const greyTile = new THREE.Color('#3c3d41'); // replacement tiles
-  const scorch = new THREE.Color('#7a5230'); // coppery re-entry staining
-  for (let i = 0; i < items.length; i++) {
-    mesh.setMatrixAt(i, items[i]);
-    const roll = rng();
-    if (roll < 0.02) {
-      col.copy(greyTile);
-    } else {
-      const v = 0.75 + rng() * 0.5;
-      col.setRGB(base.r * v, base.g * v, base.b * v);
-      // a few tiles already show re-entry scorching
-      if (roll > 0.99) col.lerp(scorch, 0.15 + rng() * 0.2);
-    }
-    mesh.setColorAt(i, col);
-  }
-  mesh.instanceMatrix.needsUpdate = true;
-  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  group.add(mesh);
-  return mesh;
+  return { rAt, slopeAt };
 }
 
 /* ------------------------------------------------------------------ booster */
 
-function buildBooster(MAT, rng) {
-  const g = new THREE.Group();
-  const base = 0;
-  const top = BOOSTER_H; // 71
-  const hotBottom = 68.6;
+const at = (r, azDeg, y) => new THREE.Vector3(r * Math.sin(azDeg * D2R), y, r * Math.cos(azDeg * D2R));
 
-  // ---- engine skirt and tank barrel
-  g.add(barrel(base - 0.02, 2.5, 4.515, MAT.hull));
-  g.add(barrel(2.5, hotBottom, R, MAT.hull));
-  const skirtLip = mark(new THREE.Mesh(new THREE.TorusGeometry(4.5, 0.055, 6, 96), MAT.structure));
-  skirtLip.rotation.x = Math.PI / 2;
-  skirtLip.position.y = 0.04;
-  g.add(skirtLip);
+/* Holder on the hull at an azimuth: local +X points outward. */
+function mount(parent, azDeg, r, y, child) {
+  const h = new THREE.Group();
+  h.position.copy(at(r, azDeg, y));
+  h.rotation.y = azDeg * D2R - Math.PI / 2;
+  if (child) h.add(child);
+  parent.add(h);
+  return h;
+}
 
-  // ---- engine section stiffeners
+/* Engine bay: wall, thrust structure and a closeout above the engines, so
+ * looking up the skirt never shows an empty tube. */
+function engineBay(g, MAT, top, rings) {
+  const wall = mark(cyl(R - 0.04, R - 0.04, top, 96, MAT.bayWall, true), false);
+  wall.position.y = top / 2;
+  g.add(wall);
+  const deck = mark(cyl(R - 0.04, R - 0.04, 0.1, 96, MAT.bayWall), false);
+  deck.position.y = top;
+  g.add(deck);
+  const geos = [];
   for (let i = 0; i < 24; i++) {
-    const a = (i / 24) * TAU + 0.13;
-    const r = box(0.075, 3.1, 0.05, MAT.structure);
-    r.position.set((R + 0.02) * Math.sin(a), 1.6, (R + 0.02) * Math.cos(a));
-    r.rotation.y = a;
-    g.add(mark(r));
+    const b = new THREE.BoxGeometry(0.06, top - 0.2, 0.16);
+    b.translate(0, top / 2, R - 0.12);
+    b.rotateY((i / 24) * TAU);
+    geos.push(b);
   }
-
-  // ---- hot-stage ring: two bands joined by a vent band of vertical slots
-  // (flight reference: dozens of thin bars, not a few chunky posts)
-  const hsTop = top;
-  g.add(barrel(hotBottom, hotBottom + 0.5, 4.5, MAT.structure));
-  g.add(barrel(hsTop - 0.45, hsTop, 4.5, MAT.structure));
-  for (let i = 0; i < 66; i++) {
-    const a = (i / 66) * TAU;
-    const p = box(0.14, hsTop - hotBottom - 0.95, 0.3, MAT.structure);
-    p.position.set(4.36 * Math.sin(a), (hsTop + hotBottom) / 2, 4.36 * Math.cos(a));
-    p.rotation.y = a;
-    g.add(mark(p));
+  for (const [n, r] of rings) {
+    if (n < 6) continue;
+    const t = new THREE.TorusGeometry(r, 0.11, 8, 96);
+    t.rotateX(Math.PI / 2);
+    t.translate(0, top - 0.2, 0);
+    geos.push(t);
   }
-  // dark interior so the ring does not read as see-through
-  const inner = mark(cyl(4.16, 4.16, hsTop - hotBottom, 64, MAT.engineDark, true));
-  inner.position.y = (hsTop + hotBottom) / 2;
-  g.add(inner);
-  const rim = mark(new THREE.Mesh(new THREE.TorusGeometry(4.5, 0.07, 8, 96), MAT.structure));
-  rim.rotation.x = Math.PI / 2;
-  rim.position.y = hsTop - 0.02;
-  g.add(rim);
-
-  // ---- grid fins + actuator fairings
-  for (let i = 0; i < 4; i++) {
-    const a = (45 + i * 90) * D2R;
-    const fair = box(1.5, 3.4, 0.75, MAT.structure);
-    fair.position.set((R + 0.2) * Math.sin(a), 64.4, (R + 0.2) * Math.cos(a));
-    fair.rotation.y = a;
-    g.add(mark(fair));
-    const collar = mark(cyl(0.42, 0.5, 0.9, 16, MAT.darkSteel));
-    collar.position.set((R + 0.05) * Math.sin(a), 67.2, (R + 0.05) * Math.cos(a));
-    g.add(collar);
-
-    const fin = makeGridFin(MAT);
-    const holder = new THREE.Group();
-    holder.position.set(4.5 * Math.sin(a), 64.6, 4.5 * Math.cos(a));
-    holder.rotation.y = a - Math.PI / 2; // local +X points radially outward
-    holder.add(fin);
-    g.add(holder);
+  g.add(merge(geos, MAT.darkSteel, 'ThrustStructure'));
+  // tank dome and the propellant lines down to each ring
+  const feed = [new THREE.SphereGeometry(R - 0.3, 48, 10, 0, TAU, 0, Math.PI / 2).scale(1, -0.18, 1).translate(0, top, 0)];
+  for (let i = 0; i < 12; i++) {
+    const p = new THREE.CylinderGeometry(0.07, 0.07, 2.6, 12);
+    p.rotateX(Math.PI / 2 + 0.16);
+    p.translate(0, top - 0.75, 2.3);
+    feed.push(p.rotateY((i / 12) * TAU));
   }
+  feed.push(new THREE.TorusGeometry(1.0, 0.13, 12, 48).rotateX(Math.PI / 2).translate(0, top - 0.95, 0));
+  g.add(merge(feed, MAT.bayWall, 'FeedLines'));
+  const lip = mark(new THREE.Mesh(new THREE.TorusGeometry(R, 0.05, 10, 128), MAT.fitting));
+  lip.rotation.x = Math.PI / 2;
+  lip.position.y = 0.04;
+  g.add(lip);
+}
 
-  // ---- main raceway (leeward) plus two conduits
-  const race = box(0.78, 64.4, 0.3, MAT.structure);
-  race.position.set(0, 2.8 + 32.2, R + 0.13);
-  const raceG = new THREE.Group();
-  raceG.rotation.y = Math.PI;
-  raceG.add(mark(race));
-  for (let i = 0; i < 21; i++) {
-    const y = 5 + i * 3.0;
-    const c = box(0.9, 0.16, 0.42, MAT.darkSteel);
-    c.position.set(0, y, R + 0.16);
-    raceG.add(mark(c));
-  }
-  g.add(raceG);
-
-  for (const az of [158, 202]) {
-    const a = az * D2R;
-    const pipe = mark(cyl(0.075, 0.075, 62, 10, MAT.greySteel));
-    pipe.position.set((R + 0.1) * Math.sin(a), 34, (R + 0.1) * Math.cos(a));
-    g.add(pipe);
-  }
-
-  // ---- access panels, vents, umbilical plate
-  const plates = [
-    [102, 58, 1.5, 2.2, 0.1],
-    [104, 33, 1.1, 1.6, 0.1],
-    [250, 20, 1.7, 1.2, 0.1],
-    [286, 47, 1.2, 1.9, 0.1],
-  ];
-  for (const [az, y, w, h, d] of plates) {
-    const a = az * D2R;
-    const p = box(w, h, d, MAT.darkSteel);
-    p.position.set((R + 0.02) * Math.sin(a), y, (R + 0.02) * Math.cos(a));
-    p.rotation.y = a;
-    g.add(mark(p));
-  }
-  for (const [az, y] of [[120, 66], [300, 66], [75, 12]]) {
-    const a = az * D2R;
-    const hood = box(0.9, 0.55, 0.5, MAT.darkSteel);
-    hood.position.set((R + 0.1) * Math.sin(a), y, (R + 0.1) * Math.cos(a));
-    hood.rotation.y = a;
-    g.add(mark(hood));
-  }
-
-  // ---- 33 Raptors: 3 gimbaling centre, 10 mid, 20 outer
-  const rings = [
-    { n: 3, r: 0.98, tilt: true },
-    { n: 10, r: 2.36, tilt: false },
-    { n: 20, r: 3.44, tilt: false },
-  ];
-  const boosterEngine = makeEngine(MAT, 0.62, 2.12, false);
-  for (const ring of rings) {
-    for (let i = 0; i < ring.n; i++) {
-      const a = (i / ring.n) * TAU + (ring.n === 3 ? Math.PI / 2 : 0.12);
-      const e = boosterEngine.clone();
-      e.position.set(ring.r * Math.sin(a), 0.02, ring.r * Math.cos(a));
-      if (ring.tilt) {
-        e.rotation.z = 0.035 * Math.cos(a);
-        e.rotation.x = -0.035 * Math.sin(a);
-      }
-      e.rotation.y = a;
-      g.add(e);
+/* rings: [count, radius, start angle, type, steers] — same as fx/index.js */
+function engineSet(g, rings) {
+  const gimbals = [];
+  const bodies = [];
+  for (const [n, r, start, type, steers] of rings) {
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * TAU + start;
+      const e = makeRaptor(type, a + Math.PI);
+      e.group.position.set(r * Math.sin(a), 0.02, r * Math.cos(a));
+      g.add(e.group);
+      bodies.push(e.body);
+      if (steers) gimbals.push({ obj: e.group, base: e.group.rotation.clone() });
     }
   }
-  void rng;
-  return g;
+  return { gimbals, bodies };
+}
+
+function buildBooster(MAT) {
+  const g = new THREE.Group();
+  const top = BOOSTER_H; // 71
+  const hotBottom = 69.2; // vented ring is 1.8 m tall
+
+  g.add(hullBarrel(0, hotBottom, R, MAT.hull));
+
+  // ---- aft section: stiffeners and the eighteen engine bay vents
+  const ribs = [];
+  for (let i = 0; i < 72; i++) {
+    const b = new THREE.BoxGeometry(0.05, 2.5, 0.05);
+    b.translate(0, 1.55, R + 0.02);
+    b.rotateY(((i + 0.5) / 72) * TAU);
+    ribs.push(b);
+  }
+  for (let i = 0; i < 18; i++) {
+    const v = new THREE.CylinderGeometry(0.17, 0.2, 0.14, 20);
+    v.rotateX(Math.PI / 2);
+    v.translate(0, 3.35, R + 0.05);
+    v.rotateY((i / 18) * TAU);
+    ribs.push(v);
+  }
+  g.add(merge(ribs, MAT.fitting, 'AftRibs'));
+
+  // ---- vented hot-staging ring over a shield dome
+  const hs = [];
+  for (const [y, h] of [[hotBottom + 0.16, 0.32], [top - 0.14, 0.28]]) {
+    const b = new THREE.CylinderGeometry(R + 0.03, R + 0.03, h, 128, 1, true);
+    b.translate(0, y, 0);
+    hs.push(b);
+    for (const e of [-h / 2, h / 2]) {
+      const t = new THREE.TorusGeometry(R + 0.02, 0.028, 6, 128);
+      t.rotateX(Math.PI / 2);
+      t.translate(0, y + e, 0);
+      hs.push(t);
+    }
+  }
+  for (let i = 0; i < 72; i++) {
+    const b = new THREE.BoxGeometry(0.13, top - hotBottom - 0.55, 0.22);
+    b.translate(0, (top + hotBottom) / 2, R - 0.09);
+    b.rotateY((i / 72) * TAU);
+    hs.push(b);
+  }
+  g.add(merge(hs, MAT.fitting, 'HotStageRing'));
+  const dome = mark(new THREE.Mesh(new THREE.SphereGeometry(R - 0.25, 64, 16, 0, TAU, 0, Math.PI / 2), MAT.bayWall));
+  dome.scale.y = 0.3;
+  dome.position.y = hotBottom + 0.1;
+  g.add(dome);
+
+  // ---- four grid fins, lattice open to the airflow, with catch pins between
+  const fin = gridFin(MAT.finSteel);
+  for (let i = 0; i < 4; i++) {
+    const az = 45 + i * 90;
+    const h = mount(g, az, R, 65.2, fin.clone());
+    h.name = `GridFin${i + 1}`;
+    mount(g, az, R - 0.02, 65.9, chine(MAT.fitting, 'FinActuator', 2.0, 1.05, 0.34, 0.9));
+  }
+  const pins = [];
+  for (const az of [90, 270]) {
+    const plate = new THREE.BoxGeometry(1.0, 1.0, 0.1);
+    plate.translate(0, 67.4, R + 0.03);
+    const pin = new THREE.CylinderGeometry(0.17, 0.24, 0.5, 24);
+    pin.rotateX(Math.PI / 2);
+    pin.translate(0, 67.4, R + 0.28);
+    const cap = new THREE.CylinderGeometry(0.26, 0.26, 0.07, 24);
+    cap.rotateX(Math.PI / 2);
+    cap.translate(0, 67.4, R + 0.53);
+    for (const q of [plate, pin, cap]) pins.push(q.rotateY(az * D2R));
+  }
+  g.add(merge(pins, MAT.fitting, 'CatchPins'));
+
+  // ---- four chines over the liquid oxygen tank, raceway up the leeward side
+  for (const az of [35, 145, 215, 325]) mount(g, az, R, 4.2, chine(MAT.fitting, 'Chine', 23, 1.35, 0.52, 3.2));
+  mount(g, 180, R, 3.9, chine(MAT.fitting, 'Raceway', 61.5, 0.72, 0.24, 0.8));
+  const fit = [];
+  for (let y = 5; y < 64; y += 1.83) {
+    const c = new THREE.BoxGeometry(0.82, 0.07, 0.31);
+    c.translate(0, y, -(R + 0.11));
+    fit.push(c);
+  }
+  for (const az of [166, 194]) {
+    const p = new THREE.CylinderGeometry(0.05, 0.05, 59, 12);
+    p.translate(0, 34, R + 0.09);
+    fit.push(p.rotateY(az * D2R));
+    for (let y = 6; y < 63; y += 3.66) {
+      const c = new THREE.BoxGeometry(0.2, 0.12, 0.14);
+      c.translate(0, y, R + 0.06);
+      fit.push(c.rotateY(az * D2R));
+    }
+  }
+  // tank and interstage vents
+  for (const [az, y] of [[0, 68], [90, 65.2], [180, 68], [270, 65.2], [60, 37.6], [240, 37.6]]) {
+    const v = new THREE.CylinderGeometry(0.2, 0.27, 0.24, 24, 1, true);
+    v.rotateX(Math.PI / 2);
+    v.translate(0, y, R + 0.1);
+    fit.push(v.rotateY(az * D2R));
+  }
+  g.add(merge(fit, MAT.fitting, 'BoosterFittings'));
+
+  // ---- 33 Raptors: 3 and 10 steer, the outer 20 are fixed
+  const rings = [[3, 0.98, Math.PI / 2, 'sea', true], [10, 2.36, 0.12, 'sea', true], [20, 3.44, 0.12, 'sea', false]];
+  engineBay(g, MAT, 4.1, rings);
+  const { gimbals, bodies } = engineSet(g, rings);
+
+  const frost = [film('BoosterFrost', 3.9, 38.6, R + 0.012, MAT.boosterFrost), film('BoosterFrost', 40.2, 63.4, R + 0.012, MAT.boosterFrost)];
+  const soot = [film('BoosterSoot', 0.05, 38, R + 0.009, MAT.boosterSoot)];
+  g.add(...frost, ...soot);
+  Object.assign(g.userData, { gimbals });
+  return { group: g, bodies, frost, soot };
 }
 
 /* --------------------------------------------------------------------- ship */
 
-function buildShip(MAT, rng) {
+const TILE_HALF = 87 * D2R; // the shield wraps this far to each side of +Z
+
+export function buildShip(MAT, rng) {
   const g = new THREE.Group();
-  const skirtTop = 2.0;
   const noseBase = 35.7;
   const L = SHIP_H - noseBase; // 14.6
-  const nose = ogive(noseBase, L, R);
+  const nose = bluntOgive(noseBase, L, R);
 
-  g.add(barrel(-0.02, skirtTop, 4.52, MAT.hull));
-  g.add(barrel(skirtTop, noseBase, R, MAT.hull));
-
-  // nose cone
-  const pts = [];
-  const N = 72;
+  // full steel hull; the tiles sit on it
+  g.add(hullBarrel(0, noseBase, R, MAT.hull));
+  const profile = [];
+  const N = 90;
   for (let i = 0; i <= N; i++) {
-    const y = noseBase + (i / N) * L;
-    pts.push(new THREE.Vector2(Math.max(nose.rAt(y), 0.012), y));
+    const y = noseBase + L * (1 - (1 - i / N) ** 1.6); // finer steps towards the tip
+    profile.push(new THREE.Vector2(Math.max(nose.rAt(y), 0.012), y));
   }
-  const noseG = new THREE.LatheGeometry(pts, 110);
-  scaleUV(noseG, 1, L / 1.83);
+  const noseG = new THREE.LatheGeometry(profile, 128);
+  {
+    const { uv } = noseG.attributes;
+    let len = noseBase;
+    const run = profile.map((p, i) => (i ? (len += p.distanceTo(profile[i - 1])) : len));
+    for (let i = 0; i < uv.count; i++) uv.setY(i, run[i % (N + 1)] / SKIN_H);
+  }
   g.add(mark(new THREE.Mesh(noseG, MAT.hull)));
 
-  // engine skirt stiffeners + base ring
-  for (let i = 0; i < 18; i++) {
-    const a = (i / 18) * TAU + 0.1;
-    const r = box(0.07, 2.4, 0.05, MAT.structure);
-    r.position.set((R + 0.02) * Math.sin(a), 1.1, (R + 0.02) * Math.cos(a));
-    r.rotation.y = a;
-    g.add(mark(r));
-  }
-
-  // ---- heat shield: dark backing + ~8k conformal tiles
-  const azHalf = 87 * D2R;
-  const backing = new THREE.Mesh(
-    new THREE.CylinderGeometry(R + 0.004, R + 0.004, noseBase - 2.2, 96, 1, true, -azHalf, 2 * azHalf),
-    MAT.tileBacking
-  );
-  backing.position.y = (noseBase + 2.2) / 2;
-  g.add(backing);
-
-  const noseBacking = new THREE.Mesh(
-    new THREE.LatheGeometry(
-      pts.filter((p) => p.y >= noseBase).map((p) => new THREE.Vector2(p.x + 0.004, p.y)),
-      96,
-      -azHalf,
-      2 * azHalf
-    ),
-    MAT.tileBacking
-  );
-  g.add(noseBacking);
-
-  const t1 = tileField(g, MAT, rng, {
-    yStart: 2.25,
-    yEnd: noseBase,
-    rAt: () => R,
-    slopeAt: null,
-    azHalf,
-  });
-  const t2 = tileField(g, MAT, rng, {
-    yStart: noseBase,
-    yEnd: SHIP_H - 0.15,
-    rAt: nose.rAt,
-    slopeAt: nose.slopeAt,
-    azHalf,
-  });
-
-  // ---- distance LOD: the same tile field as a mipmapped texture shell.
-  // Real tile geometry aliases into noise once a tile is under ~4 px, so wide
-  // shots use this and only close-ups switch the instanced tiles back on.
-  const shell = new THREE.Group();
-  shell.name = "tileShell";
-  const bodyArc = 2 * azHalf * R;
-  const bodyH = noseBase - 2.2;
-  const shellBodyGeo = new THREE.CylinderGeometry(
-    R + 0.055,
-    R + 0.055,
-    bodyH,
-    96,
-    1,
-    true,
-    -azHalf,
-    2 * azHalf
-  );
-  scaleUV(shellBodyGeo, bodyArc / HEX_PATCH.w, bodyH / HEX_PATCH.h);
-  const shellBody = new THREE.Mesh(shellBodyGeo, MAT.tileFar);
-  shellBody.name = "tileShell";
-  shellBody.position.y = (noseBase + 2.2) / 2;
-  shell.add(mark(shellBody));
-
-  const nosePts = pts.filter((p) => p.y >= noseBase).map((p) => new THREE.Vector2(p.x + 0.055, p.y));
-  let arcLen = 0;
-  for (let i = 1; i < nosePts.length; i++) {
-    arcLen += Math.hypot(nosePts[i].x - nosePts[i - 1].x, nosePts[i].y - nosePts[i - 1].y);
-  }
-  const shellNoseGeo = new THREE.LatheGeometry(nosePts, 96, -azHalf, 2 * azHalf);
-  scaleUV(shellNoseGeo, (2 * azHalf * R) / HEX_PATCH.w, arcLen / HEX_PATCH.h);
-  const shellNose = mark(new THREE.Mesh(shellNoseGeo, MAT.tileFar));
-  shellNose.name = "tileShell";
-  shell.add(shellNose);
-
-  g.add(shell);
-  t1.visible = false;
-  t2.visible = false;
-
-  // tile field edge trims
-  for (const s of [-1, 1]) {
-    const a = s * azHalf;
-    const trim = box(0.09, noseBase - 2.2, 0.16, MAT.blanket);
-    trim.position.set((R + 0.05) * Math.sin(a), (noseBase + 2.2) / 2, (R + 0.05) * Math.cos(a));
-    trim.rotation.y = a;
-    g.add(mark(trim));
-  }
-
-  // ---- flaps: broad face fore/aft, plate extends radially outward
-  function flap(azDeg, yc, chord, len) {
-    const a = azDeg * D2R;
-    const shape = new THREE.Shape();
-    const ch = chord / 2;
-    shape.moveTo(0.02, -ch);
-    shape.lineTo(len * 0.9, -ch * 0.76);
-    shape.quadraticCurveTo(len, -ch * 0.74, len, -ch * 0.5);
-    shape.lineTo(len, ch * 0.5);
-    shape.quadraticCurveTo(len, ch * 0.74, len * 0.9, ch * 0.76);
-    shape.lineTo(0.02, ch);
-    shape.closePath();
-    const geo = new THREE.ExtrudeGeometry(shape, {
-      depth: 0.2,
-      bevelEnabled: true,
-      bevelThickness: 0.07,
-      bevelSize: 0.075,
-      bevelSegments: 2,
-      curveSegments: 10,
-    });
-    geo.translate(0, 0, -0.1);
-    // broad faces face windward/leeward: windward side is black tile, the
-    // leeward face and edges stay bare steel (ExtrudeGeometry mat index 0 =
-    // the two flat faces)
-    const m = mark(new THREE.Mesh(geo, [MAT.tileFar, MAT.hull]));
-    const holder = new THREE.Group();
-    holder.position.set(R * Math.sin(a), yc, R * Math.cos(a));
-    holder.rotation.y = a - Math.PI / 2;
-    holder.add(m);
-    g.add(holder);
-
-    // hinge fairing + root shield
-    const hinge = box(0.42, chord * 0.92, 0.62, MAT.structure);
-    hinge.position.set((R + 0.12) * Math.sin(a), yc, (R + 0.12) * Math.cos(a));
-    hinge.rotation.y = a;
-    g.add(mark(hinge));
-    const blanket = box(0.1, chord * 1.06, 1.5, MAT.blanket);
-    blanket.position.set((R + 0.02) * Math.sin(a), yc, (R + 0.02) * Math.cos(a));
-    blanket.rotation.y = a;
-    g.add(mark(blanket));
-  }
-  flap(90, 7.2, 6.2, 4.05);
-  flap(-90, 7.2, 6.2, 4.05);
-  flap(90, 36.6, 5.0, 3.5);
-  flap(-90, 36.6, 5.0, 3.5);
-
-  // ---- nose thrusters / vents
-  for (const az of [104, -104]) {
-    const a = az * D2R;
-    const rr = nose.rAt(44.2);
-    const pod = mark(cyl(0.26, 0.3, 0.8, 14, MAT.darkSteel));
-    pod.position.set((rr - 0.1) * Math.sin(a), 44.2, (rr - 0.1) * Math.cos(a));
-    pod.rotation.z = Math.PI / 2;
-    pod.rotation.y = a;
-    g.add(pod);
-  }
-
-  // ---- leeward conduit + hatch details
-  const a0 = Math.PI;
-  const pipe = mark(cyl(0.09, 0.09, 30, 10, MAT.greySteel));
-  pipe.position.set((R + 0.08) * Math.sin(a0), 19, (R + 0.08) * Math.cos(a0));
-  g.add(pipe);
-
-  // ---- six engines: 3 sea level (centre) + 3 vacuum (outer)
-  const sl = makeEngine(MAT, 0.62, 1.95, true);
-  for (let i = 0; i < 3; i++) {
-    const a = (i / 3) * TAU + Math.PI / 2;
-    const e = sl.clone();
-    e.position.set(1.45 * Math.sin(a), 0.02, 1.45 * Math.cos(a));
-    e.rotation.z = 0.03 * Math.cos(a);
-    g.add(e);
-  }
-  const vac = makeEngine(MAT, 1.15, 3.15, true);
-  for (let i = 0; i < 3; i++) {
-    const a = (i / 3) * TAU - Math.PI / 2;
-    const e = vac.clone();
-    e.position.set(2.55 * Math.sin(a), 0.02, 2.55 * Math.cos(a));
-    e.rotation.y = a;
-    g.add(e);
-  }
-
-  const baseRing = mark(new THREE.Mesh(new THREE.TorusGeometry(4.5, 0.05, 6, 96), MAT.structure));
-  baseRing.rotation.x = Math.PI / 2;
-  baseRing.position.y = 0.04;
-  g.add(baseRing);
-
-  return { group: g, tiles: t1.count + t2.count, tileMeshes: [t1, t2], tileShell: shell };
-}
-
-/* ------------------------------------------------------------ launch mount */
-
-function buildOLM(MAT) {
-  const g = new THREE.Group();
-  const top = OLM_TOP;
-  const thick = 2.5;
-
-  // concrete plinth
-  const plinth = mark(cyl(17.5, 18.5, 1.2, 6, MAT.blast));
-  plinth.position.y = 0.6;
-  g.add(plinth);
-
-  // hexagonal steel table with a circular throat
-  const hexR = 11.6;
-  const shape = new THREE.Shape();
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * TAU + Math.PI / 6;
-    const x = hexR * Math.cos(a);
-    const y = hexR * Math.sin(a);
-    if (i === 0) shape.moveTo(x, y);
-    else shape.lineTo(x, y);
-  }
-  shape.closePath();
-  const hole = new THREE.Path();
-  hole.absarc(0, 0, 7.55, 0, TAU, true);
-  shape.holes.push(hole);
-  const tableGeo = new THREE.ExtrudeGeometry(shape, {
-    depth: thick,
-    bevelEnabled: true,
-    bevelThickness: 0.12,
-    bevelSize: 0.12,
-    bevelSegments: 2,
-    curveSegments: 48,
-  });
-  const table = mark(new THREE.Mesh(tableGeo, MAT.structure));
-  table.rotation.x = -Math.PI / 2;
-  table.position.y = top - thick;
-  g.add(table);
-
-  // table top ring + vehicle support cradle
-  const ring = mark(cyl(11.75, 11.75, 0.3, 6, MAT.structure, true));
-  ring.position.y = top - 0.15;
-  g.add(ring);
-  const cradle = mark(cyl(5.35, 5.1, 0.9, 64, MAT.structure, true));
-  cradle.position.y = top - 0.45;
-  g.add(cradle);
-
-  // 20 hold-down clamps around the support ring (photo ref: pairs of chunky
-  // jaws every few degrees — they let go at T-0)
-  const clamps = [];
-  for (let i = 0; i < 20; i++) {
-    const a = (i / 20) * TAU + 0.13;
-    const c = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.8, 0.62), MAT.darkSteel);
-    c.position.set(5.75 * Math.cos(a), top - 0.3, 5.75 * Math.sin(a));
-    c.rotation.y = -a;
-    c.updateMatrix();
-    clamps.push(c.geometry.clone().applyMatrix4(c.matrix));
-    const jaw = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.5, 0.5), MAT.greySteel);
-    jaw.position.set((5.75 + 0.42) * Math.cos(a), top + 0.05, (5.75 + 0.42) * Math.sin(a));
-    jaw.rotation.y = -a;
-    jaw.updateMatrix();
-    clamps.push(jaw.geometry.clone().applyMatrix4(jaw.matrix));
-  }
-  g.add(merged(clamps, MAT.darkSteel, 'holddownClamps'));
-
-  // six legs + bracing
-  const legTopR = 10.4;
-  const legBotR = 13.2;
-  const legTopY = top - thick;
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * TAU + Math.PI / 6;
-    const p0 = new THREE.Vector3(legTopR * Math.cos(a), legTopY, legTopR * Math.sin(a));
-    const p1 = new THREE.Vector3(legBotR * Math.cos(a), 1.0, legBotR * Math.sin(a));
-    const mid = p0.clone().add(p1).multiplyScalar(0.5);
-    const dir = p1.clone().sub(p0);
-    const len = dir.length();
-    const leg = mark(box(2.0, len, 2.0, MAT.structure));
-    leg.position.copy(mid);
-    leg.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
-    g.add(leg);
-    // foot
-    const foot = mark(box(2.9, 0.8, 2.9, MAT.structure));
-    foot.position.set(p1.x, 1.0, p1.z);
-    g.add(foot);
-    // knee brace back to the table centre
-    const kp0 = new THREE.Vector3(legTopR * 0.55 * Math.cos(a), top - thick - 0.6, legTopR * 0.55 * Math.sin(a));
-    const kp1 = new THREE.Vector3(p1.x, 6.2, p1.z);
-    const kmid = kp0.clone().add(kp1).multiplyScalar(0.5);
-    const kd = kp1.clone().sub(kp0);
-    const knee = mark(box(0.7, 0.7, kd.length(), MAT.structure));
-    knee.position.copy(kmid);
-    knee.lookAt(kp1);
-    g.add(knee);
-  }
-
-  // flame bucket under the table
-  const bucket = mark(cyl(8.3, 4.6, 7.4, 44, MAT.darkSteel, true));
-  bucket.position.y = 4.9;
-  g.add(bucket);
-  const bucketBase = mark(cyl(4.7, 5.6, 1.0, 44, MAT.darkSteel));
-  bucketBase.position.y = 0.9;
-  g.add(bucketBase);
-  // horizontal bracing rings between legs
-  for (const [yy, rr] of [[6.0, 12.0], [11.6, 11.1]]) {
-    for (let i = 0; i < 6; i++) {
-      const a0 = (i / 6) * TAU + Math.PI / 6 + 0.06;
-      const a1 = ((i + 1) / 6) * TAU + Math.PI / 6 - 0.06;
-      const p0 = new THREE.Vector3(rr * Math.cos(a0), yy, rr * Math.sin(a0));
-      const p1 = new THREE.Vector3(rr * Math.cos(a1), yy, rr * Math.sin(a1));
-      const mid = p0.clone().add(p1).multiplyScalar(0.5);
-      const dir = p1.clone().sub(p0);
-      const br = mark(box(0.5, 0.5, dir.length(), MAT.structure));
-      br.position.copy(mid);
-      br.lookAt(p1);
-      g.add(br);
+  // ---- felt backing under the tiles, seen only in the gaps between them
+  const tileTop = SHIP_H - 0.35;
+  const backed = (out, mat, name) => {
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(R + out, R + out, noseBase - 0.5, 128, 1, true, -TILE_HALF, 2 * TILE_HALF), mat);
+    body.position.y = (noseBase + 0.5) / 2;
+    const cone = new THREE.Mesh(new THREE.LatheGeometry(profile.map((p) => new THREE.Vector2(p.x + out, p.y)), 128, -TILE_HALF, 2 * TILE_HALF), mat);
+    for (const m of [body, cone]) {
+      m.name = name;
+      m.receiveShadow = true;
     }
-  }
-  // deluge manifold
-  const del = mark(new THREE.Mesh(new THREE.TorusGeometry(8.6, 0.42, 8, 64), MAT.darkSteel));
-  del.rotation.x = Math.PI / 2;
-  del.position.y = 14.2;
-  g.add(del);
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * TAU;
-    const nozzle = mark(cyl(0.14, 0.22, 0.7, 10, MAT.darkSteel));
-    nozzle.position.set(8.6 * Math.cos(a), 13.7, 8.6 * Math.sin(a));
-    g.add(nozzle);
-  }
+    return [body, cone];
+  };
+  g.add(...backed(0.006, MAT.tileBacking, 'TileBacking'));
 
-  // hold-down clamps at the cradle
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * TAU + Math.PI / 6;
-    const cl = new THREE.Group();
-    const body = mark(box(1.0, 1.5, 1.0, MAT.darkSteel));
-    body.position.y = 0.6;
-    cl.add(body);
-    const arm = mark(box(0.5, 0.5, 1.5, MAT.darkSteel));
-    arm.position.set(0, 1.15, -0.55);
-    cl.add(arm);
-    cl.position.set(5.6 * Math.cos(a), top - 0.1, 5.6 * Math.sin(a));
-    cl.rotation.y = -a + Math.PI / 2;
-    g.add(cl);
-  }
+  const field = new TileField(rng);
+  field.revolve(0.7, noseBase, () => R, () => 0, TILE_HALF);
+  field.revolve(noseBase + 0.05, tileTop, nose.rAt, nose.slopeAt, TILE_HALF);
 
-  return g;
+  // ---- distance LOD: tile geometry turns to noise under a few pixels, so wide
+  // shots use this plain shell (see vehicle/detail.js)
+  const shell = new THREE.Group();
+  shell.name = 'tileShell';
+  shell.add(...backed(0.042, MAT.tileFar, 'tileShell'));
+  g.add(shell);
+
+  // ---- flaps on their hinge lines
+  const aft = { chord: 7.6, len: 4.1, tipLow: 0.25, tipHigh: 2.7, root: 0.72, tip: 0.26 };
+  const fwd = { chord: 5.6, len: 3.3, tipLow: 0.3, tipHigh: 2.1, root: 0.6, tip: 0.22 };
+  for (const [name, side, y, dim] of [['FlapAftA', 1, 6.4, aft], ['FlapAftB', -1, 6.4, aft], ['FlapFwdA', 1, 39.6, fwd], ['FlapFwdB', -1, 39.6, fwd]]) {
+    const onNose = y > noseBase;
+    const h = mount(g, side * 90, onNose ? nose.rAt(y) - 0.02 : R, y);
+    if (onNose) h.rotateZ(-Math.atan(nose.slopeAt(y))); // lie along the nose curve
+    const cover = hingeCover(dim.chord, side, MAT.tileFar, MAT.fitting);
+    cover.position.x = 0.12;
+    h.add(cover);
+    const pivot = new THREE.Group(); // turn about Y to fold the flap
+    pivot.name = name;
+    pivot.position.x = 0.3;
+    h.add(pivot);
+    const f = flap(dim, side, MAT.tileFar, MAT.fitting);
+    pivot.add(f.panel);
+    g.updateMatrixWorld(true);
+    // panel plane as seen from the windward side: X stays outward
+    const M = pivot.matrixWorld.clone();
+    if (side < 0) M.multiply(new THREE.Matrix4().makeScale(1, 1, -1));
+    field.plane(M, f.box, f.inside, f.zAt);
+  }
+  const tiles = field.build(MAT.tile);
+  tiles.visible = false;
+  g.add(tiles);
+
+  // ---- leeward fittings: payload slot, raceway, vents, lifting points
+  const fit = [];
+  const az = (geo, deg) => fit.push(geo.rotateY(deg * D2R));
+  for (const y of [31.2, 32.25]) {
+    const rail = new THREE.CylinderGeometry(R + 0.03, R + 0.03, 0.07, 48, 1, true, Math.PI - 0.72, 1.44);
+    fit.push(rail.translate(0, y, 0));
+  }
+  for (const s of [-1, 1]) az(new THREE.BoxGeometry(0.07, 1.1, 0.06).translate(0, 31.72, R + 0.01), 180 + (s * 0.72) / D2R);
+  for (const a of [150, 210]) {
+    az(new THREE.CylinderGeometry(0.05, 0.05, 27, 12).translate(0, 16, R + 0.08), a);
+    for (let y = 3.5; y < 29; y += 3.66) az(new THREE.BoxGeometry(0.2, 0.12, 0.13).translate(0, y, R + 0.05), a);
+  }
+  for (const [a, y] of [[120, 1.5], [135, 1.5], [150, 1.5], [165, 1.5], [195, 1.5], [210, 1.5], [225, 1.5], [240, 1.5], [128, 29.6], [232, 29.6], [170, 24.4]]) {
+    az(new THREE.CylinderGeometry(0.15, 0.19, 0.14, 20, 1, true).rotateX(Math.PI / 2).translate(0, y, R + 0.05), a);
+  }
+  for (const s of [-1, 1]) {
+    az(new THREE.BoxGeometry(0.7, 0.7, 0.12).translate(0, 34.6, R + 0.03), s * 100);
+    az(new THREE.CylinderGeometry(0.16, 0.2, 0.34, 20).rotateX(Math.PI / 2).translate(0, 34.6, R + 0.2), s * 100);
+  }
+  g.add(merge(fit, MAT.fitting, 'ShipFittings'));
+
+  // ---- three sea-level engines inside three vacuum engines
+  const rings = [[3, 1.45, Math.PI / 2, 'sea', true], [3, 2.55, -Math.PI / 2, 'vac', false]];
+  engineBay(g, MAT, 5.4, rings);
+  const { gimbals, bodies } = engineSet(g, rings);
+
+  // steel side only: the shield hides the windward half
+  const lee = [Math.PI / 2, Math.PI];
+  const frost = [film('ShipFrost', 3.2, 17.6, R + 0.012, MAT.shipFrost, ...lee), film('ShipFrost', 18.4, 26.4, R + 0.012, MAT.shipFrost, ...lee)];
+  const soot = [film('ShipSoot', 0.05, 15, R + 0.009, MAT.shipSoot, ...lee)];
+  g.add(...frost, ...soot);
+
+  return { group: g, tiles: tiles.count, tileMeshes: [tiles], tileShell: shell, gimbals, bodies, frost, soot };
 }
 
 /* ------------------------------------------------------------------- world */
@@ -796,9 +367,14 @@ export function buildWorld(MAT, rng, opts = {}) {
   setTowerQD(site.getObjectByName('Tower2'), 1); // nothing stacked there
 
   const olm = buildOLM(MAT);
+  if (opts.catch || opts.launch) setOLMRelease(olm, 1);
   root.add(olm);
 
-  const booster = buildBooster(MAT, rng);
+  // own random stream, so vehicle changes never reshuffle the site or the sky
+  const vrng = mulberry32(7331);
+  const VMAT = { ...MAT, ...makeSkin(vrng) };
+  const boosterParts = buildBooster(VMAT);
+  const booster = boosterParts.group;
   if (opts.catch) {
     // booster hangs in the chopstick cradle: arms at 96 m sit just under the
     // hot-stage ring (booster spans 27.5..98.5 m); the ship stays off-stage
@@ -809,9 +385,11 @@ export function buildWorld(MAT, rng, opts = {}) {
   } else {
     booster.position.y = OLM_TOP;
   }
+  booster.name = 'Booster'; // Blender finds and moves the stages by name
   root.add(booster);
 
-  const ship = buildShip(MAT, rng);
+  const ship = buildShip(VMAT, vrng);
+  ship.group.name = 'Ship';
   if (!opts.catch) {
     ship.group.position.y = SHIP_BASE + (opts.launch ? 70 : 0);
     root.add(ship.group);
@@ -822,21 +400,22 @@ export function buildWorld(MAT, rng, opts = {}) {
   // cones would come back to life in Blender)
   let plumeB = null;
   let plumeS = null;
-  let plasma = null;
   let smoke = null;
   let boiloff = null;
   let earth = null;
   if (opts.launch || opts.anim) {
     plumeB = buildPlume(MAT, rng, 1);
     plumeS = buildPlume(MAT, rng, 0.55);
-    plasma = buildPlasma(MAT);
     boiloff = buildBoiloff(MAT, rng);
-    booster.add(plumeB.group);
-    ship.group.add(plumeS.group);
-    ship.group.add(plasma.group);
+    // mesh cones and puffs exist only for the GLB; on screen the flame and
+    // smoke are ray-marched (viewer/fx)
+    if (opts.meshFx) {
+      booster.add(plumeB.group);
+      ship.group.add(plumeS.group);
+    }
     booster.add(boiloff.group); // rides the stack; wispy pre-launch vent
     smoke = buildPadSmoke(MAT, rng);
-    root.add(smoke.group);
+    if (opts.meshFx) root.add(smoke.group);
     if (opts.launch) {
       plumeB.setPlume(2000, 1);
       plumeS.setPlume(2000, 1);
@@ -844,7 +423,6 @@ export function buildWorld(MAT, rng, opts = {}) {
     } else {
       plumeB.setPlume(0, 0);
       plumeS.setPlume(0, 0);
-      plasma.setPlasma(0);
       smoke.setFade(0);
     }
   }
@@ -852,13 +430,13 @@ export function buildWorld(MAT, rng, opts = {}) {
   // 1/10-scale planet for the orbit phase — anim builds get it; the default
   // and catch GLBs stay clean
   if (opts.anim || opts.earth) {
-    earth = buildEarth(rng);
+    earth = buildEarth();
     root.add(earth.group);
     if (!opts.anim) earth.setFade(1);
   }
 
   return {
-    root, tiles: ship.tiles, tileMeshes: ship.tileMeshes, tileShell: ship.tileShell,
-    booster, ship, plumeB, plumeS, plasma, smoke, boiloff, earth, tower,
+    root, tiles: ship.tiles, detail: createDetail(boosterParts, ship),
+    booster, ship, plumeB, plumeS, smoke, boiloff, earth, tower, olm,
   };
 }

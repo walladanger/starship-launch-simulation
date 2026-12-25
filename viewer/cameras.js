@@ -1,0 +1,81 @@
+/* Named launch cameras: fixed ones on the ground, and ones that ride on the
+ * vehicles. Each is a pure function of the flight at one moment, so any view
+ * can be scrubbed or recorded. 'film' is the edited sequence in anim.js.
+ *
+ * place(flight, frame) returns { pos, target, up, fov }, or null when the view
+ * has nothing to show. frame(vehicle, [x, y, z]) turns a point on a vehicle
+ * (metres from its base, nose along +Y) into a point in the scene.
+ * A view with `vehicle` is always about that one; with `rides`, it moves along.
+ */
+import { FLIGHT } from './flight.js';
+
+const D2R = Math.PI / 180;
+const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
+const smooth = (u) => u * u * (3 - 2 * u);
+const mix = (a, b, u) => a.map((v, i) => v + (b[i] - v) * u);
+const MIDDLE = { stack: 60, booster: 36, ship: 25 };
+const TOWER = [-10, 80, -4];
+
+/** Middle of whatever is flying near the pad, and how much we look at it: all
+ *  of it while it is close, none once it is far out of sight. */
+function overPad(f, frame, reach = 24000) {
+  const p = frame('booster', [0, f.separated ? MIDDLE.booster : MIDDLE.stack, 0]);
+  const near = 1 - smooth(clamp((Math.hypot(...p) - reach * 0.7) / (reach * 0.3), 0, 1));
+  return { p, near, aim: mix(TOWER, p, near) };
+}
+
+/** Lens that keeps `size` metres in frame. */
+const zoom = (pos, target, size, min, max) =>
+  clamp((2 * Math.atan(size / 2 / Math.hypot(...pos.map((v, i) => v - target[i])))) / D2R, min, max);
+
+const fixed = (pos, size, min, max, reach) => (f, frame) => {
+  const { aim, near } = overPad(f, frame, reach);
+  const fov = max + (zoom(pos, aim, size, min, max) - max) * near;
+  // aim a little low, which lifts the vehicle clear of the graphics
+  const drop = Math.hypot(...pos.map((v, i) => v - aim[i])) * Math.tan((fov * D2R) / 2) * 0.3;
+  return { pos, target: [aim[0], aim[1] - drop, aim[2]], up: [0, 1, 0], fov };
+};
+
+const onboard = (who, at, look, up, fov) => (f, frame) => {
+  const pos = frame(who, at);
+  const base = frame(who, [0, 0, 0]);
+  return { pos, target: frame(who, look), up: frame(who, up).map((v, i) => v - base[i]), fov };
+};
+
+export const VIEWS = [
+  { id: 'film', name: 'Film' },
+  { id: 'track', name: 'Tracking camera', place: fixed([2440, 14, -890], 230, 1.6, 7, 60000) },
+  { id: 'pad', name: 'Pad close-up', place: fixed([600, 40, -450], 230, 10, 18, 9000) },
+  { id: 'tower', name: 'Top of the tower', place: (f, frame) => {
+    const { aim, near } = overPad(f, frame, 9000);
+    const pos = [-7, 156, -13];
+    return { pos, target: mix([0, 60, 0], aim, near), up: [0, 1, 0], fov: 62 };
+  } },
+  { id: 'wide', name: 'Wide from the south', place: fixed([1050, 26, 1250], 560, 14, 22, 14000) },
+  { id: 'chase', name: 'Chase', rides: true, place: (f, frame) => {
+    const who = f.focus;
+    const mid = who === 'ship' ? MIDDLE.ship : f.separated ? MIDDLE.booster : MIDDLE.stack;
+    const target = frame(who, [0, mid, 0]);
+    const d = who === 'ship' && f.separated ? 125 : f.separated ? 165 : 270;
+    // high up it looks down a little, so the Earth is behind the vehicle
+    const rise = 0.16 + 0.34 * smooth(clamp((target[1] - 20000) / 40000, 0, 1));
+    const pos = [target[0] - d * 0.72, target[1] + d * rise, target[2] + d * 0.68];
+    pos[1] = Math.max(pos[1], 6);
+    return { pos, target, up: [0, 1, 0], fov: 38 };
+  } },
+  { id: 'booster', name: 'On the booster', vehicle: 'booster', rides: true, place: onboard('booster', [0, 61, -6.4], [0, 0, -8.5], [0, 0, -1], 72) },
+  { id: 'ship', name: 'On the ship', vehicle: 'ship', rides: true, place: onboard('ship', [2.6, 33, -5.6], [6.2, 6, -1.2], [0, 0, -1], 72) },
+  { id: 'engines', name: 'Engines', rides: true, place: (f, frame) => {
+    const who = f.focus;
+    const k = who === 'ship' ? 0.9 : 1;
+    return onboard(who, [3.4 * k, -10 * k, 12.6 * k], [0, 1.5, 0], [0, 1, 0], 50)(f, frame);
+  } },
+  { id: 'landing', name: 'Ship landing', vehicle: 'ship', place: (f, frame) => {
+    const x = FLIGHT.downrange;
+    const pos = [x + 150, 16, 210];
+    const p = frame('ship', [0, MIDDLE.ship, 0]);
+    const near = 1 - smooth(clamp((Math.hypot(p[0] - x, p[1], p[2]) - 9000) / 5000, 0, 1));
+    const target = mix([x, 22, 0], p, f.separated ? near : 0);
+    return { pos, target, up: [0, 1, 0], fov: zoom(pos, target, 110, 5, 30) };
+  } },
+];

@@ -12,6 +12,7 @@ import bin from './assets/tower/tower.bin';
 import colorImg from './assets/tower/tower_color.jpg';
 import normalImg from './assets/tower/tower_normal.jpg';
 import ormImg from './assets/tower/tower_orm.jpg';
+import { buildTowerBase } from './towerbase.js';
 
 const MODEL_H = 148;
 
@@ -38,7 +39,21 @@ function load() {
     // plain floats: the GLB exporter and the merge helpers both want them
     g.setAttribute('normal', new THREE.BufferAttribute(Float32Array.from(n, (v) => v / 127), 3));
     g.setAttribute('uv', new THREE.BufferAttribute(Float32Array.from(u, (v, i) => (i % 2 ? 1 - v / 65535 : v / 65535)), 2));
-    g.setIndex(new THREE.BufferAttribute(new Uint32Array(data, p.off[3], p.index), 1));
+    let index = new Uint32Array(data, p.off[3], p.index);
+    if (k === 'fixed') {
+      // the model stands on plain stone blocks: drop them, towerbase.js has the real thing
+      const y = (i) => pos[i * 3 + 1];
+      const keep = [];
+      for (let i = 0; i < index.length; i += 3) {
+        const [a, b, c] = [index[i], index[i + 1], index[i + 2]];
+        const lo = Math.min(y(a), y(b), y(c)), hi = Math.max(y(a), y(b), y(c));
+        if (hi < 21.05 && (lo < 19.9 || lo > 20.9)) continue; // plinth and its ledge
+        if (lo > 17.7 && lo < 17.75 && hi < 36.3) continue; // block above it
+        keep.push(a, b, c);
+      }
+      index = new Uint32Array(keep);
+    }
+    g.setIndex(new THREE.BufferAttribute(index, 1));
     geo[k] = g;
   }
   const tex = (url, srgb) => {
@@ -79,6 +94,7 @@ export function buildTower(name, x, z, H, yaw) {
   };
   // only the fixed column stretches to the surveyed height; the arms keep level
   part('fixed', 'Structure').scale.y = H / MODEL_H;
+  g.add(buildTowerBase(name));
   part('carriage', 'Carriage');
   part('armL', 'ArmLeft');
   part('armR', 'ArmRight');

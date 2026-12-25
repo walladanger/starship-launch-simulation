@@ -6,9 +6,11 @@
   "description": "Procedural, photoreal Starship + Super Heavy full-stack model and renderer",
   "scripts": {
     "build": "node viewer/build.mjs",
+    "test": "node --test viewer/*.test.mjs",
     "shots": "node viewer/capture.mjs plan --plan viewer/shots.json"
   },
   "dependencies": {
+    "@fontsource/barlow": "^5.3.1",
     "esbuild": "^0.28.2",
     "three": "^0.180.0"
   }

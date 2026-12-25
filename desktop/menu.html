@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
+<title>Starship</title>
+<style>
+  html, body { margin: 0; height: 100%; }
+  body {
+    display: grid; place-content: center; justify-items: start; gap: 10px;
+    background: linear-gradient(#05070b 0%, #0d1626 62%, #3a2a26 100%);
+    color: #e9edf2; font: 16px/1.45 "Segoe UI", system-ui, sans-serif;
+  }
+  h1 { margin: 0 0 18px; font-size: 52px; font-weight: 600; letter-spacing: .14em; }
+  button {
+    width: 420px; padding: 14px 18px; text-align: left; cursor: pointer;
+    color: inherit; font: inherit; background: rgba(255,255,255,.07);
+    border: 1px solid rgba(255,255,255,.16); border-radius: 8px;
+  }
+  button:hover { background: rgba(255,255,255,.15); }
+  button:focus-visible { outline: 2px solid #ff8a5c; outline-offset: 2px; }
+  button span { display: block; color: #a9b4c0; font-size: 13px; }
+  p { margin: 14px 0 0; color: #a9b4c0; font-size: 13px; }
+</style>
+</head>
+<body>
+<h1>STARSHIP</h1>
+<button data-scene="launch" autofocus>Watch the launch<span>Countdown, booster catch and barge landing</span></button>
+<button data-scene="fly">Fly around the launch<span>Go anywhere, pause, slow it down, ride with the rocket</span></button>
+<button data-scene="walk">Walk around Starbase<span>W A S D to move, F to fly, V to leave walking</span></button>
+<button data-scene="look">Look over the rocket<span>Drag to turn, scroll to zoom</span></button>
+<button id="quit">Quit</button>
+<p>F2 menu · F3 frame rate · F11 full screen · N add a note during any scene</p>
+<p id="gpu"></p>
+<script>
+  for (const b of document.querySelectorAll('[data-scene]')) b.onclick = () => shell.open(b.dataset.scene);
+  document.getElementById('quit').onclick = () => shell.quit();
+  const gl = document.createElement('canvas').getContext('webgl2');
+  const info = gl && gl.getExtension('WEBGL_debug_renderer_info');
+  document.getElementById('gpu').textContent = gl
+    ? 'Graphics: ' + gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)
+    : 'This PC did not offer WebGL 2, so the 3D scenes will not run.';
+</script>
+</body>
+</html>

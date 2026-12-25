@@ -1,0 +1,22 @@
+appId: io.github.walladanger.starship
+productName: Starship
+electronVersion: 45.8.2
+directories:
+  output: dist
+files:
+  - main.cjs
+  - preload.cjs
+  - notes.cjs
+  - menu.html
+  - from: ..
+    filter:
+      - starship-viewer.html
+npmRebuild: false
+win:
+  target: nsis
+  icon: ../assets/starship.ico
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  artifactName: Starship-Setup-${version}.${ext}

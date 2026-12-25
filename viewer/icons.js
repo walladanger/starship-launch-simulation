@@ -1,0 +1,137 @@
+/* Icon set and the corner icon bar.
+ *
+ * Icons are 24x24 line drawings in currentColor, 1.8 stroke, round caps, no
+ * fill, so they take the colour of whatever they sit on. Other tools can put a
+ * button in the bar: bar.add({ id, group, icon, label, key, onClick }), or a list
+ * with bar.addMenu({ ..., items, current, onPick }).
+ */
+const PATHS = {
+  play: '<path d="M7 4.5v15l12-7.5z"/>',
+  pause: '<path d="M8 5v14M16 5v14"/>',
+  back: '<path d="M18 5.5v13L8.5 12z"/><path d="M6 5.5v13"/>',
+  next: '<path d="M6 5.5v13l9.5-6.5z"/><path d="M18 5.5v13"/>',
+  // named cameras: a frame with a lens in it
+  views: '<path d="M3 8V5h3M18 5h3v3M21 16v3h-3M6 19H3v-3"/><circle cx="12" cy="12" r="3.5"/>',
+  restart: '<path d="M4 5v5h5"/><path d="M4.6 10A8 8 0 1 1 4 13.5"/>',
+  // a dial with the needle past centre
+  speed: '<path d="M4.2 17.5a9 9 0 1 1 15.6 0"/><path d="M12 13.5l4-4.5"/>',
+  // film camera
+  auto: '<rect x="3" y="7" width="12" height="10" rx="2"/><path d="M15 11l6-3.5v9L15 13"/>',
+  // a vehicle with a path around it
+  orbit: '<path d="M12 4.5c1.5 1.6 2 3.4 2 5.5v6h-4v-6c0-2.1.5-3.9 2-5.5z"/><path d="M7.5 10.3C4.8 11 3 12.2 3 13.6c0 2.3 4 4.2 9 4.2s9-1.9 9-4.2c0-1.4-1.8-2.6-4.5-3.3"/>',
+  // four-way arrows
+  fly: '<path d="M12 3v18M3 12h18"/><path d="M9.5 5.5L12 3l2.5 2.5M9.5 18.5L12 21l2.5-2.5M5.5 9.5L3 12l2.5 2.5M18.5 9.5L21 12l-2.5 2.5"/>',
+  pip: '<rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11.5" width="6" height="4.5" rx=".8"/>',
+  split: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M12 5v14"/>',
+  swap: '<path d="M4 8.5h15M15.5 5L19 8.5 15.5 12"/><path d="M20 15.5H5M8.5 12L5 15.5 8.5 19"/>',
+  hide: '<path d="M3 12c2.2-3.9 5.3-5.8 9-5.8s6.8 1.9 9 5.8c-2.2 3.9-5.3 5.8-9 5.8S5.2 15.9 3 12z"/><path d="M4.5 4.5l15 15"/>',
+  annotate: '<path d="M4 5.5h16v11h-8.5L7 20.5v-4H4z"/><path d="M8 9.5h8M8 12.7h5"/>',
+};
+
+export const ICON_NAMES = Object.keys(PATHS);
+
+/** SVG text of one icon. */
+export function icon(name, size = 20) {
+  if (!PATHS[name]) throw new Error(`no icon called ${name}`);
+  return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PATHS[name]}</svg>`;
+}
+
+const CSS = `
+.iconbar{position:absolute;top:14px;right:14px;display:flex;gap:8px;pointer-events:none;font:12px "Segoe UI",system-ui,sans-serif}
+.iconbar div{position:relative;display:flex;border-radius:4px;background:rgba(8,10,14,.6);pointer-events:auto}
+.iconbar button{position:relative;display:flex;align-items:center;gap:5px;height:34px;min-width:36px;justify-content:center;padding:0 8px;border:0;border-radius:4px;background:none;color:#e9edf2;font:inherit;font-weight:600;cursor:pointer}
+.iconbar button:hover{background:rgba(255,255,255,.14)}
+.iconbar button:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+.iconbar button.on{background:rgba(255,90,60,.85);color:#fff}
+.iconbar button:disabled{opacity:.35;cursor:default;background:none}
+.iconbar button::after{content:attr(aria-label);position:absolute;top:40px;right:0;padding:5px 9px;border-radius:4px;background:rgba(8,10,14,.85);color:#e9edf2;font-weight:400;white-space:nowrap;opacity:0;pointer-events:none}
+.iconbar ul{position:absolute;top:40px;right:0;margin:0;padding:4px;list-style:none;border-radius:4px;background:rgba(8,10,14,.85)}
+.iconbar ul[hidden]{display:none}
+.iconbar li button{width:100%;justify-content:flex-start;white-space:nowrap;font-weight:400}
+.iconbar li button::after{content:none}
+.iconbar button[aria-expanded=true]::after{content:none}
+.iconbar button:hover::after,.iconbar button:focus-visible::after{opacity:1}`;
+
+export function createIconBar(parent) {
+  if (!document.getElementById('iconbarCss')) {
+    const style = document.createElement('style');
+    style.id = 'iconbarCss';
+    style.textContent = CSS;
+    document.head.appendChild(style);
+  }
+  const root = document.createElement('div');
+  root.className = 'iconbar';
+  root.setAttribute('role', 'toolbar');
+  root.setAttribute('aria-label', 'Launch controls');
+  parent.appendChild(root);
+  const groups = {};
+
+  function add({ id, group = 'tools', icon: name, label, key, onClick }) {
+    if (!groups[group]) {
+      groups[group] = document.createElement('div');
+      root.appendChild(groups[group]);
+    }
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.dataset.tool = id;
+    groups[group].appendChild(el);
+    const b = {
+      el,
+      set(icn, text, value = '') {
+        el.innerHTML = icon(icn);
+        el.setAttribute('aria-label', key ? `${text} (${key})` : text);
+        if (value) el.append(value);
+      },
+      setActive(on) {
+        el.classList.toggle('on', on);
+        el.setAttribute('aria-pressed', String(on));
+      },
+      setEnabled(on) { el.disabled = !on; },
+    };
+    b.set(name, label);
+    el.addEventListener('click', (e) => {
+      onClick(e);
+      // the keyboard flies the camera, so a clicked button must not keep Space
+      if (e.detail) el.blur();
+    });
+    return b;
+  }
+
+  /** A button that opens a small list. items() returns [{ id, name }]. */
+  function addMenu({ items, current, onPick, ...opts }) {
+    const list = document.createElement('ul');
+    list.hidden = true;
+    const close = () => {
+      list.hidden = true;
+      b.el.setAttribute('aria-expanded', 'false');
+    };
+    const b = add({
+      ...opts,
+      onClick: () => {
+        if (!list.hidden) return close();
+        list.replaceChildren(...items().map(({ id, name }) => {
+          const li = document.createElement('li');
+          const pick = document.createElement('button');
+          pick.type = 'button';
+          pick.textContent = name;
+          pick.classList.toggle('on', id === current());
+          pick.addEventListener('click', () => {
+            onPick(id);
+            close();
+          });
+          li.append(pick);
+          return li;
+        }));
+        list.hidden = false;
+        b.el.setAttribute('aria-expanded', 'true');
+      },
+    });
+    b.el.setAttribute('aria-expanded', 'false');
+    b.el.parentNode.appendChild(list);
+    window.addEventListener('pointerdown', (e) => { if (!b.el.parentNode.contains(e.target)) close(); });
+    window.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+    return b;
+  }
+
+  return { root, add, addMenu };
+}

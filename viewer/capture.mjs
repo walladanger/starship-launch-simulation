@@ -3,6 +3,9 @@
  *   node capture.mjs plan  --url file:///.../starship-viewer.html --plan shots.json
  *   node capture.mjs shot  --url ... --out renders/raw/test.png --size 1500x2000
  *
+ *   node capture.mjs vdb  --url "...?anim=1&ui=0" --t0 7 --t1 7 --fps 24 --voxel 2.5 --out renders/fx
+ *     bakes flame + smoke for Blender; load with viewer/blender/fx_volumes.py
+ *
  * `plan` loads the page once and captures every shot in the JSON plan, resizing
  * the viewport per shot with Emulation.setDeviceMetricsOverride (exact pixels,
  * unlike --window-size).
@@ -18,6 +21,7 @@ const CHROME_CANDIDATES = [
   'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
   '/usr/bin/google-chrome',
   '/usr/bin/chromium',
+  '/opt/pw-browsers/chromium',
 ].filter(Boolean);
 const CHROME = CHROME_CANDIDATES.find((p) => existsSync(p));
 if (!CHROME) throw new Error('no Chrome binary found; set CHROME_PATH');
@@ -82,6 +86,7 @@ async function launch(w, h) {
       `--user-data-dir=${profile}`,
       ...(gpu ? ['--enable-gpu', '--ignore-gpu-blocklist'] : ['--enable-unsafe-swiftshader']),
       '--use-angle=default',
+      ...(process.platform === 'linux' && process.getuid() === 0 ? ['--no-sandbox'] : []),
       '--hide-scrollbars',
       '--mute-audio',
       '--no-first-run',
@@ -229,7 +234,7 @@ try {
     // externally with tools/mkvideo.bat
     const fps = Number(arg('fps', '20'));
     const t0 = Number(arg('t0', '-12'));
-    const t1 = Number(arg('t1', '195'));
+    const t1 = Number(arg('t1', '730'));
     const outDir = path.resolve(arg('out', 'renders/anim'));
     mkdirSync(outDir, { recursive: true });
     const size = arg('size', '1280x720')
@@ -260,6 +265,28 @@ try {
       }
     }
     console.log(`  recorded ${total} frames -> ${outDir}`);
+  } else if (cmd === 'vdb') {
+    // voxel grids of the volumetric flame and cloud, one pair of files a frame
+    const fps = Number(arg('fps', '24'));
+    const t0 = Number(arg('t0', '7'));
+    const t1 = Number(arg('t1', String(t0)));
+    const voxel = Number(arg('voxel', '2.5'));
+    const outDir = path.resolve(arg('out', 'renders/fx'));
+    mkdirSync(outDir, { recursive: true });
+    const total = Math.max(1, Math.round((t1 - t0) * fps) + 1);
+    for (let i = 0; i < total; i++) {
+      const t = t0 + i / fps;
+      const n = String(i).padStart(4, '0');
+      await cdp.eval(`BRAIN.anim.seek(${t.toFixed(4)})`);
+      const meta = await cdp.eval(`(window.__bake = BRAIN.fx.bake({ voxel: ${voxel} })).meta`);
+      for (const g of meta.grids) {
+        const b64 = await cdp.eval(`window.__bake.base64(${JSON.stringify(g.name)})`);
+        g.file = `${g.name}_${n}.f16`;
+        writeFileSync(path.join(outDir, g.file), Buffer.from(b64, 'base64'));
+      }
+      writeFileSync(path.join(outDir, `frame_${n}.json`), JSON.stringify({ t, frame: i, fps, ...meta }, null, 1));
+      console.log(`  t=${t.toFixed(2)}  ${meta.grids.map((g) => `${g.name} ${g.dim.join('x')}`).join(', ')}`);
+    }
   } else if (cmd === 'glb') {
     const outDir = path.resolve(arg('out', 'renders'));
     mkdirSync(outDir, { recursive: true });

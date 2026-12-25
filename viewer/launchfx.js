@@ -1,4 +1,4 @@
-/* Launch-event FX: flame plumes, pad steam, re-entry plasma.
+/* Launch-event FX: flame plumes and pad steam.
  *
  * Flame length is cross-referenced from the launch photo set: the bright core
  * at sea level measures ≈1.2× the booster (≈90 m, Bell 2297569039), stretching
@@ -230,46 +230,4 @@ export function buildBoiloff(MAT, rng) {
   }
   setBoiloff(0);
   return { group: g, setBoiloff };
-}
-
-/* Re-entry plasma: belly glow shell + trailing shock cone on the ship. */
-export function buildPlasma(MAT) {
-  const g = new THREE.Group();
-  g.name = 'ReentryPlasma';
-
-  const mat = (color, strength, opacity) =>
-    new THREE.MeshStandardMaterial({
-      color: 0x000000,
-      emissive: new THREE.Color(color),
-      emissiveIntensity: strength,
-      transparent: true,
-      opacity,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    });
-
-  // belly sheath — the shock layer ahead of the windward face (+Z local)
-  const sheath = new THREE.Mesh(new THREE.SphereGeometry(5.4, 24, 16), mat(0xff7a4a, 9, 0.34));
-  sheath.scale.set(0.82, 3.6, 0.95);
-  sheath.position.set(0, 24, 0.9);
-  g.add(mark(sheath));
-
-  // trailing wake cone back along -Z? ship belly flies forward, wake trails
-  const wake = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 9.5, 60, 20, 1, true), mat(0xffb37a, 3.4, 0.24));
-  wake.rotation.x = -Math.PI / 2;
-  wake.position.set(0, 26, -38);
-  g.add(mark(wake));
-
-  const caps = [sheath.material, wake.material];
-
-  function setPlasma(f01) {
-    g.visible = f01 > 0.01;
-    caps.forEach((m, i) => {
-      m.emissiveIntensity = (i === 0 ? 9 : 3.4) * f01;
-      m.opacity = (i === 0 ? 0.34 : 0.24) * Math.min(1, f01 * 1.2);
-    });
-  }
-  setPlasma(0);
-
-  return { group: g, setPlasma };
 }

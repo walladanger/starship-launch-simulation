@@ -18,6 +18,7 @@ import nearBin from './assets/site/near.bin';
 import prodBin from './assets/site/prod.bin';
 import midBin from './assets/site/mid.bin';
 import farBin from './assets/site/far.bin';
+import { giveWay } from './ocean/coast.js';
 import shrubBin from './assets/site/shrubs.bin';
 
 const IMG = { near: nearImg, prod: prodImg, mid: midImg, far: farImg };
@@ -72,33 +73,147 @@ export function groundUV(k, x, z) {
   return [(x - t.x0) / t.size, 1 - (z - t.z0) / t.size];
 }
 
-/* Fine grit so the 25 cm photo does not turn to mush at eye level. */
-function addGrit(mat, rng) {
-  const c = document.createElement('canvas');
-  c.width = c.height = 256;
-  const g = c.getContext('2d');
-  const d = g.createImageData(256, 256);
-  for (let i = 0; i < d.data.length; i += 4) {
-    const v = 128 + (rng() + rng() + rng() - 1.5) * 90;
-    d.data[i] = d.data[i + 1] = d.data[i + 2] = v;
-    d.data[i + 3] = 255;
-  }
-  g.putImageData(d, 0, 0);
-  const grit = new THREE.CanvasTexture(c);
-  grit.wrapS = grit.wrapT = THREE.RepeatWrapping;
-  grit.anisotropy = 8;
+/* The photo has one pixel every 25 cm, which turns to mush at eye level.  Near
+ * the camera it gets smoothed pixels plus invented close-up detail: aggregate,
+ * stains and hairline cracks on paving, pebbles and clods on bare soil.  Paving
+ * is told from soil by the photo's own colour. */
+function detailMaps(rng) {
+  const N = 1024; // one tile is 6 m
+  const make = (draw) => {
+    const c = document.createElement('canvas');
+    c.width = c.height = N;
+    draw(c.getContext('2d'));
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = 16;
+    return t;
+  };
+  const around = (x, y, r, fn) => {
+    for (const dx of [0, N, -N]) {
+      for (const dy of [0, N, -N]) {
+        if (x + dx + r > 0 && x + dx - r < N && y + dy + r > 0 && y + dy - r < N) fn(x + dx, y + dy);
+      }
+    }
+  };
+  const blobs = (g, n, r0, r1, a) => {
+    for (let i = 0; i < n; i++) {
+      const x = rng() * N, y = rng() * N, r = r0 + rng() * (r1 - r0);
+      const v = rng() < 0.5 ? 0 : 255;
+      around(x, y, r, (X, Y) => {
+        const gr = g.createRadialGradient(X, Y, 0, X, Y, r);
+        gr.addColorStop(0, `rgba(${v},${v},${v},${a})`);
+        gr.addColorStop(1, `rgba(${v},${v},${v},0)`);
+        g.fillStyle = gr;
+        g.fillRect(X - r, Y - r, 2 * r, 2 * r);
+      });
+    }
+  };
+  const paving = make((g) => {
+    g.fillStyle = '#808080';
+    g.fillRect(0, 0, N, N);
+    blobs(g, 160, 40, 190, 0.07);
+    blobs(g, 700, 6, 30, 0.07);
+    for (let i = 0; i < 52000; i++) { // aggregate showing through
+      const v = 60 + rng() * 150;
+      g.fillStyle = `rgba(${v},${v},${v},0.34)`;
+      const s = 0.8 + rng() * 2;
+      g.fillRect(rng() * N, rng() * N, s, s);
+    }
+    for (let i = 0; i < 9; i++) { // hairline cracks
+      let x = rng() * N, y = rng() * N, a = rng() * 6.28;
+      for (let k = 0; k < 60; k++) {
+        const nx = x + Math.cos(a) * 9, ny = y + Math.sin(a) * 9;
+        around(x, y, 12, (X, Y) => {
+          g.strokeStyle = 'rgba(20,20,20,0.55)';
+          g.lineWidth = 0.8 + rng() * 0.8;
+          g.beginPath();
+          g.moveTo(X, Y);
+          g.lineTo(X + nx - x, Y + ny - y);
+          g.stroke();
+        });
+        x = (nx + N) % N;
+        y = (ny + N) % N;
+        a += (rng() - 0.5) * 0.9;
+      }
+    }
+  });
+  const soil = make((g) => {
+    g.fillStyle = '#7c7c7c';
+    g.fillRect(0, 0, N, N);
+    blobs(g, 500, 14, 90, 0.12);
+    blobs(g, 3000, 3, 12, 0.2);
+    for (let i = 0; i < 6500; i++) { // pebbles: lit rim over a shadow
+      const x = rng() * N, y = rng() * N, r = 0.8 + rng() ** 3 * 6;
+      g.fillStyle = 'rgba(30,30,30,0.5)';
+      g.beginPath();
+      g.ellipse(x + r * 0.35, y + r * 0.35, r, r * 0.8, rng() * 3, 0, 7);
+      g.fill();
+      const v = 130 + rng() * 90;
+      g.fillStyle = `rgb(${v},${v},${v})`;
+      g.beginPath();
+      g.ellipse(x, y, r, r * 0.75, rng() * 3, 0, 7);
+      g.fill();
+    }
+  });
+  return { paving, soil };
+}
+
+let detail = null;
+function addDetail(mat, rng, px) {
+  detail = detail || detailMaps(rng);
   mat.onBeforeCompile = (s) => {
-    s.uniforms.uGrit = { value: grit };
+    s.uniforms.uPaving = { value: detail.paving };
+    s.uniforms.uSoil = { value: detail.soil };
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vGritPos;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGritPos = position.xz;');
+      .replace('#include <common>', '#include <common>\nvarying vec2 vGround;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGround = position.xz;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D uGrit;\nvarying vec2 vGritPos;')
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform sampler2D uPaving, uSoil;
+        varying vec2 vGround;
+        float gRelief; // close-up height, metres
+        // cubic B-spline from four bilinear taps: no visible photo pixels
+        vec4 smoothPhoto(sampler2D t, vec2 uv) {
+          vec2 st = uv * ${px.toFixed(1)} - 0.5, f = fract(st);
+          st -= f;
+          vec2 f2 = f * f, f3 = f2 * f;
+          vec2 w0 = (1.0 - f) * (1.0 - f) * (1.0 - f) / 6.0, w1 = (4.0 - 6.0 * f2 + 3.0 * f3) / 6.0;
+          vec2 w3 = f3 / 6.0, w2 = 1.0 - w0 - w1 - w3;
+          vec2 a = w0 + w1, b = w2 + w3;
+          vec2 p = (st - 0.5 + w1 / a) / ${px.toFixed(1)}, q = (st + 1.5 + w3 / b) / ${px.toFixed(1)};
+          return (texture2D(t, p) * a.x + texture2D(t, vec2(q.x, p.y)) * b.x) * a.y
+               + (texture2D(t, vec2(p.x, q.y)) * a.x + texture2D(t, q) * b.x) * b.y;
+        }
+        float ground2(sampler2D t, vec2 p) { // two turned scales hide the tiling
+          return texture2D(t, p / 6.0).r * 0.6 + texture2D(t, mat2(0.8, 0.6, -0.6, 0.8) * p / 14.7).r * 0.4;
+        }`
+      )
       .replace(
         '#include <map_fragment>',
-        `#include <map_fragment>
-        float grit = texture2D(uGrit, vGritPos * 0.31).r + texture2D(uGrit, vGritPos * 0.047).r;
-        diffuseColor.rgb *= mix(1.0, 0.45 + grit * 0.55, exp(-vViewPosition.z / 90.0));`
+        `float gNear = exp(-vViewPosition.z / 110.0);
+        vec4 sampledDiffuseColor = texture2D(map, vMapUv);
+        if (gNear > 0.02) sampledDiffuseColor = mix(sampledDiffuseColor, smoothPhoto(map, vMapUv), min(gNear * 2.0, 1.0));
+        diffuseColor *= sampledDiffuseColor;
+        float gMax = max(sampledDiffuseColor.r, max(sampledDiffuseColor.g, sampledDiffuseColor.b));
+        float gMin = min(sampledDiffuseColor.r, min(sampledDiffuseColor.g, sampledDiffuseColor.b));
+        float gPaved = smoothstep(0.20, 0.36, gMax) * (1.0 - smoothstep(0.20, 0.32, (gMax - gMin) / (gMax + 0.001)));
+        float gTone = mix(ground2(uSoil, vGround), ground2(uPaving, vGround), gPaved);
+        gRelief = gTone * mix(0.035, 0.008, gPaved) * gNear;
+        float gWide = texture2D(uSoil, vGround / 47.0, 5.0).r; // blurred: broad patches only
+        diffuseColor.rgb *= mix(1.0, 1.0 + (gTone - 0.5) * mix(1.9, 1.9, gPaved) + (gWide - 0.48) * 0.5, gNear);`
+      )
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+        {
+          vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
+          vec3 r1 = cross(sy, normal), r2 = cross(normal, sx);
+          float det = dot(sx, r1);
+          vec3 slope = sign(det) * (dFdx(gRelief) * r1 + dFdy(gRelief) * r2);
+          normal = normalize(abs(det) * normal - slope);
+        }`
       );
   };
 }
@@ -134,32 +249,55 @@ function tierMesh(k, rng) {
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
   geo.computeVertexNormals();
   const mat = new THREE.MeshStandardMaterial({ map: groundTexture(k), color: 0xc4c4c4, roughness: 0.96, metalness: 0, envMapIntensity: 0.5 });
-  if (k === 'near' || k === 'prod') addGrit(mat, rng);
+  if (k === 'near' || k === 'prod') addDetail(mat, rng, t.px);
   const m = new THREE.Mesh(geo, mat);
   m.name = k === 'near' ? 'Terrain' : `Terrain_${k}`;
   m.receiveShadow = true;
   return m;
 }
 
-/* Plain sea (side 1) or land (side -1) from the coast to the horizon, 80 km out.
- * It tucks under the photo and, past 25 km, curves away with the 1/10-scale
- * planet in earth.js so the hand-over at altitude has no hard edge. */
-function apron(side, color, rough) {
+/* Plain sea (side 1) or land (side -1) from the coast to past the horizon.
+ * It tucks under the photo and, past 25 km, curves away with the planet in
+ * earth.js, taking on the planet map's colour, so the hand-over has no hard
+ * edge. Built for the 1/10 planet; setGroundCurve flattens it low down. */
+const curved = [];
+export function setGroundCurve(planetScale, east = 0) {
+  // the globe stays under the vehicle, not the pad: lean the same way, but only
+  // once it takes over, so the sea stays level for anything near it
+  const over = Math.min(Math.max((10 - planetScale) / 1.5, 0), 1);
+  const lean = (east / (637100 * planetScale)) * over;
+  for (const m of curved) {
+    // a touch steeper than the planet, so far out the sea slips under the globe
+    // and its rim never stands above the globe's while it fades
+    m.scale.y = 1.05 / planetScale;
+    m.rotation.z = lean;
+    m.position.y = -2.6 - (east * lean) / 2;
+  }
+}
+
+function apron(side, color, far, rough) {
   const t = TIERS.far;
   const R = 637100;
   const line = [];
   for (let v = 0; v <= 16000; v += 1000) line.push(v);
-  while (line[line.length - 1] < 80000) line.push(line[line.length - 1] * 1.25);
+  while (line[line.length - 1] < 400000) line.push(line[line.length - 1] * 1.25);
   const zs = [...line.slice(1).reverse().map((v) => -v), ...line];
   const pos = [];
   const idx = [];
+  const col = [];
+  const ca = new THREE.Color(color);
+  const cb = new THREE.Color(far);
+  const cc = new THREE.Color();
   const w = line.length;
   zs.forEach((z, j) => {
     line.forEach((u, i) => {
-      const x = side * u + 0.3186 * z + 590; // the coast, as a straight line
+      // the coast, as a straight line; land and sea overlap and coast.js draws the real shore
+      const x = (side > 0 ? u - 1200 : 1200 - u) + 0.3186 * z + 590;
       const under = inside(t, x, z, -1200);
-      const drop = Math.max(0, Math.hypot(x, z) - 25000) ** 2 / (2 * R);
-      pos.push(x, (under ? -14 : -2.6) - drop, z);
+      const drop = Math.max(0, x * x + z * z - 25000 ** 2) / (2 * R); // stays level with the planet's own curve
+      pos.push(x, (under ? -14 : side > 0 ? -0.8 : 0) - drop, z);
+      cc.copy(ca).lerp(cb, Math.min(Math.max((Math.hypot(x, z) - 14000) / 46000, 0), 1));
+      col.push(cc.r, cc.g, cc.b);
       if (!i || !j) return;
       const a = (j - 1) * w + i - 1;
       if (side > 0) idx.push(a, a + w, a + 1, a + 1, a + w, a + w + 1);
@@ -168,9 +306,12 @@ function apron(side, color, rough) {
   });
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   geo.setIndex(idx);
   geo.computeVertexNormals();
-  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0 }));
+  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rough, metalness: 0 }));
+  m.position.y = -2.6;
+  curved.push(m);
   m.name = side > 0 ? 'Terrain_sea' : 'Terrain_land';
   return m;
 }
@@ -183,9 +324,11 @@ export function buildGround(rng) {
 
   const wide = new THREE.Group();
   wide.name = 'Water'; // anim.js fades this group as the planet takes over
-  wide.add(tierMesh('mid', rng), tierMesh('far', rng));
-
-  wide.add(apron(1, 0x5f7a72, 0.45), apron(-1, 0x77705f, 0.97));
+  const [mid, far, land] = [tierMesh('mid', rng), tierMesh('far', rng), apron(-1, 0x77705f, 0x6d6a4e, 0.97)];
+  giveWay(mid.material);
+  giveWay(far.material);
+  giveWay(land.material, true);
+  wide.add(mid, far, apron(1, 0x4d6b68, 0x142a4a, 0.5), land);
   return { near, wide };
 }
 

@@ -26,16 +26,23 @@ in `viewer/`, plus an in-progress **Unity migration** (user's explicit choice).
 | file | role |
 |---|---|
 | `viewer/terrain.js` | photo ground + heights, `groundY(x,z)`; data built by `tools/site/build.py` |
-| `viewer/buildings.js` | tanks, walls, factory, village from `assets/site/*.json` |
+| `viewer/buildings.js` | factory, village, Starhopper from `assets/site/*.json`; calls the detail files below |
+| `viewer/kit.js` | shared parts (pipe, flange, valve, ladder, stairs) and their materials, one mesh per material |
+| `viewer/farm.js`, `padworks.js` | tank yard and water farm; blast berm, walls, fences, light masts |
+| `viewer/towerbase.js`, `factory.js` | tower base and the building at its foot; factory and house detail |
 | `viewer/model.js` | the stack + OLM + mount clamps (exports `buildWorld(MAT, rng, opts)`) |
 | `viewer/site.js` | assembles the Starbase site (`buildStarbase`), pad lights, entrance props |
+| `viewer/vehicle/` | hull, frost, tiles, Raptors, fins and flaps, and the detail switch (see README) |
+| `viewer/olm.js` | Pad 1 launch mount from the laser scan; `setOLMRelease` (clamps and booster feed) |
 | `viewer/tower.js` | textured launch tower; `setTowerArms` (chopsticks), `setTowerQD` (quick-disconnect arm). Source licence unknown, see README |
 | `viewer/materials.js` | material library + all canvas textures (steel, tiles, slab, tank paint, panel seams…) |
-| `viewer/launchfx.js` | plumes (`setPlume(alt, thr, {start, flick})`), pad smoke, plasma, boiloff |
+| `viewer/fx/` | volumetric flame, ground cloud, deluge water, debris, steering, Blender bake (see README) |
+| `viewer/launchfx.js` | re-entry plasma, boiloff, and the mesh flame/smoke used only in GLB exports |
 | `viewer/earth.js` | 1/10-scale planet (day/city-lights/water maps + clouds + atmosphere limb) |
 | `viewer/anim.js` | the flight: waypoint tracks, camera keyframes, webcast HUD, Earth handoff |
-| `viewer/sky.js` | gradient sky dome (now has a `uOpacity` uniform for the Earth handoff) |
+| `viewer/sky/` | physical sky, haze, volumetric clouds, sun glare; `sky.light` holds the sun and sky colours (see README) |
 | `viewer/src/main.js` | renderer/composer/UI/orbit+walk cams/GLB export/animation wiring |
+| `viewer/annotate/` + `desktop/notes.cjs` | in-app notes: picking, picture editor, saving. `build.mjs` embeds the code map that ties a click to a file and line; `main.js` must import it first |
 | `viewer/build.mjs` | esbuild bundle (jpg/png → dataurl, bin → binary) → `viewer/dist/` + root `starship-viewer.html` |
 | `viewer/capture.mjs` | headless-Chrome CDP harness: `shot`, `plan`, `glb`, `anim` (record), `--gpu` flag |
 | `viewer/blender/render.py` | Cycles stills (`--only`, `--night`, `--test`; camera tx/tz support) |
@@ -83,7 +90,7 @@ in the address bar for the flight.
 4. **Pre-separation ship must ride the tilted stack axis**: `east + 71·sin(pitch)`, `alt + 71·cos(pitch)` — a vertical offset visually tears the stack apart ("ship separates almost immediately").
 5. **Camera cut keys (`cut: true`) must re-apply the follow anchor** in the hold branch or the camera falls to a stale ground look-at (empty hazy frames).
 6. **`BRAIN.anim` is the API object** — call `.seek(t)`, `.play()`, `.pause()`, `.setFree(bool)`; not a function.
-7. **Sky dome (140 km radius) must fade via `uOpacity`** or it occludes the 637 km planet limb; water plane cross-fades too. Handoff = smoothstep(15 km, 35 km) of the followed vehicle's altitude.
+7. **Earth hand-over**: `earth.js` shrinks the planet from full size to 1/10 between 15 and 35 km of altitude, and the sky, haze and `setGroundCurve` follow the same radius. The water plane still cross-fades.
 8. **Logarithmic depth buffer is mandatory** now (planet radius); camera far = 3,000,000. Ground scenes verified unchanged after the switch.
 9. **Flame flicker must be deterministic** (multi-sine of t) or recorded frames stop being reproducible.
 10. **Mimosa blocks**: Bash-written source files, `.py` command lines, unseeded RNG (use `mulberry32` + the `rng` everywhere, no `Math.random()`).
@@ -93,6 +100,13 @@ in the address bar for the flight.
 14. **Headless Chrome** viewport is 16 px narrower / 95 px shorter than `--window-size`; use `Emulation.setDeviceMetricsOverride` for exact frames.
 15. **GLB export drops InstancedMesh** — `bakeInstanced()` merges instances and promotes instanceColor to COLOR_0.
 16. `buildWorld` opts: `catch`, `launch`, `anim`, `earth` — FX are only attached in launch/anim builds so the default GLB stays clean (glTF has no per-node visibility).
+17. **Never put `viewer/blender/` first on `sys.path`**: its `render.py` shadows a Blender module and Blender aborts. Append it.
+18. The volumetric pass reads the **logarithmic** depth texture; if `camera.far` or the depth mode changes, check `uLogFar` in `viewer/fx/volumetrics.js`.
+19. A graphics reset wipes the noise texture the smoke is built from (blank noise = no smoke at all). `makeNoise` refills it on `webglcontextrestored`, and the Blender bake stops with an error if the smoke comes out empty.
+20. `render.py` re-shows scenery for every shot; objects the volumes replace carry `fx_replaced` so they stay hidden.
+21. **Never animate smoke by sliding noise and wrapping it back** (the usual two-phase flow loop): every wrap reads as a jolt. Use the layers from `smokeLayers`. If `cloudAt` changes shape, `tools/fxtest.mjs` checks that nothing jumps.
+22. `VolumetricPass.live` must stay off for recorded frames, or each frame depends on the one before. Recorded frames average `shots` marches of the same instant instead, which hides the dither dots.
+23. A burn on a few engines (`P.c.x` near 1) is drawn as separate jets, not as one merged plume. Change both looks when changing the flame.
 
 ## Flight profile (anim.js)
 

@@ -24,21 +24,157 @@ Open `starship-viewer.html` in Chrome (double-click works — it runs from
 | open the file | orbit camera around the full complex |
 | **WALK** button (or `V`) | first-person walkthrough, WASD + mouse look, Shift sprint, F fly |
 | `?anim=1&autoplay=1&free=1` | the launch animation, live, with a free camera that tracks the vehicle |
-| HUD chips | CAM free/auto toggle · PLAY/PAUSE · RESTART · click the bottom bar to scrub |
+| corner icons in the launch | restart, event skip, play, speed · film camera, orbit, fly · small picture, side by side, swap · hide graphics; hover for names and keys. Click the bottom bar to scrub |
 | `V` while walking | exit walkthrough |
+| `B` / **BIRDS & DRONES** | follow the next bird or drone, `Esc` leaves |
 
 ## The flight cycle (`viewer/anim.js`)
 
-Authored waypoint tracks (downrange east, altitude, pitch, throttle, mission
-clock, speed) for booster and ship: terminal count → liftoff → pitch-over →
-MECO (T+2:39, 7,600 km/h) → hot-stage separation → boostback burn → booster
-descent → **catch at the tower** — while the ship runs SECO → coast → re-entry
-plasma → landing burn → splashdown (~T+65 min, compressed). Webcast-style HUD
-with T-clock, altitude/speed, engine status, throttle bar. Flame length follows
-the photo-measured curve: ≈1.2× booster at sea level, ≈2.9× with 2.4× width at
-45 km as the plume underexpands. Fully seek-deterministic —
-`node viewer/capture.mjs anim --gpu --fps 24` records it frame-exact, and
-`tools/mkvideo.bat` assembles the mp4.
+The flight follows SpaceX's Flight 15 (13 Nov 2026). `viewer/flight.js` gives
+both vehicles' position, attitude, speed, engines and tanks at any moment, on
+one shared mission clock. The first 8.5 minutes run in real time; the 22-hour
+coast is a time-lapse; the landing is in real time again. The whole show lasts
+12 min 22 s. It is a pure function of time, so any moment can be recorded:
+`node viewer/capture.mjs anim --gpu --fps 24` does it frame by frame.
+
+- `tools/flight15/telemetry.csv`: chart readings every 5 s to T+595.
+- `node tools/flight15/build.mjs`: turns them into smooth tracks. Its header
+  says what is measured and what is estimated.
+- `viewer/flights/flight15.js`: engines, attitudes, tanks, time-lapse. To fly
+  another flight, add a file like it and point `viewer/flight.js` at it.
+
+Two things differ from the real flight on purpose: its booster called off the
+catch, and its ship was caught by the tower.
+
+Keys during the launch: `P` play/pause · `T` speed · `[` `]` previous/next event
+· `V` fly camera · `H` hide the graphics · `K` next sky
+· `1` to `0` named cameras (`viewer/cameras.js`): film, tracking, pad, tower top,
+wide, chase, on the booster, on the ship, engines, ship landing.
+
+## Sky, haze and clouds (`viewer/sky/`)
+
+Sky colour is worked out from the real air (Rayleigh, aerosol, ozone), so the
+sun's height sets the colours of the sky, the clouds, the haze, the steel and
+the smoke together. It runs from the ground to orbit without a cut.
+
+| file | role |
+|---|---|
+| `index.js` | the sky presets, and `sky.light` (sun and sky colours for other parts to use) |
+| `atmosphere.js` | the air: lookup textures, sky colour, distance haze (Hillaire 2020) |
+| `clouds.js` | cumulus as a true volume (after Schneider's Nubis), cirrus, their shadow on the ground |
+| `pass.js` | draws clouds, sunbeams and haze over the scene; sun glare |
+
+`K` steps through the skies. URL options: `&sky=morning|sunrise|golden|midday|hazy|broken|clear|sunset` ·
+`&clouds=0` · `&skyq=0.5` cloud resolution · `&skysteps=48` cloud steps · `&glare=1` strength, 0 = off.
+There is no `scene.fog`: haze is one screen pass over everything that writes depth.
+Recording (`?shot=1`) averages 8 finished cloud passes per frame, so frames repeat exactly;
+live view averages over earlier frames instead.
+
+## Launch flame and smoke (`viewer/fx/`)
+
+The flame and ground cloud are true volumes, ray-marched through the finished
+scene, so they glow, cast shadows and hide the tower correctly.
+
+| file | role |
+|---|---|
+| `plumePhysics.js` | propellant colours and engine figures; shock-diamond spacing and plume width from chamber pressure and altitude |
+| `launchState.js` | what happens when: water, staggered ignition, engines lit, steering, cloud size |
+| `shaders.js` | the flame and cloud themselves |
+| `water.js` | deluge droplets: jets, gravity, then blown away by the exhaust |
+| `debris.js` | thrown grit and falling ice |
+| `bake.js` | voxel export for Blender |
+
+URL options: `&fxq=0.6` effect resolution (1 = sharpest, lower = faster) ·
+`&prop=methalox|kerolox|hydrolox` · `&fxt=7.5` moment shown with `?launch=1`.
+
+The same flame and smoke in Blender Cycles:
+
+```bash
+node viewer/capture.mjs vdb --gpu --url "file:///.../starship-viewer.html?anim=1&ui=0" --t0 7 --voxel 2 --out renders/fx
+viewer\blender\run_cycles.bat --glb renders/starship-launch.glb --fx renders/fx --only 31-smoke-billow
+```
+
+Give `--t0`, `--t1` and `--fps` a range to bake an animation, then call
+`fx_volumes.load("renders/fx")` inside Blender. Re-export the GLB first, because
+the stages are posed by the node names `Booster` and `Ship`.
+
+Figures behind it: the deluge starts 5 s before ignition and the observed cloud
+reached about 0.2 mile ([FAA, Nov 2023](https://www.faa.gov/media/72816)).
+The two smoke walls follow a liftoff photo scaled from the 146 m tower: about
+175 m high 265 m out, low beside the rocket. `WALL_DIR` in `launchState.js`
+turns them. Colours, timing and the long sinking spread are tuned by eye.
+
+Smoke never loops. Each layer of billows rides the cloud's own growth and is
+wound up by eddies, and is swapped for a fresh one only after the gas has been
+stretched out of shape (`smokeLayers` in `launchState.js`). It stays a pure
+function of show-time, so seeking and recordings are exact. In live view only,
+smoke is blended with the last few frames, and its resolution drops if the frame
+rate falls below about 45.
+
+Re-entry plasma (`PLASMA_GLSL` in `shaders.js`) is measured from the outline of
+the hull and flaps: a hot layer on the heat shield, then torn sheets leaving
+every edge. It follows `ship.heat` from the flight data. A first version, tuned
+by eye; it does not bake to Blender yet.
+
+## The vehicle (`viewer/model.js`, `viewer/vehicle/`)
+
+Built to be seen from a few metres away. Block 1 size: 71 m booster, 50.3 m ship.
+
+| file | role |
+|---|---|
+| `skin.js` | stainless rings (1.83 m, buckled, welded), tank frost, soot; plain textures, so Blender and Unity get them too |
+| `engines.js` | Raptors: bells made in code, machinery from `assets/raptor/raptor.bin` in a full and a light version |
+| `shield.js` | about 9,000 separate hexagonal tiles on hull, nose and flaps |
+| `parts.js` | grid fins, flaps, hinge covers, chines |
+| `detail.js` | picks full or light tiles and engines from the camera, and sets frost and soot from where the stages are |
+
+Moving parts by name: `FlapAftA/B`, `FlapFwdA/B` (turn about local Y),
+`GridFin1` to `GridFin4`. `BRAIN.option('tiles', 'geo' | 'far' | 'auto')` pins the tile
+detail, and `BRAIN.stagePoint('booster' | 'ship', x, y, z)` gives a world position for
+aiming a camera at a part.
+
+Known sizes: vehicle, rings, engine count and layout, 1.8 m hot-staging ring, four
+chines, 18 engine bay vents. Shapes and positions of fins, flaps, chines, tiles and
+small fittings are estimates; no public figures were found. The real ship carries
+about 18,000 tiles.
+
+The engine machinery is cut from `raptor.blend` (an older Raptor) by
+`tools/vehicle/raptor.py`. **The source and licence of that file are not known.**
+Settle them before making this repo public or sharing builds.
+## Birds and drones (`viewer/life/`)
+
+150 birds and five drones fly round the launch complex in every mode. Press `B`
+(or the **BIRDS & DRONES** button) to fly beside one after another, drag to look
+round it, scroll to go closer, `Esc` to leave. `?life=0` leaves them out.
+
+- **Birds:** brown pelicans in line, laughing gulls in winter plumage, sanderlings
+  and turkey vultures. Modelled feather by feather in code. They flock, bank to
+  turn, flap or glide as they need power, and scatter when the deluge and engines start.
+- **Drones:** film-crew, racing, inspection, heavy-lift and mapping types. Each leans
+  as its path needs, and backs off beyond the exhaust cloud for launch.
+- **Repeatable:** positions depend only on the time, so recorded frames always match.
+- **Sources:** every model is original code, with no outside models or textures and no
+  maker's names. Pelican and laughing gull sizes and pelican speeds come from Animal
+  Diversity Web, birdfact.com and Wikipedia; vulture and sanderling figures, drone
+  sizes and the other speeds are estimates. FAA papers for the site list pelicans and
+  laughing gulls there and mention SpaceX using drones; the routes are invented.
+- **Checks:** `npm test`, and `node tools/lifetest.mjs` after a build.
+
+## Launch-day graphics (`viewer/webcast.js`, `viewer/timeline.js`)
+
+A timeline arc runs across the bottom of the screen: events slide right to left
+and the crest is "now". Under it sit the mission clock and the current stage,
+with a panel per vehicle for speed, altitude, engines lit, throttle, attitude
+and tank levels. `timeline.js` holds each event's real time on Flight 15 and
+Flight 5; the game flies Flight 15. Tank levels are estimates. `npm test` checks the events
+against the flight script. The font is Barlow (SIL Open Font License).
+
+After stage separation both vehicles stay on screen. By default the one with the
+action is full screen and the other is a small picture above its own panel;
+click it (or `X`) to swap them. `L` switches to SpaceX's own arrangement, booster
+left and ship right. `viewer/director.js` holds the layout and second camera,
+`viewer/views.js` draws both pictures, and `focus` in `viewer/flights/` says whose
+moment it is. `viewer/icons.js` is the icon set and corner bar.
 
 ## The site (`viewer/terrain.js`, `buildings.js`, `site.js`)
 
@@ -58,9 +194,18 @@ Origin = launch mount 1, metres, y = 0 at the pad concrete, +X = compass 103.4°
 Tanks, walls and factory outlines are hand-traced from the photo into
 `viewer/assets/site/structures.json`; each entry says whether its height was
 measured (`lidar`) or estimated (`est`). Village houses are extracted from the
-laser scan (`tools/site/buildings.py`). Pipework, facades and roadside
-props are still procedural approximations. Pad 2 is shown as in the 2025 photo:
+laser scan (`tools/site/buildings.py`). Pad 2 is shown as in the 2025 photo:
 tower up, launch mount unfinished.
+
+Close-up detail is built in code from the parts in `viewer/kit.js` (pipes, flanges,
+valves, ladders, stairs, handrails):
+
+| file | what | measured | typical, not measured |
+|---|---|---|---|
+| `farm.js` | tank yard, water farm | tank positions and tops, pipe rack routes | saddles, nozzles, valves, pump skids, vaporiser fins |
+| `padworks.js` | blast berm, walls, fences, light masts | berm profile, wall and fence lines | block joints, chain link, lamp heads |
+| `towerbase.js` | tower columns, cladding, building at the foot | building outline and roof, column spacing | stairs, risers, doors, panel joints |
+| `factory.js` | Starfactory, bays, houses | outlines and roof heights | glazing, doors, roof units |
 
 Tower arms are separate pieces, `Tower1_ArmLeft` / `Tower1_ArmRight` (same for
 `Tower2`), hinged at their own origin: rotation 0 = closed.
@@ -69,6 +214,12 @@ The tower (truss, carriage, chopsticks, quick-disconnect arm, crane) is cut out 
 a downloaded model by `tools/site/tower.py` and placed by `viewer/tower.js`.
 **The source and licence of that model are not known.** Settle them before making
 this repo public or sharing builds that contain `viewer/assets/tower/`.
+
+The Pad 1 launch mount (`viewer/olm.js`) is built in code to the 2023 USGS laser
+scan: median distance to the scan points is 4 cm on the deck, 7 cm on the hood and
+17 cm on the legs. Panels, colours and pipework follow a SpaceX photo; the clamps,
+the steel plate and the side the scan could not see are estimated. Moving parts:
+`OLM1_Clamp01` to `OLM1_Clamp20` and `OLM1_BQDArm`.
 
 `?export=site` downloads `starbase-site.glb` (ground and buildings only, real
 scale) for Blender or Unity.

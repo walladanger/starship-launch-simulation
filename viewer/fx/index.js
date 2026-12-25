@@ -1,0 +1,165 @@
+/* Launch effects controller: turns "time t, vehicles here" into flame, cloud,
+ * debris, engine steering and flame light. */
+import * as THREE from 'three';
+import { PROPELLANTS, jetAt, ambientPressure } from './plumePhysics.js';
+import { boosterThrottle, gimbalAt, cloudAt, smokeLayers } from './launchState.js';
+import { VolumetricPass, makeNoise, makeFieldUniforms } from './volumetrics.js';
+import { bakeFields } from './bake.js';
+import { buildDebris } from './debris.js';
+import { buildWater, waterRows } from './water.js';
+
+/* [engine count, ring radius, start angle, nozzle exit radius] — matches model.js */
+const BOOSTER_RINGS = [[3, 0.98, Math.PI / 2, 0.62], [10, 2.36, 0.12, 0.62], [20, 3.44, 0.12, 0.62]];
+const SHIP_RINGS = [[3, 1.45, Math.PI / 2, 0.62], [3, 2.55, -Math.PI / 2, 1.15]];
+
+export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, ship, scale, steps, propellant }) {
+  const prop = PROPELLANTS[propellant] || PROPELLANTS.methalox;
+  const field = makeFieldUniforms(makeNoise(renderer));
+  const pass = new VolumetricPass(camera, field, { scale, steps });
+  const U = pass.u;
+  U.uSun.value.copy(sunDir).normalize();
+  for (const [u, k] of [['uNozzle', 'nozzle'], ['uCore', 'core'], ['uAfter', 'after'], ['uEdge', 'edge'], ['uHigh', 'high'], ['uGlow', 'glow']]) {
+    U[u].value.setRGB(...prop[k]);
+  }
+  U.uProp.value.set(prop.soot, prop.afterburn, prop.diamonds, 0.15);
+
+  const debris = buildDebris(rng);
+  scene.add(debris.group);
+  const water = buildWater(U);
+  scene.add(water.mesh);
+  // always in the scene: adding a light later would recompile every material
+  const lamp = new THREE.PointLight(new THREE.Color(...prop.glow), 0, 900, 1.6);
+  scene.add(lamp);
+
+  const dir = new THREE.Vector3();
+  const quat = new THREE.Quaternion();
+
+  function setPlume(i, group, rings, alt, thr, lit, gim) {
+    const P = U.uP.value[i];
+    let area = 0;
+    let gx = 0;
+    let gz = 0;
+    let reach = 0.5;
+    const total = rings.reduce((s, r) => s + r[0] * r[3] * r[3], 0);
+    rings.forEach((r, k) => {
+      const a = r[0] * r[3] * r[3] * lit[k];
+      area += a;
+      const steers = k === 0 || (k === 1 && rings.length === 3); // inner engines gimbal
+      if (steers) { gx += a * gim[0]; gz += a * gim[1]; }
+      if (lit[k] > 0.05) reach = Math.max(reach, r[1] + r[3]);
+      P.ring[k].set(...r);
+      P.lit.setComponent(k, lit[k]);
+    });
+    if (thr < 0.02 || area < 0.01) {
+      P.a.set(1, 0, 1, 1);
+      U.uJet.value[i].w = 0;
+      return { on: false };
+    }
+    gx /= area;
+    gz /= area;
+    const share = area / total;
+    const jet = jetAt(alt, prop);
+    const air = Math.min(ambientPressure(alt) / 1.013, 1);
+    const deq = 2 * Math.sqrt(area); // the lit engines as one nozzle
+    const re = rings[0][3];
+    // about 1.7x the 71 m booster at sea level, about 4x in thin air
+    const len = deq * (16.5 + 26 * Math.pow(1 - air, 1.6)) * (0.45 + 0.55 * thr);
+    const cellBig = jet.cell * deq * 0.62; // merged jet is part-mixed, so shorter than ideal
+    const lit3 = rings.reduce((a, r, k) => a + r[0] * lit[k], 0);
+    P.c.x = Math.min(Math.max((8 - lit3) / 4, 0), 1) * (rings.length === 3 || air > 0.5 ? 1 : 0.4);
+    P.lit.w = Math.min(1, 0.25 + 0.75 * share) * Math.min(1, share * 4);
+    P.a.set(len, thr, jet.expansion, air);
+    const bound = reach * jet.expansion * 1.25 + 0.12 * len + Math.hypot(gx, gz) * len + 2 + 0.55 * len * Math.pow(1 - air, 6);
+    P.b.set(jet.cell * re * 2, reach, cellBig, bound);
+    P.gim.set(gim[0], gim[1], gx, gz);
+    group.updateMatrixWorld(true);
+    P.inv.copy(group.matrixWorld).invert();
+    group.getWorldQuaternion(quat);
+    dir.set(gx, -1, gz).normalize().applyQuaternion(quat);
+    U.uJetB.value[i].set(dir.x, dir.y, dir.z, len);
+    const o = U.uJet.value[i];
+    const e = group.matrixWorld.elements;
+    o.set(e[12], e[13], e[14], 64 * thr * Math.sqrt(share) * prop.afterburn);
+    return { on: true, len, share, thr, air };
+  }
+
+  function steer(list, gim) {
+    for (const e of list || []) {
+      e.obj.rotation.set(e.base.x - gim[1], e.base.y, e.base.z + gim[0]);
+    }
+  }
+
+  /** Re-entry glow. s.heat 0..1; s.wind = world direction of the air (default:
+   *  the ship moving along +X, slightly downward). */
+  function plasma(s, t) {
+    const heat = Math.min(Math.max(s.heat || 0, 0), 1);
+    U.uQ.value.set(heat > 0.01 ? heat : 0, t, 38 + 34 * heat, 170);
+    if (heat <= 0.01) return 0;
+    ship.group.updateMatrixWorld(true);
+    pass.toShip.copy(ship.group.matrixWorld).invert();
+    U.uQRot.value.setFromMatrix4(pass.toShip);
+    dir.set(...(s.wind || [-1, 0.03, 0])).applyMatrix3(U.uQRot.value).normalize();
+    U.uQDir.value.copy(dir);
+    return heat;
+  }
+
+  /** s: { t, booster:{alt,thr,lit,pitchAt}, ship:{alt,thr,lit,heat,pitchAt}, altAt }; lit = burning share of each ring */
+  function update(s) {
+    const { t } = s;
+    U.uTime.value = t;
+    const gb = gimbalAt(s.booster.pitchAt, t);
+    const gs = gimbalAt(s.ship.pitchAt, t);
+    const thrB = boosterThrottle(t, s.booster.thr);
+    const b = setPlume(0, booster.group, BOOSTER_RINGS, s.booster.alt, thrB, s.booster.lit, gb);
+    const h = setPlume(1, ship.group, SHIP_RINGS, s.ship.alt, s.ship.thr, s.ship.lit, gs);
+    steer(booster.gimbals, b.on ? gb : [0, 0]);
+    steer(ship.gimbals, h.on ? gs : [0, 0]);
+
+    const c = cloudAt(t);
+    U.uCloud.value.set(c.radius, c.height, c.density, c.dust);
+    U.uCloudB.value.set(c.age, c.grow, c.lift, c.dome);
+    U.uCloudC.value.set(0, 0, c.drift[0], c.drift[1]);
+
+    smokeLayers(t).forEach((l, i) => {
+      U.uLayA.value[i].set(l.sx, l.sy, l.turn, l.w);
+      U.uLayB.value[i].set(...l.seed, l.grown);
+    });
+
+    // flame reaching the pad spreads sideways as a sheet of fire
+    const e = booster.group.matrixWorld.elements;
+    const hit = b.on ? Math.min(Math.max(1.15 - e[13] / b.len, 0), 1) : 0;
+    U.uBlast.value.set(hit * hit * b.thr * 2.4 || 0, 44, e[12], 0);
+
+    const heat = plasma(s.ship, t);
+    const near = b.on && e[13] < 3000;
+    lamp.position.set(e[12], Math.max(e[13] - 26, 7), e[14] + 0.01);
+    lamp.intensity = near ? 26000 * b.thr * b.share * (1 + 0.06 * Math.sin(t * 37) + 0.04 * Math.sin(t * 53)) : 0;
+
+    if (heat > 0) {
+      // the glow under the belly lights the hull and flaps
+      lamp.position.set(0, 26, 15).applyMatrix4(ship.group.matrixWorld);
+      lamp.intensity = 34 * heat * heat * (1 + 0.10 * Math.sin(t * 19) + 0.07 * Math.sin(t * 31));
+    }
+    lamp.color.setRGB(...(heat > 0 ? [1, 0.42, 0.24] : prop.glow));
+
+    debris.update(t, s.altAt);
+    water.update(t, near ? Math.min(hit * b.thr, 1) * 0.5 : 0);
+    pass.setActive(b.on || h.on || c.density > 0.002 || heat > 0);
+  }
+
+  /** Voxel grids of the current moment, for Blender (see capture.mjs vdb). */
+  const bake = (opts) => {
+    const out = bakeFields(renderer, field, { booster: booster.group, ship: ship.group }, opts);
+    out.meta.water = waterRows(U.uTime.value);
+    return out;
+  };
+
+  /** The same flame and smoke, drawn for another camera. */
+  const viewFrom = (cam) => {
+    const v = new VolumetricPass(cam, field, { scale, share: U });
+    v.toShip = pass.toShip;
+    return v;
+  };
+
+  return { pass, update, uniforms: U, prop, bake, viewFrom };
+}

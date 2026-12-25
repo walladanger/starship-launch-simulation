@@ -3,22 +3,33 @@
  * URL contract:  ?shot=1&ui=0&az=0&el=2&dist=560&look=72&fov=17&camY=&sun=118&bloom=1
  * Walk mode:     ?walk=1[&wx=&wz=&wyaw=&wpitch=&walkfly=1&walkfov=]  (V toggles)
  * Automation:    window.BRAIN.{ready, error, setCam, setSun, option, stats,
- *                walk, walkTo, walkState}
+ *                walk, walkTo, walkState, life}
+ * Birds, drones: B follows one after another; ?life=0 leaves them out; BRAIN.life
  */
+import { installNotes } from '../annotate/index.js'; // stays first: it records where things are made
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { SSAOPass } from 'three/addons/postprocessing/SSAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 import { mulberry32, makeMaterials } from '../materials.js';
-import { makeSkyTexture, makeSkyDome, SUN } from '../sky.js';
+import { buildSky, SKIES, DEFAULT_SKY } from '../sky/index.js';
 import { buildWorld, STACK_TOP, SHIP_BASE, OLM_TOP, BOOSTER_H, SHIP_H } from '../model.js';
 import { createLaunchAnim } from '../anim.js';
-import { groundY } from '../terrain.js';
+import { groundY, setGroundCurve } from '../terrain.js';
+import { createLaunchFx } from '../fx/index.js';
+import { aimCamera, createPictures } from '../views.js';
+import { createOcean } from '../ocean/index.js';
+import { seaOn } from '../ocean/coast.js';
+import { FLIGHT, shipAt, showTimeOf } from '../flight.js';
+import { buildLife } from '../life/index.js';
+import { createFollow } from '../life/follow.js';
+
+// Smoothed edges sample a surface slightly outside its triangles, where a
+// highlight can come out thousands of times too bright and flood the picture.
+THREE.ShaderChunk.opaque_fragment = `outgoingLight = clamp(outgoingLight, 0.0, 16.0);\n${THREE.ShaderChunk.opaque_fragment}`;
 
 const P = new URLSearchParams(location.search);
 const SHOT = P.get('shot') === '1';
@@ -43,16 +54,23 @@ let renderer;
 let scene;
 let camera;
 let composer;
+let PICTURES = null; // draws the main picture and, after separation, the second
 let sunLight;
 let fillLight;
-let sunTex = null;
+let hemiLight;
+let SKY = null;
+let glarePass = null;
 let dirty = true;
 let exposure = 1.0;
 let bloomOn = P.get('bloom') !== '0';
 let WORLD = null;
-let TILE_GEO = [];
-let TILE_SHELL = null;
+let FX = null; // volumetric flame, smoke and debris (?anim=1, ?launch=1)
 let ANIM = null; // launch-cycle animation (?anim=1)
+let SEA = null; // ocean and landing barge (?anim=1)
+let shadowAt = 'pad'; // where the sun's shadow map is aimed, see aimSun()
+let LIFE = null; // birds and drones (?life=0 leaves them out)
+let FOLLOW = null; // camera that flies beside one of them (B)
+let lifeClock = num('lifet', 40); // seconds; stands still in ?shot=1
 const view = {
   az: num('az', 0),
   el: num('el', 2),
@@ -77,8 +95,8 @@ const VIEWS = [
   ['Profile · 270°', { az: 270, el: 2, dist: 560, look: 72, fov: 17 }],
   ['Booster portrait', { az: 44, el: 4, dist: 235, look: 52, fov: 17 }],
   ['Ship portrait', { az: 12, el: 3, dist: 165, look: 113, fov: 18 }],
-  ['Engine bay', { az: 18, el: -8, dist: 62, look: 15, fov: 30 }],
-  ['Grid fins', { az: 45, el: 6, dist: 48, look: 82, fov: 22 }],
+  ['Engine bay', { az: 15, el: -36, dist: 12.5, look: 18.5, fov: 62 }],
+  ['Grid fins', { az: 84, el: 8, dist: 52, look: 82, fov: 22 }],
   ['Aft flaps', { az: 66, el: 2, dist: 44, look: 96, fov: 24 }],
   ['Nose + forward flaps', { az: 10, el: 4, dist: 44, look: 128, fov: 24 }],
   ['Wide · launch site', { az: 52, el: 2, dist: 900, look: 76, fov: 32 }],
@@ -95,9 +113,9 @@ const VIEWS = [
  * listener closures and the ?walk=1 boot. */
 
 const D2R = Math.PI / 180;
+const AMBIENT_REF = 0.2; // average skylight of the default morning sky
 const WALK_EYE = 1.75;
 const WALK_FOV = num('walkfov', 55);
-const TILE_ANCHOR = new THREE.Vector3(0, 70, 0); // stack centre, for the tile LOD rule
 const walk = {
   on: false,
   fly: P.get('walkfly') === '1',
@@ -106,6 +124,9 @@ const walk = {
   pitch: num('wpitch', 8),
   keys: new Set(),
   saved: null,
+  speed: 34, // fly speed, m/s; the scroll wheel changes it
+  ride: null, // vehicle group the fly camera travels with
+  rideAt: new THREE.Vector3(),
 };
 let walkHint = null;
 let walkBtn = null;
@@ -117,20 +138,74 @@ function groundEye() {
 }
 
 function updateWalkCam() {
+  if (walk.fly) {
+    // stay above ground (the terrain data ends a few km out)
+    walk.pos.y = Math.max(walk.pos.y, Math.max(groundY(walk.pos.x, walk.pos.z), -1) + 0.5);
+  }
   camera.position.copy(walk.pos);
   camera.rotation.set(walk.pitch * D2R, walk.yaw * D2R, 0, 'YXZ');
   camera.fov = WALK_FOV;
   camera.updateProjectionMatrix();
-  // real hexagons pay off close up, same rule as the orbit camera
-  applyTileLOD(camera.position.distanceTo(TILE_ANCHOR) < 260 ? 'geo' : 'far');
+  if (ANIM) ANIM.api.updateSky();
   dirty = true;
+}
+
+/* Fly camera during the launch.  It starts exactly where the film's camera is,
+ * and can ride along with whichever vehicle is nearest. */
+function enterFly() {
+  const d = camera.getWorldDirection(new THREE.Vector3());
+  walk.pos.copy(camera.position);
+  walk.yaw = (Math.atan2(-d.x, -d.z) / D2R + 360) % 360;
+  walk.pitch = Math.max(-85, Math.min(85, Math.asin(d.y) / D2R));
+  walk.fly = true;
+  // off the pad the vehicle would be gone in a second, so go along with it
+  const v = nearestVehicle();
+  walk.ride = v.position.y > 150 ? v : null;
+  if (walk.ride) walk.rideAt.copy(v.position);
+}
+
+function nearestVehicle() {
+  const d = (v) => v.position.distanceTo(walk.pos);
+  const { booster, ship } = WORLD;
+  return d(booster) < d(ship.group) ? booster : ship.group;
+}
+
+function rideAlong() {
+  if (!walk.ride) return;
+  walk.pos.add(walk.ride.position).sub(walk.rideAt);
+  walk.rideAt.copy(walk.ride.position);
+}
+
+function showFlyHelp() {
+  if (!walkHint || !ANIM) return;
+  const who = !walk.ride ? 'off' : walk.ride === WORLD.booster ? 'Super Heavy' : 'Starship';
+  const v = walk.speed;
+  const line = [
+    ['W A S D', 'move'], ['E / Q', 'up / down'], ['Drag', 'look around'],
+    ['Scroll', `speed: ${v < 10 ? v.toFixed(1) : Math.round(v)} m/s`], ['Shift', 'faster'],
+    ['G', `ride with rocket: ${who}`], ['P', 'play / pause'], ['T', 'speed'],
+    ['1 to 0', 'named cameras'], ['K', 'next sky'],
+    ['X', 'swap ship and booster'], ['L', 'small picture / side by side'],
+    ['B', 'follow birds and drones'],
+    ['H', 'hide the graphics'], ['V', 'leave fly camera'],
+  ];
+  walkHint.replaceChildren(...line.map(([k, what]) => {
+    const row = document.createElement('div');
+    const key = document.createElement('b');
+    key.textContent = k;
+    key.style.cssText = 'display:inline-block;width:64px;font-weight:600';
+    row.append(key, what);
+    return row;
+  }));
 }
 
 function setWalk(on) {
   if (on === walk.on) return;
   walk.on = on;
+  walk.keys.clear();
   if (on) {
     walk.saved = { ...view };
+    if (ANIM) enterFly();
     walk.pos.y = groundEye();
     camera.near = 0.12;
     updateWalkCam();
@@ -138,6 +213,11 @@ function setWalk(on) {
     camera.near = 1.0;
     if (walk.saved) Object.assign(view, walk.saved);
     applyCam();
+  }
+  if (ANIM) {
+    ANIM.api.flying(on);
+    if (!on) ANIM.api.seek(ANIM.state.t); // put the film's camera and sky back
+    showFlyHelp();
   }
   if (walkHint) walkHint.style.display = on && !SHOT ? '' : 'none';
   if (walkBtn) walkBtn.textContent = on ? 'EXIT WALK' : 'WALK';
@@ -147,7 +227,7 @@ function setWalk(on) {
 function stepWalk(dt) {
   if (!walk.on || dt <= 0) return;
   const k = walk.keys;
-  const sp = (walk.fly ? 34 : 7.2) * (k.has('shift') ? 4.2 : 1);
+  const sp = (walk.fly ? walk.speed : 7.2) * (k.has('shift') ? 4.2 : 1);
   const yawR = walk.yaw * D2R;
   const pitchR = walk.pitch * D2R;
   const f = walk.fly
@@ -170,8 +250,10 @@ function stepWalk(dt) {
   if (!mv.lengthSq()) return;
   mv.normalize().multiplyScalar(sp * dt);
   walk.pos.add(mv);
-  walk.pos.x = Math.max(-4700, Math.min(1250, walk.pos.x));
-  walk.pos.z = Math.max(-2500, Math.min(3450, walk.pos.z));
+  if (!ANIM || !walk.fly) {
+    walk.pos.x = Math.max(-4700, Math.min(1250, walk.pos.x));
+    walk.pos.z = Math.max(-2500, Math.min(3450, walk.pos.z));
+  }
   if (!walk.fly) {
     walk.pos.y = groundEye();
     resolveWalkCollisions();
@@ -195,11 +277,13 @@ function resolveWalkCollisions() {
     const d2 = dx * dx + dz * dz;
     if (d2 >= R * R) continue;
     if (d2 < 1e-9) {
-      // dead centre: push out along the smallest box dimension
-      const ex = (b.max.x - b.min.x) / 2;
-      const ez = (b.max.z - b.min.z) / 2;
-      if (ex < ez) walk.pos.x = b.max.x + R;
-      else walk.pos.z = b.max.z + R;
+      // inside the box: leave through the nearest side
+      const { x, z } = walk.pos;
+      const [out, axis, to] = [
+        [x - b.min.x, 'x', b.min.x - R], [b.max.x - x, 'x', b.max.x + R],
+        [z - b.min.z, 'z', b.min.z - R], [b.max.z - z, 'z', b.max.z + R],
+      ].reduce((a, c) => (c[0] < a[0] ? c : a));
+      if (out >= 0) walk.pos[axis] = to;
       continue;
     }
     const d = Math.sqrt(d2);
@@ -235,7 +319,7 @@ function buildWalkColliders(root) {
     let skip = false;
     while (p) {
       const n = p.name || '';
-      if (n === 'Ground' || n === 'Water' || n === 'Scrub' || n === 'Boiloff' || n === 'PadSmoke') {
+      if (n === 'Ground' || n === 'Water' || n === 'Scrub' || n === 'Boiloff' || n === 'PadSmoke' || n === 'Ocean') {
         skip = true;
         break;
       }
@@ -256,6 +340,34 @@ function installWalk() {
       setWalk(!walk.on);
       return;
     }
+    if (k === 'k' && !e.repeat && !e.ctrlKey) { // next sky
+      const names = Object.keys(SKIES);
+      return setSky(names[(names.indexOf(SKY.look.name || P.get('sky') || DEFAULT_SKY) + 1) % names.length]);
+    }
+    if (ANIM && !e.repeat && !e.ctrlKey && !e.altKey) {
+      if (k === 'p') return ANIM.api.toggle();
+      if (k === 't') return ANIM.api.cycleRate();
+      if (/^[0-9]$/.test(k)) {
+        const v = ANIM.api.views[(Number(k) + 9) % 10]; // 1 is the film
+        if (v && FOLLOW) FOLLOW.leave();
+        return v && ANIM.api.setView(v.id);
+      }
+      if (k === 'x') return ANIM.api.swapPictures();
+      if (k === 'l') return ANIM.api.setLayout();
+      if (k === ']') return ANIM.api.skip(1);
+      if (k === '[') return ANIM.api.skip(-1);
+      if (k === 'h') {
+        const on = !ANIM.api.graphicsShown();
+        ANIM.api.showGraphics(on);
+        if (walkHint) walkHint.style.display = on && walk.on ? '' : 'none';
+        return;
+      }
+      if (k === 'g' && walk.on) {
+        walk.ride = walk.ride ? null : nearestVehicle();
+        if (walk.ride) walk.rideAt.copy(walk.ride.position);
+        return showFlyHelp();
+      }
+    }
     if (k === 'escape' && walk.on) {
       setWalk(false);
       return;
@@ -263,7 +375,11 @@ function installWalk() {
     if (!walk.on) return;
     if (k === 'f') {
       walk.fly = !walk.fly;
-      if (!walk.fly) walk.pos.y = groundEye();
+      if (!walk.fly) {
+        walk.pos.y = groundEye();
+        walk.ride = null;
+      }
+      showFlyHelp();
       updateWalkCam();
       return;
     }
@@ -296,6 +412,7 @@ function init() {
     preserveDrawingBuffer: true,
     logarithmicDepthBuffer: true, // the planet is 637 km in radius — linear depth dies at that range
   });
+  renderer.info.autoReset = false;
   renderer.setPixelRatio(1);
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   renderer.shadowMap.enabled = true;
@@ -309,28 +426,13 @@ function init() {
   const rng = mulberry32(20261030);
   const MAT = makeMaterials(rng);
 
-  // ---------------- sky + IBL
-  sunTex = makeSkyTexture(rng, SUN);
-  const dome = makeSkyDome(THREE, SUN);
-  scene.add(dome);
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  pmrem.compileEquirectangularShader();
-  const envRT = pmrem.fromEquirectangular(sunTex);
-  scene.environment = envRT.texture;
-  scene.environmentIntensity = 0.85;
-  pmrem.dispose();
+  // ---------------- sky, reflections and haze (viewer/sky)
+  SKY = buildSky({ renderer, scene, preset: P.get('sky') || DEFAULT_SKY, live: !SHOT, clouds: P.get('clouds') !== '0' });
+  scene.environmentIntensity = 1.15;
+  const sunDir = SKY.light.sunDir;
 
-  scene.fog = new THREE.Fog(0xd3d8dc, 2500, 26000);
-
-  // ---------------- lights
-  const sunDir = new THREE.Vector3(
-    Math.cos((SUN.el * Math.PI) / 180) * Math.sin((SUN.az * Math.PI) / 180),
-    Math.sin((SUN.el * Math.PI) / 180),
-    Math.cos((SUN.el * Math.PI) / 180) * Math.cos((SUN.az * Math.PI) / 180)
-  );
-
-  sunLight = new THREE.DirectionalLight(0xfff0d8, 3.2);
-  sunLight.position.copy(sunDir).multiplyScalar(420);
+  // ---------------- lights: colour and direction follow the sky, see lightFromSky()
+  sunLight = new THREE.DirectionalLight(0xffffff, 3.2);
   sunLight.target.position.set(0, 60, 0);
   sunLight.castShadow = true;
   const sc = sunLight.shadow;
@@ -347,11 +449,10 @@ function init() {
   scene.add(sunLight.target);
 
   fillLight = new THREE.DirectionalLight(0xbcd2e8, 0.38);
-  fillLight.position.set(-sunDir.x * 300, 120, -sunDir.z * 300);
   scene.add(fillLight);
 
-  const hemi = new THREE.HemisphereLight(0xa7c6e4, 0x6b6350, 0.32);
-  scene.add(hemi);
+  hemiLight = new THREE.HemisphereLight(0xa7c6e4, 0x6b6350, 0.32);
+  scene.add(hemiLight);
 
   // warm bounce off the concrete pad — keeps shadowed steel from going blue-black
   const bounce = new THREE.DirectionalLight(0xc79c6b, 0.3);
@@ -363,42 +464,73 @@ function init() {
     catch: P.get('catch') === '1',
     launch: P.get('launch') === '1',
     anim: P.get('anim') === '1',
+    meshFx: P.get('export') === 'glb',
   });
   scene.add(world.root);
   window.__tiles = world.tiles;
+
+  // camera first: the volumetric flame/smoke pass and the animation both use it
+  camera = new THREE.PerspectiveCamera(18, window.innerWidth / window.innerHeight, 1.0, 3000000);
+  if (P.get('export') !== 'glb' && (P.get('anim') === '1' || P.get('launch') === '1')) {
+    FX = createLaunchFx({
+      renderer, scene, camera, sunDir,
+      rng: mulberry32(33),
+      booster: { group: world.booster, gimbals: world.booster.userData.gimbals },
+      ship: { group: world.ship.group, gimbals: world.ship.gimbals },
+      scale: num('fxq', 0.6), // share of screen resolution: 1 = sharpest
+      steps: num('fxsteps', 80),
+      propellant: P.get('prop') || 'methalox', // methalox | kerolox | hydrolox
+    });
+    window.BRAIN.fx = FX;
+    if (P.get('launch') === '1') {
+      const alt = world.booster.position.y;
+      FX.update({
+        t: num('fxt', 7.5),
+        booster: { alt, thr: 1, pitchAt: () => 0 },
+        ship: { alt, thr: 0, pitchAt: () => 0 },
+        altAt: () => alt,
+      });
+    }
+  }
+
+  SKY.onChange(lightFromSky);
 
   // launch-cycle animation: deterministic seek(t), webcast HUD, auto camera
   if (P.get('anim') === '1') {
     // camera shake: pad-view rumble at liftoff and at the catch — pure
     // deterministic sines of t, so recorded frames stay reproducible
-    const shakeFn = (t) => {
-      let amp = 0;
-      if (t >= 0 && t <= 12) amp = 2.4 * Math.exp(-t * 0.28); // liftoff rumble
-      else if (t >= 182 && t <= 191) amp = 1.3; // catch
-      else if (t >= 168 && t <= 176) amp = 0.5; // re-entry buffet
+    const shakeFn = (t, heat) => {
+      let amp = 0.5 * heat; // re-entry buffet
+      if (t >= -2 && t <= 14) amp = 2.4 * Math.min((t + 2) / 2, 1) * Math.exp(-Math.max(t, 0) * 0.28); // liftoff rumble
+      else if (t >= 380 && t <= 397) amp = 1.3 * Math.min(1, (t - 380) / 3, 397 - t); // catch
       if (amp > 0.001) {
         camera.position.x += amp * 0.5 * Math.sin(t * 61);
         camera.position.y += amp * 0.35 * Math.sin(t * 73 + 1.1);
         camera.position.z += amp * 0.5 * Math.sin(t * 47 + 2.6);
       }
     };
+    SEA = createOcean({ renderer, scene, sunDir, sky: SKY, rng: mulberry32(71), shipAt, touchdown: showTimeOf(FLIGHT.touchdown) });
+    window.BRAIN.sea = SEA;
     ANIM = createLaunchAnim({
+      sea: SEA,
       booster: world.booster,
       ship: world.ship,
-      plumeB: world.plumeB,
-      plumeS: world.plumeS,
-      plasma: world.plasma,
-      smoke: world.smoke,
+      fx: FX,
       boiloff: world.boiloff,
       earth: world.earth,
       tower: world.tower,
-      dome,
+      olm: world.olm,
       water: world.root.getObjectByName('Water'),
       applyCam,
       view,
       free: P.get('free') === '1', // user-driven orbit; target tracks the vehicle
       autoplay: P.get('autoplay') === '1',
       shakeFn,
+      setFly: (on) => setWalk(on),
+      // a camera that stands or flies on its own sees the sky of its own height
+      flyHeight: () => (walk.on || FOLLOW?.state.on || (ANIM && ANIM.state.view !== 'film' && !ANIM.state.free) ? camera.position.y : null),
+      placeCam,
+      flyVehicle: () => ((walk.ride || nearestVehicle()) === WORLD.booster ? 'booster' : 'ship'),
       dirtyFn: () => {
         dirty = true;
       },
@@ -406,10 +538,6 @@ function init() {
     window.BRAIN.anim = ANIM.api;
     window.BRAIN.animState = () => ({ ...ANIM.state });
   }
-  TILE_GEO = world.tileMeshes;
-  TILE_SHELL = world.tileShell;
-  const tileMeshes = TILE_GEO;
-  const tileShell = TILE_SHELL;
   WORLD = world;
   buildWalkColliders(world.root); // solid AABBs so walk mode can't pass through structures
 
@@ -417,11 +545,8 @@ function init() {
   // ?export=site ->  ground and buildings only, for Blender / Unity
   const exporting = P.get('export');
   if (exporting === 'glb' || exporting === 'site') {
-    // the export uses the geometric tiles, never the distance shell
-    tileMeshes.forEach((m) => {
-      m.visible = true;
-    });
-    tileShell.visible = false;
+    // the export uses the geometric tiles and full engines
+    world.detail.full();
     setTimeout(() => {
       exportGLB(exporting === 'site' ? world.root.getObjectByName('Starbase') : world.root)
         .then(() => {
@@ -435,26 +560,36 @@ function init() {
   }
 
   // ---------------- camera
-  camera = new THREE.PerspectiveCamera(18, window.innerWidth / window.innerHeight, 1.0, 3000000);
   applyCam();
+
+  // ---------------- birds and drones
+  if (!P.has('export') && P.get('life') !== '0') {
+    const aim = world.booster.position;
+    LIFE = buildLife({ ground: groundY, seed: mulberry32, target: () => [aim.x, aim.y + 60, aim.z] });
+    scene.add(LIFE.group);
+    FOLLOW = createFollow({
+      life: LIFE, camera, dom: canvas, quiet: !SHOW_UI && !ANIM,
+      onChange: (on) => {
+        dirty = true;
+        if (on && ANIM && !walk.on && ANIM.state.view !== 'film') ANIM.api.setView('film');
+        if (on) placeFollow(); else if (walk.on) updateWalkCam(); else if (ANIM) ANIM.api.seek(ANIM.state.t); else applyCam();
+        if (ANIM) ANIM.api.updateSky();
+      },
+    });
+    window.BRAIN.life = { watch: FOLLOW.watch, leave: FOLLOW.leave, subjects: LIFE.subjects.map((s) => s.id), setClock: (t) => { lifeClock = t; dirty = true; }, model: LIFE,
+      camera: () => {
+        const on = FOLLOW.state.on;
+        const { x, y, z } = camera.position;
+        const gap = on ? LIFE.locate(LIFE.subjects[FOLLOW.state.i], lifeClock, lifeLaunchTime()).pos.distanceTo(camera.position) : null;
+        return { x, y, z, fov: camera.fov, near: camera.near, follow: on ? LIFE.subjects[FOLLOW.state.i].id : null, gap };
+      } };
+  }
 
   // ---------------- post
   composer = new EffectComposer(renderer);
   composer.setPixelRatio(1);
   composer.setSize(window.innerWidth, window.innerHeight);
-  // SSAOPass renders the scene itself (OUTPUT.Default), so it replaces the
-  // RenderPass in the chain. Disabled by default: its internal normal pass
-  // breaks on the instanced hex tiles (instanceColor), leaving a black frame.
-  const aoOn = P.get('ao') === '1';
-  if (aoOn) {
-    const ssao = new SSAOPass(scene, camera, window.innerWidth, window.innerHeight);
-    ssao.kernelRadius = 14;
-    ssao.minDistance = 0.4;
-    ssao.maxDistance = 260;
-    composer.addPass(ssao);
-  } else {
-    composer.addPass(new RenderPass(scene, camera));
-  }
+  glarePass = addScene(composer, camera, FX && FX.pass, { scale: num('skyq', 0.5), steps: num('skysteps', 48) });
   const bloom = new UnrealBloomPass(
     new THREE.Vector2(window.innerWidth, window.innerHeight),
     0.20,
@@ -463,6 +598,16 @@ function init() {
   );
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
+  if (ANIM) {
+    PICTURES = createPictures({
+      renderer, camera, composer, fx: FX, steady: SHOT,
+      addScene: (comp, cam, fxPass) => addScene(comp, cam, fxPass, SHOT ? {} : { scale: 0.35, steps: 28 }),
+      prepare: (cam, picture) => {
+        ANIM.api.updateSky(picture ? picture.vehicle : null);
+        setSurroundings(cam, !picture, picture ? picture.second.h : renderer.domElement.height);
+      },
+    });
+  }
 
   window.addEventListener('resize', onResize);
   onResize();
@@ -478,9 +623,22 @@ function init() {
       'position:fixed;left:50%;bottom:14px;transform:translateX(-50%);padding:6px 14px;' +
       'border-radius:14px;background:rgba(10,12,16,.62);color:#dfe5ea;' +
       'font:12px/1.4 system-ui,sans-serif;letter-spacing:.04em;pointer-events:none;display:none;z-index:9;';
+    if (ANIM) {
+      // the launch graphics fill the bottom, so the key list sits at the left
+      walkHint.style.cssText =
+        'position:fixed;left:18px;top:104px;padding:10px 14px;border-radius:6px;background:rgba(8,10,14,.6);' +
+        'color:#e9edf2;font:12px/1.7 "Segoe UI",system-ui,sans-serif;pointer-events:none;display:none;z-index:41;';
+    }
     document.body.appendChild(walkHint);
   }
   if (P.get('walk') === '1') setWalk(true);
+  // ?anim=1&fly=1 -> launch paused at the countdown, camera ready to fly
+  if (ANIM && P.get('fly') === '1') {
+    ANIM.api.play();
+    ANIM.api.pause();
+    ANIM.api.seek(-12);
+    setWalk(true);
+  }
 
   // first frame
   render();
@@ -496,17 +654,13 @@ function init() {
     applyCam();
     dirty = true;
   };
-  window.BRAIN.setSun = (azDeg, elDeg = SUN.el) => {
-    const a = (azDeg * Math.PI) / 180;
-    const e = (elDeg * Math.PI) / 180;
-    sunLight.position.set(
-      Math.cos(e) * Math.sin(a) * 420,
-      Math.sin(e) * 420,
-      Math.cos(e) * Math.cos(a) * 420
-    );
-    fillLight.position.set(-Math.cos(e) * Math.sin(a) * 300, 120, -Math.cos(e) * Math.cos(a) * 300);
+  window.BRAIN.setSun = (azDeg, elDeg) => {
+    SKY.setSun(azDeg, elDeg);
     dirty = true;
   };
+  window.BRAIN.sky = SKY;
+  window.BRAIN.skies = Object.fromEntries(Object.entries(SKIES).map(([k, v]) => [k, v.label]));
+  window.BRAIN.setSky = setSky;
   window.BRAIN.option = (k, v) => {
     if (k === 'bloom') {
       bloomOn = !!v;
@@ -515,10 +669,10 @@ function init() {
     }
     if (k === 'exposure') {
       exposure = v;
-      renderer.toneMappingExposure = v;
+      renderer.toneMappingExposure = v * SKY.light.gain;
     }
     if (k === 'tiles') {
-      applyTileLOD(v === 'geo' ? 'geo' : 'far');
+      WORLD.detail.tiles(v); // 'geo' | 'far' | 'auto'
     }
     dirty = true;
   };
@@ -528,6 +682,8 @@ function init() {
     triangles: renderer.info.render.triangles,
     size: [window.innerWidth, window.innerHeight],
   });
+  /** World position of a point given in a stage's own frame ('booster' | 'ship'). */
+  window.BRAIN.stagePoint = (stage, x, y, z) => WORLD.detail.point(stage, x, y, z);
   window.BRAIN.walk = (on) => setWalk(!!on);
   window.BRAIN.walkTo = (o = {}) => {
     if (!walk.on) setWalk(true);
@@ -569,35 +725,36 @@ function init() {
     return out;
   };
 
+  installNotes({ scene, camera, renderer });
   requestAnimationFrame(loop);
 }
 
 function applyCam() {
-  const az = (view.az * Math.PI) / 180;
-  const el = (view.el * Math.PI) / 180;
-  const camY = view.camY != null ? view.camY : view.look + view.dist * Math.tan(el);
-  camera.position.set(
-    view.tx + view.dist * Math.cos(el) * Math.sin(az),
-    camY,
-    view.tz + view.dist * Math.cos(el) * Math.cos(az)
-  );
-  camera.fov = view.fov;
-  camera.aspect = window.innerWidth / Math.max(window.innerHeight, 1);
-  camera.updateProjectionMatrix();
-  camera.up.set(0, 1, 0);
-  camera.lookAt(view.tx, view.look, view.tz);
-  // real hexagons only pay off up close; past ~200 m they alias into noise, so
-  // the flat shell takes over exactly like it does in the Cycles frames
-  if (TILE_GEO.length) applyTileLOD(view.dist < 200 ? 'geo' : 'far');
+  if (FOLLOW?.state.on) {
+    if (walk.on) rideAlong(); // keep the visitor's own place up to date
+    placeFollow();
+    dirty = true;
+    return;
+  }
+  if (walk.on) {
+    // the launch moves on underneath, but the camera stays the visitor's
+    rideAlong();
+    updateWalkCam();
+    return;
+  }
+  camera.near = 1; // the named cameras come closer
+  aimCamera(camera, view, camera.aspect);
   dirty = true;
 }
 
-function applyTileLOD(mode) {
-  const geo = mode === 'geo';
-  TILE_GEO.forEach((m) => {
-    m.visible = geo;
-  });
-  if (TILE_SHELL) TILE_SHELL.visible = !geo;
+/** Puts the camera exactly somewhere: used by the named launch cameras. */
+function placeCam({ pos, target, up, fov }) {
+  camera.position.set(...pos);
+  camera.up.set(...up);
+  camera.fov = fov;
+  camera.near = 0.3;
+  camera.updateProjectionMatrix();
+  camera.lookAt(...target);
   dirty = true;
 }
 
@@ -660,23 +817,145 @@ async function exportGLB(root) {
   console.log(`glb: ${(glb.byteLength / 1e6).toFixed(1)} MB, baked ${baked} instances`);
 }
 
+/** Seconds from liftoff for the birds and drones, or null with no launch. */
+function lifeLaunchTime() {
+  if (ANIM) return ANIM.state.t;
+  return P.get('launch') === '1' ? num('fxt', 7.5) : null;
+}
+
+function placeFollow() {
+  FOLLOW.apply(lifeClock, lifeLaunchTime(), groundY);
+}
+
+/* Everything that is lit by the sky but not drawn by it. */
+function lightFromSky(light) {
+  const c = light.sunColor;
+  const peak = Math.max(c.r, c.g, c.b, 1e-4);
+  sunLight.color.copy(light.sunTint);
+  sunLight.intensity = peak;
+  // from the horizon up, so shadows never stretch without end
+  const d = light.sunDir;
+  placeSun();
+  fillLight.position.set(-d.x * 300, 120, -d.z * 300);
+  const a = light.ambient;
+  const amb = (a.r + a.g + a.b) / 3 / AMBIENT_REF;
+  fillLight.intensity = 0.38 * amb;
+  hemiLight.intensity = 0.32 * amb;
+  renderer.toneMappingExposure = exposure * light.gain;
+  if (FX) {
+    // the smoke was tuned under a 23 degree morning sun; keep it there and scale
+    const u = FX.uniforms;
+    u.uSun.value.copy(d);
+    u.uSunCol.value.setRGB(c.r * 0.44, c.g * 0.44, c.b * 0.44);
+    u.uSkyCol.value.setRGB(0.20, 0.265, 0.36).multiplyScalar(amb);
+    u.uGndCol.value.setRGB(0.12, 0.105, 0.085).multiplyScalar((amb + peak / 3.4) / 2);
+    u.uFog.value.copy(light.horizon).lerp(light.sunGlow, 0.3);
+  }
+  dirty = true;
+}
+
+function setSky(name) {
+  if (!SKY.set(name)) return false;
+  const pick = document.getElementById('sky');
+  if (pick) pick.value = name;
+  dirty = true;
+  return true;
+}
+
+function placeSun() {
+  sunLight.position.copy(SKY.light.sunDir).multiplyScalar(420).add(sunLight.target.position);
+}
+
+/* The sun's shadow map covers a few hundred metres, so it moves out to the
+ * barge when the camera is there. */
+function aimSun(where) {
+  if (where === shadowAt) return;
+  shadowAt = where;
+  const sea = where === 'sea';
+  sunLight.target.position.set(sea ? 17000 : 0, sea ? 25 : 60, 0);
+  const c = sunLight.shadow.camera;
+  [c.left, c.right, c.top, c.bottom] = sea ? [-85, 85, 95, -75] : [-235, 235, 275, -150];
+  c.updateProjectionMatrix();
+  placeSun();
+}
+
+/** First passes of a picture: the scene, clouds and haze, flame and smoke, glare.
+ *  Returns the glare pass; call its aim() before each draw. */
+function addScene(comp, cam, fxPass, options) {
+  const [scenePass, clouds] = SKY.makePasses(cam, { samples: num('aa', 4), ...options });
+  comp.addPass(scenePass);
+  comp.addPass(clouds);
+  if (fxPass) {
+    fxPass.sceneDepth = clouds; // the scene's depth, for hiding smoke behind things
+    comp.addPass(fxPass);
+  }
+  const glare = SKY.makeGlare(cam, clouds, num('glare', 1));
+  comp.addPass(glare);
+  return glare;
+}
+
+/** Everything that depends on where a camera is: hull detail, birds, sea, sky
+ *  and haze. The shadow map follows the main picture. */
+function setSurroundings(cam, main, viewHeight = renderer.domElement.height) {
+  WORLD.detail.update(cam, viewHeight);
+  if (LIFE) LIFE.update(lifeClock, { camera: cam, launchTime: lifeLaunchTime(), height: viewHeight });
+  if (SEA) {
+    const { active, nearBarge } = SEA.update(ANIM.state.t, cam);
+    if (main) aimSun(nearBarge ? 'sea' : 'pad');
+    // the flat stand-in sea and the photo's open water give way to the real one
+    WORLD.root.getObjectByName('Terrain_sea').visible = !active;
+    seaOn.value = active ? 1 : 0;
+  }
+  cam.updateMatrixWorld();
+  const planetKm = WORLD.earth ? WORLD.earth.radiusKm() : 6371;
+  setGroundCurve(planetKm / 637.1, WORLD.earth ? WORLD.earth.group.position.x : 0);
+  SKY.update({
+    t: ANIM ? ANIM.state.t : SHOT ? 0 : performance.now() / 1000,
+    camera: cam,
+    planetKm,
+  });
+  if (main) glarePass.aim();
+  // smoke hazes with distance like the ground does
+  if (FX) FX.uniforms.uFogR.value.set(1500, 3.9e3 / SKY.look.haze[0]);
+}
+
 function render() {
-  // haze thins with height, or the ground turns white seen from altitude
-  const up = Math.max(camera.position.y, 0);
-  scene.fog.near = 2500 + up * 2;
-  scene.fog.far = 26000 + up * 12;
-  composer.render();
+  if (LIFE) placeFollow();
+  const pictures = PICTURES && ANIM.api.pictures(window.innerWidth, window.innerHeight);
+  if (pictures) {
+    const aspect = pictures.main.w / Math.max(pictures.main.h, 1);
+    if (Math.abs(camera.aspect - aspect) > 1e-6) {
+      camera.aspect = aspect;
+      camera.updateProjectionMatrix();
+    }
+    PICTURES.render(pictures);
+  } else {
+    setSurroundings(camera, true);
+    composer.render();
+  }
+  renderer.info.reset(); // counts every pass of a frame, not just the last
   window.BRAIN.frames++;
   dirty = false;
 }
 
 let lastT = performance.now();
-function loop() {
-  const now = performance.now();
-  const dt = (now - lastT) / 1000;
+let flowDt = 1 / 60;
+/* Show-time follows the screen's own frame clock. One late frame must not make
+ * the smoke and vehicle leap ahead, so the step is evened out over a few frames
+ * and a long stall is not caught up. */
+function loop(now) {
+  const dt = Math.max(now - lastT, 0) / 1000;
   lastT = now;
-  if (ANIM) ANIM.tick(dt);
+  flowDt += (Math.min(dt, 0.25) - flowDt) * 0.12;
+  if (ANIM) ANIM.tick(flowDt);
+  if (SEA && !SHOT && ANIM.state.t >= ANIM.state.dur) {
+    SEA.runOn(ANIM.state.t, flowDt);
+    ANIM.api.resettle();
+  }
+  if (FX) FX.pass.live = !SHOT;
+  if (FX && !SHOT) FX.pass.pace(dt);
   stepWalk(Math.min(dt, 0.1));
+  if (!SHOT) lifeClock += Math.min(dt, 0.25);
   if (!SHOT || dirty) render();
   requestAnimationFrame(loop);
 }
@@ -688,6 +967,7 @@ function onResize() {
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   composer.setSize(w, h);
+  if (PICTURES) PICTURES.invalidate();
   dirty = true;
 }
 
@@ -722,9 +1002,11 @@ function installOrbit() {
       updateWalkCam();
       return;
     }
+    if (ANIM && !ANIM.state.free) ANIM.api.setFree(true); // taking hold of the view
     view.az = (view.az - dx * 0.28 + 360) % 360;
-    const elDeg = Math.atan2(view.camY - view.look, view.dist);
-    view.el = Math.max(-24, Math.min(80, (elDeg * 180) / Math.PI + dy * 0.18));
+    // a fixed camera height (camY) overrides el, so start from the angle on screen
+    const elDeg = view.camY != null ? Math.atan2(view.camY - view.look, view.dist) / D2R : view.el;
+    view.el = Math.max(-24, Math.min(80, elDeg + dy * 0.18));
     view.camY = null;
     applyCam();
   });
@@ -732,6 +1014,12 @@ function installOrbit() {
     'wheel',
     (e) => {
       e.preventDefault();
+      if (walk.on) {
+        if (!walk.fly) return;
+        walk.speed = Math.max(1, Math.min(5000, walk.speed * (e.deltaY < 0 ? 1.25 : 0.8)));
+        showFlyHelp();
+        return;
+      }
       view.dist = Math.max(28, Math.min(1400, view.dist * (1 + Math.sign(e.deltaY) * 0.08)));
       applyCam();
     },
@@ -752,6 +1040,7 @@ function wireUI() {
     const b = document.createElement('button');
     b.textContent = label;
     b.onclick = () => {
+      setWalk(false);
       Object.assign(view, v);
       view.camY = null;
       applyCam();
@@ -769,15 +1058,27 @@ function wireUI() {
   walkBtn.onclick = () => setWalk(!walk.on);
   strip.appendChild(walkBtn);
 
+  const lifeBtn = document.createElement('button');
+  lifeBtn.textContent = 'BIRDS & DRONES';
+  lifeBtn.id = 'lifeBtn';
+  lifeBtn.onclick = () => FOLLOW && FOLLOW.choose(FOLLOW.state.i + 1);
+  strip.appendChild(lifeBtn);
+
   document.getElementById('hide').onclick = () => toggleUI(false);
   window.addEventListener('keydown', (e) => {
+    if (ANIM) return; // H shows and hides the launch graphics instead
     if (e.key === 'h' || e.key === 'H') toggleUI(panel.style.display === 'none');
   });
   const pill = document.getElementById('pill');
   pill.onclick = () => toggleUI(true);
 
   const sun = document.getElementById('sun');
-  sun.oninput = () => window.BRAIN.setSun(parseFloat(sun.value), SUN.el);
+  sun.value = SKY.look.az;
+  sun.oninput = () => window.BRAIN.setSun(parseFloat(sun.value));
+  const pick = document.getElementById('sky');
+  for (const [k, v] of Object.entries(SKIES)) pick.add(new Option(v.label, k));
+  pick.value = P.get('sky') || DEFAULT_SKY;
+  pick.onchange = () => { setSky(pick.value); sun.value = SKY.look.az; };
   const exp = document.getElementById('exp');
   exp.oninput = () => window.BRAIN.option('exposure', parseFloat(exp.value));
 }
