@@ -55,6 +55,8 @@ TITLES = {
     "30-liftoff": "30  LIFTOFF · FLAME + DELUGE STEAM",
     "31-smoke-billow": "31  PAD A · SMOKE MIXING",
     "32-night-launch": "32  NIGHT LAUNCH · PAD GLOW",
+    "33-photo-overhead": "33  LAUNCH SITE · OVERHEAD",
+    "34-factory-aerial": "34  STARFACTORY · AERIAL",
 }
 
 FONT = None

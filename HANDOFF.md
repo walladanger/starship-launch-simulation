@@ -25,15 +25,18 @@ in `viewer/`, plus an in-progress **Unity migration** (user's explicit choice).
 
 | file | role |
 |---|---|
+| `viewer/terrain.js` | photo ground + heights, `groundY(x,z)`; data built by `tools/site/build.py` |
+| `viewer/buildings.js` | tanks, walls, factory, village from `assets/site/*.json` |
 | `viewer/model.js` | the stack + OLM + mount clamps (exports `buildWorld(MAT, rng, opts)`) |
-| `viewer/site.js` | the whole Starbase site (`buildStarbase`) — terrain, pads, towers, farms, production campus, entrance props, contact shadows |
+| `viewer/site.js` | assembles the Starbase site (`buildStarbase`), pad lights, entrance props |
+| `viewer/tower.js` | textured launch tower; `setTowerArms` (chopsticks), `setTowerQD` (quick-disconnect arm). Source licence unknown, see README |
 | `viewer/materials.js` | material library + all canvas textures (steel, tiles, slab, tank paint, panel seams…) |
 | `viewer/launchfx.js` | plumes (`setPlume(alt, thr, {start, flick})`), pad smoke, plasma, boiloff |
 | `viewer/earth.js` | 1/10-scale planet (day/city-lights/water maps + clouds + atmosphere limb) |
 | `viewer/anim.js` | the flight: waypoint tracks, camera keyframes, webcast HUD, Earth handoff |
 | `viewer/sky.js` | gradient sky dome (now has a `uOpacity` uniform for the Earth handoff) |
 | `viewer/src/main.js` | renderer/composer/UI/orbit+walk cams/GLB export/animation wiring |
-| `viewer/build.mjs` | esbuild bundle (jpg/png → dataurl) → `viewer/dist/` + root `starship-viewer.html` |
+| `viewer/build.mjs` | esbuild bundle (jpg/png → dataurl, bin → binary) → `viewer/dist/` + root `starship-viewer.html` |
 | `viewer/capture.mjs` | headless-Chrome CDP harness: `shot`, `plan`, `glb`, `anim` (record), `--gpu` flag |
 | `viewer/blender/render.py` | Cycles stills (`--only`, `--night`, `--test`; camera tx/tz support) |
 | `viewer/shots.json` | the 32-shot plan (both viewer and Cycles read it) |
