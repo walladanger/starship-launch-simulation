@@ -96,14 +96,16 @@ export class CodeMap {
     if (!text || !text[line - 1]) return out;
     out.code = text[line - 1].trim().slice(0, 240);
     const indent = (s) => s.length - s.trimStart().length;
-    const here = indent(text[line - 1]);
+    let here = indent(text[line - 1]);
     const HEAD = /^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:function\s+(\w+)|const\s+(\w+)\s*=\s*(?:async\s*)?(?:\([^)]*\)|\w+)\s*=>|(?!if|for|while|switch|catch|return)(\w+)\s*\([^)]*\)\s*\{\s*$)/;
     for (let i = line - 1; i >= 0; i--) {
+      if (!text[i].trim() || (i < line - 1 && indent(text[i]) >= here)) continue;
       const m = HEAD.exec(text[i]);
-      if (m && (i === line - 1 || indent(text[i]) < here)) {
+      if (m) {
         out.function = m[1] || m[2] || m[3];
         break;
       }
+      here = indent(text[i]); // an enclosing if, loop or try: keep going outwards
     }
     return out;
   }

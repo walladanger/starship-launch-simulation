@@ -108,8 +108,9 @@ function describeHit(h) {
   const placed = traceOf(originOf(o));
   const code = useful(shape) || useful(placed);
   const mat = Array.isArray(o.material) ? o.material[h.face?.materialIndex || 0] : o.material;
-  const label = words(path.at(-1) || code?.function?.replace(/^(build|make|create)/, '') || o.type);
-  const fn = code?.function && words(code.function);
+  const plain = (f) => f && words(f.replace(/^(build|make|create)(?=[A-Z])/, ''));
+  const label = words(path.at(-1) || '') || plain(code?.function) || o.type;
+  const fn = plain(shape[0]?.function || code?.function); // barrel, box, ... tells pieces apart
   return {
     kind: '3d-object',
     name: fn && fn.toLowerCase() !== label.toLowerCase() ? `${label} (${fn.toLowerCase()})` : label,

@@ -33,6 +33,12 @@ test('a place in the minified program leads back to our line, and library code d
   assert.equal(trace[0].function, 'outer');
 });
 
+test('the enclosing function is named, through blocks and not past them', () => {
+  const src = 'function a() {\n  one();\n}\n\ntry {\n  two();\n} catch {}\nclass K {\n  put(x) {\n    if (x) {\n      three();\n    }\n  }\n}\nconst arrow = (x) => {\n  four();\n};';
+  const map = new CodeMap({ sources: ['f.js'], sourcesContent: [src], mappings: '' });
+  assert.deepEqual([2, 6, 11, 16].map((l) => map.at('f.js', l).function), ['a', undefined, 'put', 'arrow']);
+});
+
 test('the pdf has correct offsets', () => {
   const text = Buffer.from(pdf(new Uint8Array([255, 216, 255, 217]), 100, 50)).toString('latin1');
   const at = [...text.matchAll(/^(\d{10}) 00000 n /gm)].map((m) => +m[1]);

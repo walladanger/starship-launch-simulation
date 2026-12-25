@@ -11,7 +11,7 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -36,6 +36,8 @@ jobs:
           $target = "$env:RUNNER_TEMP\StarshipApp"
           Start-Process $setup.FullName -ArgumentList '/S', "/D=$target" -Wait
           node test/smoke.mjs "$target\Starship.exe"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node test/notes.mjs "$target\Starship.exe"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v7
         with:

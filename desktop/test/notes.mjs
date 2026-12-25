@@ -24,7 +24,7 @@ page.setDefaultTimeout(180000);
 // drawing in software fills every core; a pause between frames leaves room for the clicks
 await page.addInitScript(() => {
   const raf = window.requestAnimationFrame.bind(window);
-  window.requestAnimationFrame = (f) => setTimeout(() => raf(f), 400);
+  window.requestAnimationFrame = (f) => setTimeout(() => raf(f), 600);
 });
 const began = Date.now();
 const step = (name) => console.log(`${((Date.now() - began) / 1000).toFixed(0)} s: ${name}`);
@@ -81,7 +81,7 @@ try {
   if (parts.includes('launch')) {
   /* the launch: a readout, then the smoke */
   await open('launch'); // software drawing is slow, so take the flame at low resolution
-  await page.evaluate(() => { BRAIN.anim.seek(6); BRAIN.anim.play(); });
+  await page.evaluate(() => { BRAIN.anim.play(); BRAIN.anim.pause(); BRAIN.anim.seek(9); });
   const [w, h] = await size();
   await page.evaluate(() => BRAIN.notes.menu());
   await page.waitForSelector('.notes-panel select');
@@ -91,6 +91,7 @@ try {
   await shot('notes-options');
   await page.keyboard.press('Escape');
 
+  await page.evaluate(() => BRAIN.anim.play());
   const speed = await page.evaluate(() => {
     const t = [...document.querySelectorAll('#launchHud text')].find((n) => n.textContent === 'SPEED').getBoundingClientRect();
     return [t.x + t.width / 2, t.y + t.height / 2];
@@ -134,10 +135,10 @@ try {
   assert.ok(fs.existsSync(path.join(notesDir, 'Smoke and fire')) && !fs.existsSync(path.join(notesDir, 'Smoke')));
   await page.keyboard.press('Escape');
 
-  // look straight at the pad, where the exhaust is
-  await page.evaluate(() => { BRAIN.anim.pause(); BRAIN.anim.seek(8); BRAIN.anim.setFree(true); });
+  // the smoke is not an object in the scene, and still has to be found
+  await page.evaluate(() => { BRAIN.anim.pause(); BRAIN.anim.seek(9); });
   await page.waitForTimeout(1500);
-  await point(w * 0.5, h * 0.55);
+  await point(w * 0.773, h * 0.39);
   /* the editor: draw a square, resize it, draw a circle and a line, undo the line */
   const c = await page.locator('.notes-dialog canvas').boundingBox();
   const at = (x, y) => [c.x + c.width * x, c.y + c.height * y];
@@ -161,6 +162,7 @@ try {
   await write('The smoke should roll outwards');
   [note] = read('Smoke and fire');
   console.log('launch pick:', note.target.name, '->', note.target.code, '| others:', note.otherTargets.map((t) => t.name).join(', '));
+  assert.equal(note.target.name, 'Launch smoke');
   assert.ok(note.target.code.line > 0);
   assert.ok(note.picture.file.endsWith('.jpg'));
   const [, sq, ci] = note.picture.marks;
@@ -177,9 +179,7 @@ try {
   await open('look');
   await point(w / 2, h / 2);
   await write('This panel');
-  await page.evaluate(() => BRAIN.setCam({ az: 60, el: 6, dist: 700, look: 20, fov: 30 }));
-  await page.waitForTimeout(1500);
-  await point(w * 0.72, h * 0.62);
+  await point(w * 0.3, h * 0.8125); // a tank merged into one mesh with all the others
   await write('And this one');
   const three = read(last());
   for (const n of three.filter((t) => /one|panel/.test(t.comment))) {
@@ -187,6 +187,8 @@ try {
     assert.equal(n.target.kind, '3d-object');
     assert.ok(n.target.code.line > 0 && n.target.position.length === 3);
   }
+  assert.match(three[0].target.code.file, /viewer\/model/);
+  assert.equal(three[1].target.code.file, 'viewer/buildings.js');
 
   // a button from index.html, with its CSS
   const sun = await page.locator('#hide').boundingBox();
