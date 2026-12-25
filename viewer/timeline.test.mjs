@@ -45,7 +45,7 @@ test('each vehicle gets its own stage name', () => {
   assert.equal(stageAt(ev, 100, 'ship'), 'ASCENT');
   assert.equal(stageAt(ev, 200, 'booster'), 'BOOSTBACK BURN');
   assert.equal(stageAt(ev, 200, 'ship'), 'SHIP ASCENT');
-  assert.equal(stageAt(ev, 3940, 'ship'), 'SPLASHDOWN');
+  assert.equal(stageAt(ev, 3940, 'ship'), 'SHIP ON DECK');
 });
 
 test('events agree with what the flight is doing', () => {
@@ -63,7 +63,7 @@ test('events agree with what the flight is doing', () => {
     if (between('BOOSTBACK END', 'LANDING BURN')) assert.equal(f.booster.engines, 0, where);
     if (between('LANDING BURN', 'BOOSTER CATCH')) assert.ok(f.booster.engines >= 3, where);
     if (between('IN ORBIT', 'DEORBIT BURN') || between('RE-ENTRY', 'SHIP LANDING BURN')) assert.equal(f.ship.engines, 0, where);
-    if (between('SHIP LANDING BURN', 'SPLASHDOWN')) assert.ok(f.ship.engines >= 1, where);
+    if (between('SHIP LANDING BURN', 'BARGE LANDING')) assert.ok(f.ship.engines >= 1, where);
     for (const v of [f.booster, f.ship]) {
       for (const k of ['kmh', 'altKm', 'pitch', 'throttle', 'lox', 'ch4']) assert.ok(Number.isFinite(v[k]), `${k} at ${where}`);
       assert.ok(v.lox >= 0 && v.lox <= 1 && v.altKm >= 0 && v.kmh >= 0, where);

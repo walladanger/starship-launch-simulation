@@ -245,7 +245,7 @@ function buildBooster(MAT) {
 
 const TILE_HALF = 87 * D2R; // the shield wraps this far to each side of +Z
 
-function buildShip(MAT, rng) {
+export function buildShip(MAT, rng) {
   const g = new THREE.Group();
   const noseBase = 35.7;
   const L = SHIP_H - noseBase; // 14.6
