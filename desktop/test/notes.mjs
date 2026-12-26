@@ -51,8 +51,8 @@ const open = async (scene) => {
   if (scene === 'launch') {
     await app.evaluate(({ BrowserWindow }, file) => BrowserWindow.getAllWindows()[0].loadFile(file, { query: { anim: '1', ui: '0', fxq: '0.15', fxsteps: '24' } }), viewer);
   } else await page.evaluate((n) => document.querySelector(`[data-scene=${n}]`).click(), scene);
-  await page.waitForURL(/starship-viewer\.html/, { waitUntil: 'commit' });
-  await page.waitForFunction(() => window.BRAIN && (BRAIN.ready || BRAIN.error), null, { polling: 500 });
+  await page.waitForURL(/starship-viewer\.html/, { waitUntil: 'commit', timeout: 180000 });
+  await page.waitForFunction(() => window.BRAIN && (BRAIN.ready || BRAIN.error), null, { timeout: 180000, polling: 500 });
   assert.equal(await page.evaluate(() => BRAIN.error), null);
   await page.waitForSelector('#notesButton, [data-tool=annotate]');
   await resize(W, H);

@@ -15,6 +15,9 @@ const app = await _electron.launch({
   timeout: 60000,
 });
 const page = await app.firstWindow();
+// The 21 MB viewer can take longer than Playwright's 30 s default to finish
+// loading, especially when the runner draws in software.
+page.setDefaultTimeout(180000);
 // the smallest window keeps software drawing quick
 await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(960, 540));
 const errors = [];
@@ -24,6 +27,14 @@ const parts = (process.env.PARTS || 'launch,tower,fly,walk,look,restart').split(
 const ready = () => page.waitForFunction(() => window.BRAIN && (window.BRAIN.ready || window.BRAIN.error), null, { timeout: 180000, polling: 1000 });
 const reloaded = () => page.evaluate(() => sessionStorage.getItem('reloaded'));
 const shot = (n) => process.env.SHOTS && page.screenshot({ path: path.join(process.env.SHOTS, `${n}.png`), timeout: 120000 });
+// Click the menu button, then wait until the viewer URL is committed. Do not
+// let Playwright treat a slow load as a failed click.
+const openScene = async (scene) => {
+  await Promise.all([
+    page.waitForURL(/starship-viewer\.html/, { waitUntil: 'commit' }),
+    page.click(`[data-scene=${scene}]`, { noWaitAfter: true }),
+  ]);
+};
 
 try {
   await page.waitForSelector('[data-scene=launch]');
@@ -33,8 +44,7 @@ try {
 
   for (const [scene, query] of [['launch', 'landing=barge'], ['tower', 'landing=tower'], ['fly', 'fly=1'], ['walk', 'walk=1'], ['look', '']]) {
     if (!parts.includes(scene)) continue;
-    await page.click(`[data-scene=${scene}]`);
-    await page.waitForURL(/starship-viewer\.html/, { waitUntil: 'commit' });
+    await openScene(scene);
     assert.ok(page.url().includes(query), page.url());
     await ready();
     assert.equal(await page.evaluate(() => window.BRAIN.error), null);
@@ -49,11 +59,10 @@ try {
 
   // a driver restart reloads the scene once, then reports the problem
   if (parts.includes('restart')) {
-    await page.click('[data-scene=look]');
-    await page.waitForURL(/starship-viewer/, { waitUntil: 'commit' });
+    await openScene('look');
     const lose = () => page.evaluate(() => document.getElementById('c').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext());
     await ready();
-    await Promise.all([page.waitForNavigation({ timeout: 60000, waitUntil: 'commit' }), lose()]);
+    await Promise.all([page.waitForNavigation({ timeout: 180000, waitUntil: 'commit' }), lose()]);
     assert.equal(await reloaded(), '1');
     await ready();
     await lose();
