@@ -39,7 +39,7 @@
       "minimatch": "^3.0.4"
     },
     "@electron/universal": {
-      "minimatch": "^9.0.3"
+      "minimatch": "^11.0.8"
     }
   }
 }
