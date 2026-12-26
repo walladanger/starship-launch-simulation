@@ -1,0 +1,9 @@
+[{"name":"a-engines","w":1000,"h":800,"cam":{"az":20,"el":-60,"dist":14,"look":19,"fov":50}},
+{"name":"b-tiles","w":1000,"h":800,"cam":{"az":50,"el":4,"dist":36,"look":112,"fov":20}},
+{"name":"c-nose","w":1000,"h":800,"cam":{"az":62,"el":5,"dist":50,"look":130,"fov":24}},
+{"name":"d-steel","w":1000,"h":800,"cam":{"az":150,"el":3,"dist":36,"look":50,"fov":20}},
+{"name":"e-gridfin","w":1000,"h":800,"cam":{"az":25,"el":20,"dist":40,"look":84,"fov":24}},
+{"name":"f-aft","w":1000,"h":800,"cam":{"az":110,"el":4,"dist":45,"look":96,"fov":24}},
+{"name":"g-stack","w":700,"h":1000,"cam":{"az":52,"el":2.5,"dist":545,"look":76,"fov":17}},
+{"name":"h-tileclose","w":1000,"h":800,"cam":{"az":70,"el":2,"dist":28,"look":115,"fov":7}},
+{"name":"i-lee","w":1000,"h":800,"cam":{"az":165,"el":4,"dist":60,"look":118,"fov":28}}]
