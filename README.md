@@ -268,6 +268,13 @@ data 2024.
 | `renders/starship-launch.mp4` | recorded launch cycle (24 fps) |
 | `renders/final/*.png` + `contact-sheet.jpg` | 32 path-traced stills (Cycles) |
 
+## Web demo and recordings
+- `python3 tools/webdemo/build.py <outdir>` turns `starship-viewer.html` into a
+  page with a start screen, for a phone or browser.
+  `node tools/webdemo/phonetest.mjs <outdir> <pictures>` tries it at phone size.
+- `tools/record/`: `still.mjs` takes pictures of chosen moments, `clip.mjs`
+  records part of the film, `live.mjs` pictures normal play mode.
+
 ## Rebuilding stills
 
 ```bash
