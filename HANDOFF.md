@@ -127,6 +127,13 @@ give film-style jumps (booster apogee ~149 s, ship-over-limb ~156 s).
 - Unity tools on the agent side are already available (unity-cli / unity-setup skills) — the user needs to load nothing.
 - If Unity stalls, the three.js pipeline above remains fully working and is the fallback.
 
+## Addendum 2026-12-25 (autonomous engineering task — appended; everything above preserved verbatim)
+
+- Repo has moved/renamed: the remote is now `walladanger/starship-launch-simulation` (this file's header says `starship3d`). The working clone is at `D:\GitHub\starship-launch-simulation`.
+- Desktop Electron runtime on this host was corrupt (instant segfault, WER c0000005) — repaired 2026-12-25 from the local npm cache; full smoke test now passes. Details: `AGENTS.md` record ARS-20261225-001 and `docs/engineering/REPAIR_HISTORY.md` R-01.
+- GitHub auth is restored (`gh auth status` authenticated 2026-12-25 via GH_TOKEN). Push/PR of the records branch is pending because the audit session's command-permission layer denied all git mutations (BLOCKERS.md B-03), and CI itself currently fails platform-wide with `startup_failure` on every run (BLOCKERS.md B-02) — check Actions billing/settings first.
+- Durable engineering records now live in `docs/engineering/` (audit, tool inventory, work queue, blockers, repair history, test results, CI status, session state). **Resume from `docs/engineering/SESSION_STATE.md`.**
+
 ## Auto-memory (also survives sessions)
 
 `C:\Users\Warwick\.zcode\cli\memories\projects\default-d441d7126a1062e3\memory\` —

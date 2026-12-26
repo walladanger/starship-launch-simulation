@@ -1,0 +1,10 @@
+# CI_CD_STATUS — starship-launch-simulation
+
+- Workflows: `.github/workflows/desktop.yml` ("Windows app") — PRs touching desktop/**, viewer/**, package*.json, or itself; plus workflow_dispatch.
+- Static review (2026-12-25): action pins v7 all exist upstream (re-verified 2026-12-25 via `git ls-remote --tags`: actions/checkout v7 → 3d3c42e, actions/setup-node v7 → 8fccf15, actions/upload-artifact v7 → cf430e0); `permissions: contents: read`; swiftshader software GL for headless runner; installer driven through every scene; artifact upload with `if-no-files-found: error`. No continue-on-error, no suppressed checks. **Assessment: healthy design.**
+- **Remote run history — VERIFIED 2026-12-25 (was UNVERIFIABLE): platform-level failure, not code.** Every retained run (40, window 2026-12-24T16:43Z → 2026-12-25T19:11Z) ends `startup_failure` in 0s with **zero jobs created** (`gh run view` → `jobs: []`). Failures span main, PR heads, feature branches, and dependabot branches. Two Dependabot "dynamic" runs stuck `queued` 9.5 h / 17.8 h. Open PRs #19/#20 therefore show no checks. A 0-second, zero-job failure happens before any workflow code executes → repo code and workflow YAML are not the cause. See BLOCKERS.md B-02 for ranked hypotheses (Actions billing/minutes most likely) and the owner action required.
+- Note: origin/main's desktop.yml differs from the audit-time base only by a notes.mjs smoke step and timeout 30→45 min — neither can cause a zero-job startup_failure.
+- Gaps vs production standard (proposed, sequenced in WORK_QUEUE W-12; deferred until B-02 is fixed):
+  1. Fast gates (`npm test`, `node tools/fxtest.mjs`) not run on PRs — cheap, high-value addition.
+  2. No secret-scanning/dependency-review workflow (GitHub native scanning may cover; settings not inspectable from the audit session).
+  3. No `concurrency` group — duplicate PR pushes could stack runs.
