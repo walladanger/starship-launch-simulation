@@ -1,6 +1,9 @@
 name: Windows app
 
 on:
+  push:
+    branches: [main]
+    paths: ['desktop/**', 'viewer/**', 'package*.json', '.github/workflows/desktop.yml']
   pull_request:
     paths: ['desktop/**', 'viewer/**', 'package*.json', '.github/workflows/desktop.yml']
   workflow_dispatch:
@@ -26,6 +29,11 @@ jobs:
         run: |
           npm ci
           npm run dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Starship-Setup
+          path: desktop/dist/Starship-Setup-*.exe
+          if-no-files-found: error
       - name: Install it and drive every scene
         working-directory: desktop
         env:
@@ -39,8 +47,3 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node test/notes.mjs "$target\Starship.exe"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-      - uses: actions/upload-artifact@v7
-        with:
-          name: Starship-Setup
-          path: desktop/dist/Starship-Setup-*.exe
-          if-no-files-found: error
