@@ -1,7 +1,7 @@
 {
   "name": "starship-desktop",
   "productName": "Starship",
-  "version": "0.8.2",
+  "version": "0.8.3",
   "private": true,
   "description": "Windows desktop app for the Starship launch simulation",
   "author": "walladanger",
