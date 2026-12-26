@@ -7,7 +7,10 @@
   "scripts": {
     "build": "node viewer/build.mjs",
     "test": "node --test viewer/*.test.mjs",
-    "shots": "node viewer/capture.mjs plan --plan viewer/shots.json"
+    "shots": "node viewer/capture.mjs plan --plan viewer/shots.json",
+    "render-kit": "node scripts/build-video-render-kit.mjs",
+    "render-kit:validate": "node scripts/validate-video-render-kit.mjs",
+    "render-kit:test": "node --test scripts/video-render-kit.test.mjs"
   },
   "dependencies": {
     "@fontsource/barlow": "^5.3.1",
