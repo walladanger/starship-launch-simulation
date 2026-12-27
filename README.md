@@ -280,6 +280,12 @@ must ask which raster to use before rendering. The GitHub Actions workflow
 not need a graphics card. Playing the viewer is smoother with one; ComfyUI or
 Invoke usually need one to finish the film.
 
+## Film in Blender
+
+`tools/film/` renders the launch with Blender Cycles from the same flight, cameras
+and smoke, with one command and no windows. A test so far: liftoff only. See
+`tools/film/README.md`.
+
 ## Web demo and recordings
 - `python3 tools/webdemo/build.py <outdir>` turns `starship-viewer.html` into a
   page with a start screen, for a phone or browser.

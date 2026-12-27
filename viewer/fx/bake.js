@@ -72,8 +72,8 @@ export function bakeFields(renderer, field, groups, { voxel = 2.5, maxDim = 420 
   }
   return {
     meta: { stages, grids, glow: field.uGlow.value.toArray(), fire: field.uAfter.value.toArray() },
-    base64(name) {
-      const b = new Uint8Array(data[name].buffer);
+    base64(name, from = 0, to = Infinity) {
+      const b = new Uint8Array(data[name].buffer).subarray(from, to);
       let s = '';
       for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode.apply(null, b.subarray(i, i + 32768));
       return btoa(s);

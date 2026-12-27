@@ -674,6 +674,13 @@ function init() {
     SKY.setSun(azDeg, elDeg);
     dirty = true;
   };
+  /* where the camera and sun are now, in scene axes (metres, y up), for Blender */
+  window.BRAIN.view = () => {
+    camera.updateMatrixWorld(true);
+    const d = SKY.light.sunDir;
+    const c = SKY.light.sunColor;
+    return { matrix: camera.matrixWorld.toArray(), fov: camera.fov, aspect: camera.aspect, sun: [d.x, d.y, d.z], sunColor: [c.r, c.g, c.b] };
+  };
   window.BRAIN.sky = SKY;
   window.BRAIN.skies = Object.fromEntries(Object.entries(SKIES).map(([k, v]) => [k, v.label]));
   window.BRAIN.setSky = setSky;

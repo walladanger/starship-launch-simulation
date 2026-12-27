@@ -1,0 +1,68 @@
+/* What Blender needs from the simulation. render.mjs calls these.
+ *
+ * exportScene: the launch site and both stages as one GLB.
+ * bake: for each moment, smoke and flame as voxels, where both stages are, and
+ *       the film's camera and sun. Moments already in the folder are kept.
+ * record: the simulation's own picture of each moment, to compare with. */
+import { closeSync, existsSync, mkdirSync, openSync, renameSync, writeFileSync, writeSync } from 'node:fs';
+import path from 'node:path';
+import { openViewer } from './browser.mjs';
+
+const PIECE = 48 * 1024 * 1024; // a multiple of 3, so the pieces join up
+const film = async (v) => { await v.go; await v.ready(); await v.page.evaluate(() => { BRAIN.anim.play(); BRAIN.anim.pause(); BRAIN.anim.showGraphics(false); }); };
+
+export async function exportScene(html, file, { software }) {
+  const v = await openViewer(html, 'export=glb', { width: 320, height: 240, software });
+  try {
+    const saved = await v.page.waitForEvent('download', { timeout: 600000 });
+    await saved.saveAs(`${file}.part`);
+    renameSync(`${file}.part`, file);
+  } finally { await v.browser.close(); }
+}
+
+export async function bake(html, out, frames, { size: [W, H], voxel, landing, software }) {
+  const todo = frames.filter((f) => !existsSync(path.join(out, `frame_${f.name}.json`)));
+  if (!todo.length) return;
+  mkdirSync(out, { recursive: true });
+  // nothing drawn on screen is used, so the window is tiny; only its shape matters
+  const v = await openViewer(html, `anim=1&fxq=0.2&skyq=0.2&landing=${landing}`, { width: Math.round((120 * W) / H), height: 120, software });
+  try {
+    await film(v);
+    for (const { t, name } of todo) {
+      const meta = await v.page.evaluate(({ t, voxel }) => {
+        BRAIN.anim.seek(t);
+        window.__bake = BRAIN.fx.bake({ voxel, maxDim: 1200 });
+        return { ...window.__bake.meta, view: BRAIN.view() };
+      }, { t, voxel });
+      for (const g of meta.grids) {
+        g.file = `${g.name}_${name}.f16`;
+        // in pieces: a fine cloud is too long for one string
+        const file = openSync(path.join(out, g.file), 'w');
+        const bytes = g.dim[0] * g.dim[1] * g.dim[2] * g.channels * 2;
+        for (let at = 0; at < bytes; at += PIECE) writeSync(file, Buffer.from(await v.page.evaluate(([k, a, b]) => window.__bake.base64(k, a, b), [g.name, at, at + PIECE]), 'base64'));
+        closeSync(file);
+      }
+      // written last and in one go: a moment with this file is complete
+      const done = path.join(out, `frame_${name}.json`);
+      writeFileSync(`${done}.part`, JSON.stringify({ t, fps: 24, ...meta }));
+      renameSync(`${done}.part`, done);
+    }
+  } finally { await v.browser.close(); }
+}
+
+export async function record(html, out, frames, { size: [width, height], landing, software }) {
+  const todo = frames.filter((f) => !existsSync(path.join(out, `f${f.name}.png`)));
+  if (!todo.length) return;
+  mkdirSync(out, { recursive: true });
+  const v = await openViewer(html, `anim=1&quality=ultra&landing=${landing}`, { width, height, software });
+  try {
+    await film(v);
+    await v.page.waitForTimeout(3000); // ground photos finish decoding
+    for (const { t, name } of todo) {
+      await v.page.evaluate((t) => { BRAIN.anim.seek(t); return new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); }, t);
+      const file = path.join(out, `f${name}.png`);
+      await v.page.screenshot({ path: `${file}.part`, type: 'png' });
+      renameSync(`${file}.part`, file);
+    }
+  } finally { await v.browser.close(); }
+}

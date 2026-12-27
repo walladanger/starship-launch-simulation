@@ -173,7 +173,7 @@ def _pose(meta, frame=None):
     return out
 
 
-def load(folder, frame=None, flame_strength=5.0):
+def load(folder, frame=None, flame_strength=5.0, extinction=0.2):
     """frame=None loads every baked frame as an animation; a number, just that one."""
     folder = os.path.abspath(folder)
     files = sorted(glob.glob(os.path.join(folder, "frame_*.json")))
@@ -215,7 +215,7 @@ def load(folder, frame=None, flame_strength=5.0):
             o = bpy.data.objects.new(v.name, v)
             bpy.context.scene.collection.objects.link(o)
             if name not in made:
-                made[name] = smoke_material(fire=meta.get("fire", (1.0, 0.45, 0.14))) if name == "cloud" else flame_material(name, flame_strength)
+                made[name] = smoke_material(extinction, fire=meta.get("fire", (1.0, 0.45, 0.14))) if name == "cloud" else flame_material(name, flame_strength)
             v.materials.append(made[name])
             if name != "cloud":
                 o.matrix_world = pose["ship" if name == "plumeShip" else "booster"]
