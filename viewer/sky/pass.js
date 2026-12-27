@@ -59,19 +59,21 @@ vec4 cirrus(vec3 d, float phase, out float dist) {
   vec2 q = (uCam + d * s).xz + uWind.zw;
   q = mat2(0.82, 0.57, -0.57, 0.82) * q;
   float lod = log2(max(s * uPix / max(abs(d.y), 0.08) / 0.3, 0.1));
-  vec3 w = textureLod(uNoise, vec3(q / 61.0, 0.4), lod).rgb - 0.5, w2 = textureLod(uNoise, vec3(q.yx / 233.0, 0.9), lod).rgb - 0.5;
+  float high = fromSpace();
+  vec3 w = slice(q / 61.0, 0.4, lod, high).rgb - 0.5, w2 = slice(q.yx / 233.0, 0.9, lod, high).rgb - 0.5;
   q += w.xz * vec2(4.0, 3.0) + w2.xz * 26.0;
-  float field = textureLod(uNoise, vec3(q / 83.0, 0.87), lod).b * 0.65 + textureLod(uNoise, vec3(q.yx / 311.0, 0.33), lod).b * 0.35;
+  float field = slice(q / 83.0, 0.87, lod, high).b * 0.65 + slice(q.yx / 311.0, 0.33, lod, high).b * 0.35;
   // fibres at three sizes, each turned a little, so no weave shows from space
   vec2 q2 = mat2(0.97, 0.24, -0.24, 0.97) * q, q3 = mat2(0.96, -0.28, 0.28, 0.96) * q;
-  float fib = textureLod(uNoise, vec3(q * vec2(0.013, 0.083), 0.23), lod).b * 0.45 + textureLod(uNoise, vec3(q2 * vec2(0.06, 0.33), 0.61), lod).b * 0.33
-    + textureLod(uNoise, vec3(q3 * vec2(0.21, 0.9), 0.47), lod + 1.0).b * 0.22;
-  fib = mix(fib, 0.56, smoothstep(60.0, 260.0, s) * 0.6);
+  float fib = slice(q * vec2(0.013, 0.083), 0.23, lod, high).b * 0.45 + slice(q2 * vec2(0.06, 0.33), 0.61, lod, high).b * 0.33
+    + slice(q3 * vec2(0.21, 0.9), 0.47, lod + 1.0, high).b * 0.22;
+  fib = mix(fib, 0.56, max(smoothstep(60.0, 260.0, s) * 0.6, high * 0.5)); // combed lines melt into veils from space
   float a = sat(field + uCirrus.x * 0.5 - 0.66) * 2.0 * smoothstep(0.38, 0.68, fib);
   a = 1.0 - exp(-a * 0.55 * min(1.0 / max(abs(d.y), 0.12), 3.0));
   vec3 L = uSunE * sunT(uCirrus.y, uSunDir.y) * (min(phase, 0.45) * 1.3 + 0.10) + uAmbTop * 0.7;
   vec3 T, S; haze(d, s, T, S);
   a *= smoothstep(700.0, 350.0, s);
+  a *= mix(1.0, smoothstep(0.95, 0.62, s / sqrt(max(uCamH, 1.0) * (2.0 * uR + uCamH))), high); // no hard, beaded edge round the planet
   return vec4((L * T + S) * a, 1.0 - a);
 }
 void main() {
@@ -148,7 +150,7 @@ void main() {
       // along the planet's edge the layer is seen side on, and its puffs line up
       // like beads on a string: melt them into the air there
       float rim = sqrt(max(uCamH, 0.0) * (2.0 * uR + uCamH));
-      fade *= mix(1.0, smoothstep(0.97, 0.70, dist / max(rim, 1.0)), smoothstep(12.0, 60.0, uCamH));
+      fade *= mix(1.0, smoothstep(0.92, 0.62, dist / max(rim, 1.0)), fromSpace());
       L = (L * Ta + S * mix(1.0, beam, 0.5) * (1.0 - T)) * fade; T = mix(1.0, T, fade);
     }
   }

@@ -151,6 +151,20 @@ export function createSurface({ waves, wash, shared, rng, sky }) {
         ${SEA_GLSL}${HULL_GLSL}${TANK_GLSL}${COAST_GLSL}
         varying vec2 vRest; varying vec3 vPos; varying float vLift;
         float gFoam, gSss, gLost; vec3 gN; vec3 gGlow;
+        vec2 any2(ivec2 c) {
+          uvec2 q = uvec2(c + 32768) * uvec2(1597334673u, 3812015801u);
+          uint n = (q.x ^ q.y) * 1597334673u; n ^= n >> 15; n *= 2798796415u;
+          return vec2(n >> 16, n & 65535u) / 65536.0;
+        }
+        // each patch's waves run up to 30 degrees off the wind, so crests never form long parallel lines
+        mat2 turn(float r) { float a = (r - 0.5) * 1.05, c = cos(a), n = sin(a); return mat2(c, n, -n, c); }
+        void patches(vec2 p, out vec3 w, out vec2 o[3]) {
+          vec2 s = vec2(p.x - p.y * 0.57735, p.y * 1.1547), f = fract(s); ivec2 c = ivec2(floor(s));
+          bool up = f.x + f.y < 1.0;
+          w = up ? vec3(1.0 - f.x - f.y, f) : vec3(f.x + f.y - 1.0, 1.0 - f.y, 1.0 - f.x);
+          o[0] = any2(up ? c : c + 1); o[1] = any2(c + ivec2(1, 0)); o[2] = any2(c + ivec2(0, 1));
+          w = w * w; w /= w.x + w.y + w.z;
+        }
         // first hit of a ray with the hull box, in the barge's own axes; -1 = miss
         float hitBox(vec3 o, vec3 d, vec3 b, out vec3 n) {
           vec3 m = 1.0 / (d + vec3(1e-6)), k = abs(m) * b, a = -m * o - k, z = -m * o + k;
@@ -171,14 +185,32 @@ export function createSurface({ waves, wash, shared, rng, sky }) {
         float px = max(length(dFdx(vRest)), length(dFdy(vRest)));
         vec4 s0 = texture2D(tSlope[0], vRest / TILE.x), s1 = texture2D(tSlope[1], vRest / TILE.y), s2 = texture2D(tSlope[2], vRest / TILE.z);
         // from higher up many copies of a tile show at once and line up in rows:
-        // out there, swap patches of sea for the same waves turned and resized
-        float swap = smoothstep(500.0, 1800.0, eye);
-        vec2 ta = mat2(0.921, 0.390, -0.390, 0.921) * vRest / (TILE.x * 1.37) + 0.31;
-        if (swap > 0.0) {
-          swap *= smoothstep(0.40, 0.56, texture2D(uFoamTex, vRest / 3700.0).a);
-          mat2 back = mat2(0.921, -0.390, 0.390, 0.921);
-          s0.xy = mix(s0.xy, back * texture2D(tSlope[0], ta).xy, swap);
-          s1.xy = mix(s1.xy, back * texture2D(tSlope[1], ta * 1.37 * TILE.x / (TILE.y * 1.23)).xy, swap);
+        // out there each patch of sea takes its own random piece of the waves
+        // (three nearest corners of a triangle grid, blended)
+        float far = smoothstep(450.0, 1500.0, eye), foamFar = 0.0;
+        if (far > 0.0) {
+          vec2 a = vec2(0.0), b = vec2(0.0);
+          vec3 w; vec2 o[3];
+          vec2 gx = dFdx(vRest), gy = dFdy(vRest);
+          patches(vRest / 330.0, w, o);
+          for (int i = 0; i < 3; i++) {
+            mat2 m = turn(o[i].x);
+            vec2 at = m * vRest / TILE.x + o[i];
+            vec2 dx = m * gx / TILE.x, dy = m * gy / TILE.x;
+            a += textureGrad(tSlope[0], at, dx, dy).xy * m * w[i];
+            foamFar += textureGrad(tDisp[0], at, dx, dy).a * w[i];
+          }
+          float even = 1.0 / length(w); // waves in a seam stay as steep as beside it
+          patches(vRest / 57.0 + 7.3, w, o);
+          for (int i = 0; i < 3; i++) {
+            mat2 m = turn(o[i].x);
+            b += textureGrad(tSlope[1], m * vRest / TILE.y + o[i], m * gx / TILE.y, m * gy / TILE.y).xy * m * w[i];
+          }
+          // gusts roughen some water and leave some smooth, as on a real sea
+          float puff = texture2D(uFoamTex, mat2(0.88, 0.47, -0.47, 0.88) * vRest / 5300.0).a + texture2D(uFoamTex, mat2(0.29, -0.96, 0.96, 0.29) * vRest / 1900.0 + 0.4).a;
+          puff = mix(0.62, 1.38, smoothstep(0.75, 1.2, puff));
+          s0.xy = mix(s0.xy, a * even * mix(1.0, puff, 0.5), far);
+          s1.xy = mix(s1.xy, b / length(w) * puff, far);
         }
         // the same ripples again, turned and shrunk: cat's paws under a metre
         vec2 rr = mat2(0.80, 0.60, -0.60, 0.80) * vRest;
@@ -194,7 +226,7 @@ export function createSurface({ waves, wash, shared, rng, sky }) {
         gN = normalize(vec3(-slope.x, 1.0, -slope.y));
 
         // ---- foam: breaking crests in the open sea, wash along the hull
-        float f0 = mix(texture2D(tDisp[0], vRest / TILE.x).a, texture2D(tDisp[0], ta).a, swap), f1 = texture2D(tDisp[1], vRest / TILE.y).a;
+        float f0 = mix(texture2D(tDisp[0], vRest / TILE.x).a, foamFar, far), f1 = texture2D(tDisp[1], vRest / TILE.y).a;
         float gust = texture2D(tDisp[0], vRest / TILE.x * 0.31 + 0.2).y; // breaks up the repeats
         float amount = f0 * 0.75 + f1 * 0.42 * smoothstep(-0.4, 0.7, gust + vLift * 0.6) + tank.z;
         vec2 fu = (vRest - uTank.xy) * 0.115;

@@ -35,7 +35,7 @@ if (![W, H, fps, fxq, from, to].every(Number.isFinite) || from < T0 || to > T1 |
   console.error('Bad options. --from and --to must lie between -12 and ' + T1 + '.');
   process.exit(2);
 }
-const dir = path.join(here, 'frames', `v0.8.4-${landing}-${W}x${H}-${fps}-q${fxq}`);
+const dir = path.join(here, 'frames', `v0.8.5-${landing}-${W}x${H}-${fps}-q${fxq}`);
 const nameOf = (i) => path.join(dir, `f${String(i).padStart(6, '0')}.jpg`);
 
 async function openViewer() {

@@ -78,8 +78,39 @@ uniform vec2 uCirrus;  // amount 0-1, altitude km
 uniform vec3 uAmbTop, uAmbLow; // skylight on cloud tops, light from below
 
 uniform vec4 uClear;   // sunny gaps over the pad and the landing site: xz, xz km
+/* From space hundreds of copies of the noise show at once, and copies in a grid
+ * read as rows. So up there each patch of sky takes its own random piece of the
+ * noise: the three nearest corners of a triangle grid are blended (after Heitz
+ * and Neyret, "By-Example Noise", 2018). A patch is smaller than one copy, so no
+ * shape is ever seen twice in a row. */
+float fromSpace() { return smoothstep(8.0, 30.0, uCamH); }
+vec2 any2(ivec2 c) {
+  uvec2 q = uvec2(c + 32768) * uvec2(1597334673u, 3812015801u);
+  uint n = (q.x ^ q.y) * 1597334673u; n ^= n >> 15; n *= 2798796415u;
+  return vec2(n >> 16, n & 65535u) / 65536.0;
+}
+void scatter(vec2 p, out vec3 w, out vec2 o[3]) {
+  vec2 s = vec2(p.x - p.y * 0.57735, p.y * 1.1547), f = fract(s); ivec2 c = ivec2(floor(s));
+  bool up = f.x + f.y < 1.0;
+  w = up ? vec3(1.0 - f.x - f.y, f) : vec3(f.x + f.y - 1.0, 1.0 - f.y, 1.0 - f.x);
+  o[0] = any2(up ? c : c + 1); o[1] = any2(c + ivec2(1, 0)); o[2] = any2(c + ivec2(0, 1));
+  w = w * w * w; w *= w; w /= w.x + w.y + w.z; // narrow seams keep the puffs crisp
+}
+// one flat slice of the noise, scattered in patches when seen from space
+vec4 slice(vec2 p, float z, float lod, float high) {
+  vec4 a = high < 1.0 ? textureLod(uNoise, vec3(p, z), lod) : vec4(0.0);
+  if (high <= 0.0) return a;
+  vec3 w; vec2 o[3]; scatter(p * 1.3, w, o);
+  vec4 b = vec4(0.0);
+  for (int i = 0; i < 3; i++) if (w[i] > 0.01) b += (textureLod(uNoise, vec3(p + o[i], z), lod) - 0.5) * w[i];
+  return mix(a, b / length(w) + 0.5, high); // as much contrast in a seam as beside it
+}
 float cover(vec2 q) {
-  float a = textureLod(uNoise, vec3(q / 47.0, 0.13), 0.0).b;       // fields of cloud and clear lanes
+  float a = textureLod(uNoise, vec3(q / 47.0, 0.13), 0.0).b, high = fromSpace(); // fields of cloud and clear lanes
+  if (high > 0.0) { // a second, turned size keeps the fields themselves from repeating
+    float a2 = textureLod(uNoise, vec3(mat2(0.80, 0.60, -0.60, 0.80) * q / 73.0, 0.55), 0.0).b;
+    a = mix(a, (a + a2 - 1.0) * 0.707 + 0.5, high);
+  }
   float b = textureLod(uNoise, vec3(q.yx / 390.0, 0.71), 0.0).b;   // weather systems, seen from space
   vec2 g = q - uWind.xy;                                  // the gaps stay put while clouds drift
   float gap = exp(-dot(g - uClear.xy, g - uClear.xy) / 5.0) + exp(-dot(g - uClear.zw, g - uClear.zw) / 5.0);
@@ -94,23 +125,25 @@ float cloud(vec3 p, float lod, bool fine) {
   float cov = cover(q.xz);
   if (cov < 0.02) return 0.0;
   float top = mix(0.25, 1.0, cov * cov);                 // small clouds stay flat, big ones tower
-  float high = smoothstep(12.0, 60.0, uCamH);
-  if (high > 0.0) { // bend the rows the puffs would stand in, seen from space
-    vec4 w = textureLod(uNoise, vec3(q.zx / 67.0, 0.29), 0.0);
-    q.xz += (vec2(w.b, w.a) - 0.5) * vec2(17.0, 9.0) * high;
-  }
   vec4 big = textureLod(uNoise, vec3(q.x, q.y * 1.15, q.z) / 5.3, lod);
-  if (high > 0.0) { // and trade puffs for larger, turned ones from place to place
-    vec2 t = mat2(0.788, 0.616, -0.616, 0.788) * q.xz;
-    float pick = smoothstep(0.40, 0.60, textureLod(uNoise, vec3(t / 31.0, 0.83), 0.0).b);
-    vec4 far = textureLod(uNoise, vec3(t.x, q.y * 1.15 + 3.0, t.y) / 14.3, lod - 1.4);
-    far.r = mix(far.r, sat((far.b - 0.5) * 2.4 + 0.62), 0.45); // ragged banks, not only round puffs
-    big = mix(big, far, (0.45 + 0.55 * pick) * high);
+  float small = textureLod(uNoise, q / 1.9 + 0.37, lod + 1.5).r, high = fromSpace();
+  if (high > 0.0) {
+    vec3 w; vec2 o[3]; scatter(q.xz / 4.3, w, o);
+    vec4 b = vec4(0.0); float c = 0.0;
+    for (int i = 0; i < 3; i++) {
+      if (w[i] < 0.02) continue;
+      // turned and resized as well, or neighbouring puffs still line up in twos and threes
+      float th = o[i].x * 44.0; vec2 cs = vec2(cos(th), sin(th)) * mix(0.45, 1.2, o[i].y);
+      vec3 r = q; r.xz = mat2(cs.x, cs.y, -cs.y, cs.x) * q.xz + o[i] * 5.3;
+      b += textureLod(uNoise, vec3(r.x, r.y * 1.15, r.z) / 5.3, lod) * w[i];
+      c += textureLod(uNoise, r / 1.9 + 0.37, lod + 1.5).r * w[i];
+    }
+    big = mix(big, b, high); small = mix(small, c, high);
   }
   float h = (hn - 0.10 * big.a) / top;                   // ragged, not ruled, undersides
   if (h <= 0.0 || h >= 1.0) return 0.0;
   float prof = sat(h * 7.0) * (1.0 - h * h);
-  float d = big.r * 0.8 + textureLod(uNoise, q / 1.9 + 0.37, lod + 1.5).r * 0.2 - 1.0 + cov * prof;
+  float d = big.r * 0.8 + small * 0.2 - 1.0 + cov * prof;
   if (d <= 0.0) return 0.0;
   d = sat(d / max(cov, 0.3) * 1.15);
   if (fine) {
