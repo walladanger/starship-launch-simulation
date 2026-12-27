@@ -71,7 +71,7 @@ try {
     assert.equal(await reloaded(), null, `${scene}: the graphics context was lost`);
     step(`${scene}: ok, ${await page.textContent('#desktopFps')}`);
     await shot(scene);
-    await page.evaluate(() => document.getElementById('desktopMenu').click());
+    await page.evaluate(() => { setTimeout(() => document.getElementById('desktopMenu').click()); }); // the page closes, so answer first
     await page.waitForSelector('[data-scene=launch]');
   }
   assert.deepEqual(errors, []);
