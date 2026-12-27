@@ -15,21 +15,40 @@ const app = await _electron.launch({
   timeout: 60000,
 });
 const page = await app.firstWindow();
-// The 21 MB viewer can take longer than Playwright's 30 s default to finish
-// loading, especially when the runner draws in software.
-page.setDefaultTimeout(180000);
-// the smallest window keeps software drawing quick
-await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(960, 540));
+// GitHub's Windows machine has no graphics card, and one scene can take over two
+// minutes to load there. A scene that is really stuck still fails.
+const SLOW = 300000;
+page.setDefaultTimeout(SLOW);
+// Without a graphics card, frames pile up faster than they are drawn, and the
+// next scene has to wait for them. A tiny window and a pause between frames keep
+// that queue short.
+await page.addInitScript(() => {
+  const raf = window.requestAnimationFrame.bind(window);
+  window.requestAnimationFrame = (f) => setTimeout(() => raf(f), 600);
+});
+const resize = (w, h) => app.evaluate(({ BrowserWindow }, [a, b]) => {
+  const win = BrowserWindow.getAllWindows()[0];
+  win.setMinimumSize(100, 100);
+  win.setSize(a, b);
+}, [w, h]);
+const began = Date.now();
+const step = (text) => console.log(`${((Date.now() - began) / 1000).toFixed(0)} s: ${text}`);
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
 // PARTS=launch,tower,fly,walk,look,restart runs a subset; give parallel runs their own --user-data-dir
 const parts = (process.env.PARTS || 'launch,tower,fly,walk,look,restart').split(',');
-const ready = () => page.waitForFunction(() => window.BRAIN && (window.BRAIN.ready || window.BRAIN.error), null, { timeout: 180000, polling: 1000 });
+const ready = () => page.waitForFunction(() => window.BRAIN && (window.BRAIN.ready || window.BRAIN.error), null, { timeout: SLOW, polling: 1000 });
 const reloaded = () => page.evaluate(() => sessionStorage.getItem('reloaded'));
-const shot = (n) => process.env.SHOTS && page.screenshot({ path: path.join(process.env.SHOTS, `${n}.png`), timeout: 120000 });
+const shot = async (n) => {
+  if (!process.env.SHOTS) return;
+  await resize(960, 540);
+  await page.waitForFunction(() => innerWidth > 900);
+  await page.screenshot({ path: path.join(process.env.SHOTS, `${n}.png`), timeout: 120000 });
+};
 // Click the menu button, then wait until the viewer URL is committed. Do not
 // let Playwright treat a slow load as a failed click.
 const openScene = async (scene) => {
+  await resize(400, 240);
   await Promise.all([
     page.waitForURL(/starship-viewer\.html/, { waitUntil: 'commit' }),
     page.click(`[data-scene=${scene}]`, { noWaitAfter: true }),
@@ -48,12 +67,12 @@ try {
     assert.ok(page.url().includes(query), page.url());
     await ready();
     assert.equal(await page.evaluate(() => window.BRAIN.error), null);
-    await page.waitForFunction(() => / fps/.test(document.getElementById('desktopFps').textContent), null, { timeout: 120000, polling: 1000 });
+    await page.waitForFunction(() => / fps/.test(document.getElementById('desktopFps').textContent), null, { polling: 1000 });
     assert.equal(await reloaded(), null, `${scene}: the graphics context was lost`);
-    console.log(`${scene}: ok, ${await page.textContent('#desktopFps')}`);
+    step(`${scene}: ok, ${await page.textContent('#desktopFps')}`);
     await shot(scene);
     await page.evaluate(() => document.getElementById('desktopMenu').click());
-    await page.waitForSelector('[data-scene=launch]', { timeout: 120000 });
+    await page.waitForSelector('[data-scene=launch]');
   }
   assert.deepEqual(errors, []);
 
@@ -62,14 +81,14 @@ try {
     await openScene('look');
     const lose = () => page.evaluate(() => document.getElementById('c').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext());
     await ready();
-    await Promise.all([page.waitForNavigation({ timeout: 180000, waitUntil: 'commit' }), lose()]);
+    await Promise.all([page.waitForNavigation({ timeout: SLOW, waitUntil: 'commit' }), lose()]);
     assert.equal(await reloaded(), '1');
     await ready();
     await lose();
     await page.waitForFunction(() => /stopped responding/.test(document.getElementById('desktopFps').textContent), null, { timeout: 60000, polling: 500 });
-    console.log('driver restart: ok');
+    step('driver restart: ok');
   }
-  console.log('smoke test passed');
+  step('smoke test passed');
 } finally {
   await app.close();
 }

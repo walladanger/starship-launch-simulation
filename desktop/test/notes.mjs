@@ -20,7 +20,7 @@ const app = await _electron.launch({
 });
 const page = await app.firstWindow();
 const viewer = await app.evaluate(({ app: a }, p) => p || `${a.getAppPath()}/starship-viewer.html`, exe ? '' : path.join(root, '..', 'starship-viewer.html'));
-page.setDefaultTimeout(180000);
+page.setDefaultTimeout(300000);
 // drawing in software fills every core; a pause between frames leaves room for the clicks
 await page.addInitScript(() => {
   const raf = window.requestAnimationFrame.bind(window);
@@ -51,8 +51,8 @@ const open = async (scene) => {
   if (scene === 'launch') {
     await app.evaluate(({ BrowserWindow }, file) => BrowserWindow.getAllWindows()[0].loadFile(file, { query: { anim: '1', ui: '0', fxq: '0.15', fxsteps: '24' } }), viewer);
   } else await page.evaluate((n) => document.querySelector(`[data-scene=${n}]`).click(), scene);
-  await page.waitForURL(/starship-viewer\.html/, { waitUntil: 'commit', timeout: 180000 });
-  await page.waitForFunction(() => window.BRAIN && (BRAIN.ready || BRAIN.error), null, { timeout: 180000, polling: 500 });
+  await page.waitForURL(/starship-viewer\.html/, { waitUntil: 'commit', timeout: 300000 });
+  await page.waitForFunction(() => window.BRAIN && (BRAIN.ready || BRAIN.error), null, { timeout: 300000, polling: 500 });
   assert.equal(await page.evaluate(() => BRAIN.error), null);
   await page.waitForSelector('#notesButton, [data-tool=annotate]');
   await resize(W, H);
