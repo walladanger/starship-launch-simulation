@@ -20,7 +20,7 @@ const app = await _electron.launch({
 });
 const page = await app.firstWindow();
 const viewer = await app.evaluate(({ app: a }, p) => p || `${a.getAppPath()}/starship-viewer.html`, exe ? '' : path.join(root, '..', 'starship-viewer.html'));
-page.setDefaultTimeout(180000);
+page.setDefaultTimeout(300000);
 // drawing in software fills every core; a pause between frames leaves room for the clicks
 await page.addInitScript(() => {
   const raf = window.requestAnimationFrame.bind(window);
@@ -32,9 +32,10 @@ const step = (name) => console.log(`${((Date.now() - began) / 1000).toFixed(0)} 
 const resize = (w, h) => app.evaluate(({ BrowserWindow }, [a, b]) => {
   const win = BrowserWindow.getAllWindows()[0];
   win.setMinimumSize(100, 100);
-  win.setSize(a, b);
+  win.setContentSize(a, b); // the page's own size: Windows counts the window's borders in setSize
 }, [w, h]);
-const [W, H] = (process.env.SIZE || '1100x640').split('x').map(Number);
+// fits the 1024 x 768 screen of GitHub's Windows machine
+const [W, H] = (process.env.SIZE || '960x560').split('x').map(Number);
 // PARTS=launch,look runs a subset, so the two can run side by side
 const parts = (process.env.PARTS || 'launch,look').split(',');
 const errors = [];
@@ -50,13 +51,13 @@ const open = async (scene) => {
   await resize(400, 240);
   if (scene === 'launch') {
     await app.evaluate(({ BrowserWindow }, file) => BrowserWindow.getAllWindows()[0].loadFile(file, { query: { anim: '1', ui: '0', fxq: '0.15', fxsteps: '24' } }), viewer);
-  } else await page.evaluate((n) => document.querySelector(`[data-scene=${n}]`).click(), scene);
-  await page.waitForURL(/starship-viewer\.html/, { waitUntil: 'commit', timeout: 180000 });
-  await page.waitForFunction(() => window.BRAIN && (BRAIN.ready || BRAIN.error), null, { timeout: 180000, polling: 500 });
+  } else await page.evaluate((n) => { setTimeout(() => document.querySelector(`[data-scene=${n}]`).click()); }, scene);
+  await page.waitForURL(/starship-viewer\.html/, { waitUntil: 'commit', timeout: 300000 });
+  await page.waitForFunction(() => window.BRAIN && (BRAIN.ready || BRAIN.error), null, { timeout: 300000, polling: 500 });
   assert.equal(await page.evaluate(() => BRAIN.error), null);
   await page.waitForSelector('#notesButton, [data-tool=annotate]');
   await resize(W, H);
-  await page.waitForFunction((w) => innerWidth === w, W);
+  await page.waitForFunction(() => innerWidth > 800, null, { timeout: 60000 }); // the clicks below go by the size it gets
   step(`${scene} loaded`);
 };
 /** N, click at a point, and the note window is up */
@@ -169,7 +170,7 @@ try {
   assert.equal(note.picture.marks.length, 3);
   assert.ok(sq.type === 'square' && Math.abs(sq.width - 0.1) < 0.02 && Math.abs(sq.height - 0.4) < 0.02, JSON.stringify(sq));
   assert.ok(ci.type === 'circle' && ci.color === '#ffcc00');
-  await page.evaluate(() => document.getElementById('desktopMenu').click());
+  await page.evaluate(() => { setTimeout(() => document.getElementById('desktopMenu').click()); }); // the page closes, so answer first
   await page.waitForSelector('[data-scene=look]');
   }
 
