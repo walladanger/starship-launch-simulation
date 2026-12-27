@@ -268,6 +268,18 @@ data 2024.
 | `renders/starship-launch.mp4` | recorded launch cycle (24 fps) |
 | `renders/final/*.png` + `contact-sheet.jpg` | 32 path-traced stills (Cycles) |
 
+## Video render kit (ComfyUI / Invoke)
+
+`npm run render-kit` builds `starship-video-render-kit-<preset>.zip`: an
+agent prompt plus the real Flight 15 telemetry, cameras, vehicle sizes and
+reference stills. The default preset preselects ultrawide `3440x1440` (21:9)
+and Samsung Galaxy S24 `19.5:9` (`2340x1080` / `1080x2340`, plus S24+/Ultra
+`3120x1440` / `1440x3120`). `1920x1080` (16:9) stays available. The agent
+must ask which raster to use before rendering. The GitHub Actions workflow
+**Video render kit** does the same and uploads the zip. Building the zip does
+not need a graphics card. Playing the viewer is smoother with one; ComfyUI or
+Invoke usually need one to finish the film.
+
 ## Web demo and recordings
 - `python3 tools/webdemo/build.py <outdir>` turns `starship-viewer.html` into a
   page with a start screen, for a phone or browser.

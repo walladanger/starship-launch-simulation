@@ -1,5 +1,9 @@
 node_modules/
 
+# generated video-render kits (built by scripts/build-video-render-kit.mjs)
+starship-video-render-kit-*.zip
+.kit-stage-*/
+
 # regenerable render intermediates (frames, raw Cycles output, probes)
 renders/anim/
 renders/raw/

@@ -1,0 +1,68 @@
+name: Video render kit
+
+on:
+  workflow_dispatch:
+    inputs:
+      resolution:
+        description: Delivery preset. Default preselects ultrawide 21:9 and Galaxy S24 19.5:9; the agent still asks before rendering.
+        type: choice
+        required: true
+        default: ultrawide-and-s24
+        options:
+          - ultrawide-and-s24
+          - 3440x1440
+          - s24
+          - 1920x1080
+          - all
+      target_tool:
+        description: Preferred tool named in the agent prompt
+        type: choice
+        required: true
+        default: both
+        options:
+          - both
+          - comfyui
+          - invoke
+  pull_request:
+    paths:
+      - 'scripts/build-video-render-kit.mjs'
+      - 'scripts/validate-video-render-kit.mjs'
+      - 'scripts/video-render-kit.test.mjs'
+      - '.github/workflows/video-render-kit.yml'
+      - 'package.json'
+
+permissions:
+  contents: read
+
+jobs:
+  kit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Unit tests
+        run: |
+          npm test
+          node --test scripts/video-render-kit.test.mjs
+      - name: Build the zip
+        env:
+          RESOLUTION: ${{ github.event.inputs.resolution || 'ultrawide-and-s24' }}
+          TARGET_TOOL: ${{ github.event.inputs.target_tool || 'both' }}
+        run: |
+          node scripts/build-video-render-kit.mjs --resolution "$RESOLUTION" --target-tool "$TARGET_TOOL" --out .
+      - name: Validate the zip
+        env:
+          RESOLUTION: ${{ github.event.inputs.resolution || 'ultrawide-and-s24' }}
+        run: |
+          node scripts/validate-video-render-kit.mjs "starship-video-render-kit-${RESOLUTION}.zip"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: starship-video-render-kit-${{ github.event.inputs.resolution || 'ultrawide-and-s24' }}
+          path: starship-video-render-kit-${{ github.event.inputs.resolution || 'ultrawide-and-s24' }}.zip
+          if-no-files-found: error
