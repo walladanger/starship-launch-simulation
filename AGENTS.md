@@ -66,3 +66,12 @@ Append-only. Newest entries at the bottom. Never overwrite another agent's entri
 - **Blocker found:** B-03 — the session command-permission layer denied every git mutation, push, PR creation, network write, and in-repo file write (verified across PowerShell, subagents, terminal canvas, native tools). Record updates are staged in the session artifacts folder; staging-RESUME.md carries the exact push/PR sequence.
 - **Corrections to ARS-20261225-001 (true at the time, superseded now):** "gh CLI UNAUTHENTICATED / GitHub auth absent" — auth restored 2026-12-25; "10 unmerged commits" on `claude/combine-launch-work` — branch now fully merged.
 - **Status:** records prepared; push/PR pending interactive permissions (B-03) and CI health (B-02, owner action).
+
+### ARS-20261226-001 — Windows CI repair: notes test fast-fail + robust farm pick, render-kit workflow disabled
+
+- **Agent:** Copilot App session (branch workspace, in-place on main @ dccc136), role: implementer/QA
+- **Date:** 2026-12-26 21:40 -0500
+- **Problem:** After the runner outage (B-02) cleared, "Windows app" CI still failed: notes.mjs hung 300 s waiting for `.notes-dialog[open]` (annotate's 30 s capture race expired on the software-rendered runner and only toasted). Locally the test also failed on a stale hardcoded pick point: (w*0.3, h*0.8125) now hits terrain, not the farm tank.
+- **Repair:** (1) `point()` in desktop/test/notes.mjs now waits for dialog OR visible failure toast and asserts with the toast text. (2) viewer/annotate/index.js: capture race raised 30 s → 90 s (software-render backlog); added `window.BRAIN.pick(x, y)` automation hook. (3) notes.mjs tank click replaced with an in-page ring scan around the old coordinate using BRAIN.pick, requiring the first hit to resolve to viewer/farm.js. (4) .github/workflows/video-render-kit.yml: pull_request trigger commented out (user decision 2026-12-26, "disable for now"); workflow_dispatch retained. (5) starship-viewer.html rebuilt — note the committed bundle was ALREADY stale at dccc136 (last built at 4c7c5b5 v0.8.3; viewer sources changed in 71bf913, 9174355, 481f812 and PR #30 after that; clean-tree rebuild differs by 113 lines).
+- **Verification:** `cd desktop && node test/notes.mjs` (swiftshader flags) passes end-to-end, EXIT=0, 2026-12-26 21:33; `npm test` 35/35; `node tools/fxtest.mjs` pass.
+- **Landing:** pending user decision (direct commit vs PR).

@@ -65,7 +65,15 @@ const point = async (x, y) => {
   await page.keyboard.press('n');
   await page.waitForSelector('.notes-veil');
   await page.mouse.click(x, y);
-  await page.waitForSelector('.notes-dialog[open]');
+  // the window opens, or a toast says why it could not; either ends the wait,
+  // so a failing capture reports itself instead of hanging for minutes
+  await page.waitForFunction(() => {
+    if (document.querySelector('.notes-dialog[open]')) return true;
+    const t = document.querySelector('.notes-toast');
+    return t && !t.hidden && /could not|failed/i.test(t.textContent);
+  }, null, { timeout: 300000, polling: 500 });
+  const opened = await page.evaluate(() => !!document.querySelector('.notes-dialog[open]'));
+  assert.ok(opened, `the note window did not open: ${await page.evaluate(() => document.querySelector('.notes-toast')?.textContent || '')}`);
   step('note window open');
 };
 const write = async (text) => {
@@ -180,7 +188,23 @@ try {
   const [w, h] = await size();
   await point(w / 2, h / 2);
   await write('This panel');
-  await point(w * 0.3, h * 0.8125); // a tank merged into one mesh with all the others
+  // the farm's meshes are merged into one; the scene moves, so scan for a
+  // point that picks them rather than trusting an old screen coordinate
+  const tank = await page.evaluate(() => {
+    for (let r = 0; r <= 0.45; r += 0.015) {
+      const n = Math.max(1, Math.round(r * 60));
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2;
+        const x = Math.round((0.3 + r * Math.cos(a)) * innerWidth);
+        const y = Math.round((0.8125 + r * Math.sin(a)) * innerHeight);
+        if (x < 4 || y < 4 || x > innerWidth - 5 || y > innerHeight - 5) continue;
+        if (BRAIN.pick(x, y)[0]?.code?.file === 'viewer/farm.js') return [x, y];
+      }
+    }
+    return null;
+  });
+  assert.ok(tank, 'no screen point near the farm picks the tank mesh');
+  await point(...tank);
   await write('And this one');
   const three = read(last());
   for (const n of three.filter((t) => /one|panel/.test(t.comment))) {
