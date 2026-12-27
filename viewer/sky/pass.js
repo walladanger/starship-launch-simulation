@@ -145,6 +145,10 @@ void main() {
       // a long lens magnifies the far rim of the layer beyond what the steps can
       // resolve, and it breaks up into specks: let the haze have it
       fade *= mix(1.0, smoothstep(60.0, 30.0, dist), smoothstep(0.0009, 0.0005, uPix));
+      // along the planet's edge the layer is seen side on, and its puffs line up
+      // like beads on a string: melt them into the air there
+      float rim = sqrt(max(uCamH, 0.0) * (2.0 * uR + uCamH));
+      fade *= mix(1.0, smoothstep(0.97, 0.70, dist / max(rim, 1.0)), smoothstep(12.0, 60.0, uCamH));
       L = (L * Ta + S * mix(1.0, beam, 0.5) * (1.0 - T)) * fade; T = mix(1.0, T, fade);
     }
   }

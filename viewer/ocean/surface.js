@@ -170,6 +170,16 @@ export function createSurface({ waves, wash, shared, rng, sky }) {
         float eye = length(vViewPosition);
         float px = max(length(dFdx(vRest)), length(dFdy(vRest)));
         vec4 s0 = texture2D(tSlope[0], vRest / TILE.x), s1 = texture2D(tSlope[1], vRest / TILE.y), s2 = texture2D(tSlope[2], vRest / TILE.z);
+        // from higher up many copies of a tile show at once and line up in rows:
+        // out there, swap patches of sea for the same waves turned and resized
+        float swap = smoothstep(500.0, 1800.0, eye);
+        vec2 ta = mat2(0.921, 0.390, -0.390, 0.921) * vRest / (TILE.x * 1.37) + 0.31;
+        if (swap > 0.0) {
+          swap *= smoothstep(0.40, 0.56, texture2D(uFoamTex, vRest / 3700.0).a);
+          mat2 back = mat2(0.921, -0.390, 0.390, 0.921);
+          s0.xy = mix(s0.xy, back * texture2D(tSlope[0], ta).xy, swap);
+          s1.xy = mix(s1.xy, back * texture2D(tSlope[1], ta * 1.37 * TILE.x / (TILE.y * 1.23)).xy, swap);
+        }
         // the same ripples again, turned and shrunk: cat's paws under a metre
         vec2 rr = mat2(0.80, 0.60, -0.60, 0.80) * vRest;
         vec2 s3 = mat2(0.80, -0.60, 0.60, 0.80) * texture2D(tSlope[2], rr / (TILE.z * 0.171)).xy;
@@ -184,7 +194,7 @@ export function createSurface({ waves, wash, shared, rng, sky }) {
         gN = normalize(vec3(-slope.x, 1.0, -slope.y));
 
         // ---- foam: breaking crests in the open sea, wash along the hull
-        float f0 = texture2D(tDisp[0], vRest / TILE.x).a, f1 = texture2D(tDisp[1], vRest / TILE.y).a;
+        float f0 = mix(texture2D(tDisp[0], vRest / TILE.x).a, texture2D(tDisp[0], ta).a, swap), f1 = texture2D(tDisp[1], vRest / TILE.y).a;
         float gust = texture2D(tDisp[0], vRest / TILE.x * 0.31 + 0.2).y; // breaks up the repeats
         float amount = f0 * 0.75 + f1 * 0.42 * smoothstep(-0.4, 0.7, gust + vLift * 0.6) + tank.z;
         vec2 fu = (vRest - uTank.xy) * 0.115;
@@ -278,7 +288,10 @@ export function createSurface({ waves, wash, shared, rng, sky }) {
         // which is most of what the sea shows. The sky pass darkens whatever lies
         // under a cloud as if it were dry land (sky/pass.js), so undo that here.
         float lit = sunlit(vPos * 1e-3);
-        outgoingLight = max(outgoingLight - (reflectedLight.directDiffuse + reflectedLight.directSpecular) * (1.0 - lit), vec3(0.0));
+        // seen flat across the water, each far cloud's shadow is squeezed into a
+        // ruled stripe: even them out with distance and keep only a hint
+        float sun = mix(lit, 0.75, 0.94 * smoothstep(500.0, 3200.0, eye));
+        outgoingLight = max(outgoingLight - (reflectedLight.directDiffuse + reflectedLight.directSpecular) * (1.0 - sun), vec3(0.0));
         outgoingLight /= mix(uShade, vec3(1.0), lit);` : ''}
         #include <opaque_fragment>`);
     if (!s.fragmentShader.includes('skyRadiance(R)') && !s.fragmentShader.includes('vec3 mir')) throw new Error('sea shader: three.js changed its chunks');

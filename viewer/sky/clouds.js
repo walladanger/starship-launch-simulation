@@ -94,7 +94,19 @@ float cloud(vec3 p, float lod, bool fine) {
   float cov = cover(q.xz);
   if (cov < 0.02) return 0.0;
   float top = mix(0.25, 1.0, cov * cov);                 // small clouds stay flat, big ones tower
+  float high = smoothstep(12.0, 60.0, uCamH);
+  if (high > 0.0) { // bend the rows the puffs would stand in, seen from space
+    vec4 w = textureLod(uNoise, vec3(q.zx / 67.0, 0.29), 0.0);
+    q.xz += (vec2(w.b, w.a) - 0.5) * vec2(17.0, 9.0) * high;
+  }
   vec4 big = textureLod(uNoise, vec3(q.x, q.y * 1.15, q.z) / 5.3, lod);
+  if (high > 0.0) { // and trade puffs for larger, turned ones from place to place
+    vec2 t = mat2(0.788, 0.616, -0.616, 0.788) * q.xz;
+    float pick = smoothstep(0.40, 0.60, textureLod(uNoise, vec3(t / 31.0, 0.83), 0.0).b);
+    vec4 far = textureLod(uNoise, vec3(t.x, q.y * 1.15 + 3.0, t.y) / 14.3, lod - 1.4);
+    far.r = mix(far.r, sat((far.b - 0.5) * 2.4 + 0.62), 0.45); // ragged banks, not only round puffs
+    big = mix(big, far, (0.45 + 0.55 * pick) * high);
+  }
   float h = (hn - 0.10 * big.a) / top;                   // ragged, not ruled, undersides
   if (h <= 0.0 || h >= 1.0) return 0.0;
   float prof = sat(h * 7.0) * (1.0 - h * h);
