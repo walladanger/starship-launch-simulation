@@ -32,9 +32,10 @@ const step = (name) => console.log(`${((Date.now() - began) / 1000).toFixed(0)} 
 const resize = (w, h) => app.evaluate(({ BrowserWindow }, [a, b]) => {
   const win = BrowserWindow.getAllWindows()[0];
   win.setMinimumSize(100, 100);
-  win.setSize(a, b);
+  win.setContentSize(a, b); // the page's own size: Windows counts the window's borders in setSize
 }, [w, h]);
-const [W, H] = (process.env.SIZE || '1100x640').split('x').map(Number);
+// fits the 1024 x 768 screen of GitHub's Windows machine
+const [W, H] = (process.env.SIZE || '960x560').split('x').map(Number);
 // PARTS=launch,look runs a subset, so the two can run side by side
 const parts = (process.env.PARTS || 'launch,look').split(',');
 const errors = [];
@@ -56,7 +57,7 @@ const open = async (scene) => {
   assert.equal(await page.evaluate(() => BRAIN.error), null);
   await page.waitForSelector('#notesButton, [data-tool=annotate]');
   await resize(W, H);
-  await page.waitForFunction((w) => innerWidth === w, W);
+  await page.waitForFunction(() => innerWidth > 800, null, { timeout: 60000 }); // the clicks below go by the size it gets
   step(`${scene} loaded`);
 };
 /** N, click at a point, and the note window is up */
