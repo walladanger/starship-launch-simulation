@@ -25,6 +25,10 @@ page.setDefaultTimeout(300000);
 await page.addInitScript(() => {
   const raf = window.requestAnimationFrame.bind(window);
   window.requestAnimationFrame = (f) => setTimeout(() => raf(f), 600);
+  // The app gives up after 30 s if its picture of the screen does not arrive
+  // (grab() in viewer/annotate). In software that can take longer, so allow 4 min.
+  const later = window.setTimeout.bind(window);
+  window.setTimeout = (f, ms, ...rest) => later(f, ms === 30000 ? 240000 : ms, ...rest);
 });
 const began = Date.now();
 const step = (name) => console.log(`${((Date.now() - began) / 1000).toFixed(0)} s: ${name}`);
@@ -65,7 +69,14 @@ const point = async (x, y) => {
   await page.keyboard.press('n');
   await page.waitForSelector('.notes-veil');
   await page.mouse.click(x, y);
-  await page.waitForSelector('.notes-dialog[open]');
+  step('clicked');
+  // if the app gives up it says why, so report that instead of waiting
+  const said = await (await page.waitForFunction(() => {
+    if (document.querySelector('.notes-dialog[open]')) return 'open';
+    const toast = document.querySelector('.notes-toast');
+    return !toast.hidden && /could not be started/.test(toast.textContent) && toast.textContent;
+  }, null, { polling: 500 })).jsonValue();
+  assert.equal(said, 'open');
   step('note window open');
 };
 const write = async (text) => {
