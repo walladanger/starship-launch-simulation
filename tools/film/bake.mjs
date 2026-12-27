@@ -3,6 +3,7 @@
  * exportScene: the launch site and both stages as one GLB.
  * bake: for each moment, smoke and flame as voxels, where both stages are, and
  *       the film's camera and sun. Moments already in the folder are kept.
+ * bakeSky: the simulation's clouds.
  * record: the simulation's own picture of each moment, to compare with. */
 import { closeSync, existsSync, mkdirSync, openSync, renameSync, writeFileSync, writeSync } from 'node:fs';
 import path from 'node:path';
@@ -20,6 +21,33 @@ export async function exportScene(html, file, { software }) {
   } finally { await v.browser.close(); }
 }
 
+// what window.__bake holds under this name, in pieces: too long for one string
+async function save(page, name, bytes, to) {
+  const file = openSync(to, 'w');
+  for (let at = 0; at < bytes; at += PIECE) writeSync(file, Buffer.from(await page.evaluate(([k, a, b]) => window.__bake.base64(k, a, b), [name, at, at + PIECE]), 'base64'));
+  closeSync(file);
+}
+
+/* The clouds, once for a whole shot: they only drift. Finest around the camera. */
+export async function bakeSky(html, out, t, { size: [W, H], landing, software }) {
+  const done = path.join(out, 'sky.json');
+  if (existsSync(done)) return;
+  mkdirSync(out, { recursive: true });
+  const v = await openViewer(html, `anim=1&fxq=0.2&skyq=0.2&landing=${landing}`, { width: Math.round((120 * W) / H), height: 120, software });
+  try {
+    await film(v);
+    const meta = await v.page.evaluate((t) => {
+      BRAIN.anim.seek(t);
+      const m = BRAIN.view().matrix;
+      window.__bake = BRAIN.sky.bake({ at: [m[12], m[14]] });
+      return window.__bake.meta;
+    }, t);
+    for (const g of [...meta.grids, meta.cirrus].filter(Boolean)) await save(v.page, g.name, meta.bytes[g.name], path.join(out, g.file = `${g.name}.u8`));
+    writeFileSync(`${done}.part`, JSON.stringify(meta));
+    renameSync(`${done}.part`, done);
+  } finally { await v.browser.close(); }
+}
+
 export async function bake(html, out, frames, { size: [W, H], voxel, landing, software }) {
   const todo = frames.filter((f) => !existsSync(path.join(out, `frame_${f.name}.json`)));
   if (!todo.length) return;
@@ -31,17 +59,10 @@ export async function bake(html, out, frames, { size: [W, H], voxel, landing, so
     for (const { t, name } of todo) {
       const meta = await v.page.evaluate(({ t, voxel }) => {
         BRAIN.anim.seek(t);
-        window.__bake = BRAIN.fx.bake({ voxel, maxDim: 1200 });
+        window.__bake = BRAIN.fx.bake({ voxel, maxDim: 2400, bricks: true });
         return { ...window.__bake.meta, view: BRAIN.view() };
       }, { t, voxel });
-      for (const g of meta.grids) {
-        g.file = `${g.name}_${name}.f16`;
-        // in pieces: a fine cloud is too long for one string
-        const file = openSync(path.join(out, g.file), 'w');
-        const bytes = g.dim[0] * g.dim[1] * g.dim[2] * g.channels * 2;
-        for (let at = 0; at < bytes; at += PIECE) writeSync(file, Buffer.from(await v.page.evaluate(([k, a, b]) => window.__bake.base64(k, a, b), [g.name, at, at + PIECE]), 'base64'));
-        closeSync(file);
-      }
+      for (const g of meta.grids) await save(v.page, g.name, meta.bytes[g.name], path.join(out, g.file = `${g.name}_${name}.${g.bricks ? 'u8' : 'f16'}`));
       // written last and in one go: a moment with this file is complete
       const done = path.join(out, `frame_${name}.json`);
       writeFileSync(`${done}.part`, JSON.stringify({ t, fps: 24, ...meta }));

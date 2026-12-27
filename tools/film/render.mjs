@@ -1,21 +1,22 @@
 /* Renders part of the launch film with Blender, start to finish, no windows.
  *
  *   node tools/film/render.mjs --from 0 --to 10            10 s of liftoff, 1920x1080, 24 fps
- *   ... --size 3840x2160 --samples 256 --voxel 1.5         better and slower
+ *   ... --size 3840x2160 --samples 256                   better and slower
  *   ... --check                                            list what it found, render nothing
  *   ... --cards "GeForce RTX 3090:1"                       only this card (names as --check lists them)
  *   ... --no-compare                                       skip the simulation's own version
  *
- * Steps: build the simulation, export the scene, then in batches export smoke,
+ * Steps: build the simulation, export the scene and clouds, then in batches export smoke,
  * render on the biggest graphics cards (one Blender each) and delete that
  * batch's smoke. Finished frames are kept: the same command resumes. */
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { bake, exportScene, record } from './bake.mjs';
+import { bake, bakeSky, exportScene, record } from './bake.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..', '..');
@@ -28,7 +29,7 @@ const to = Number(opt('to', 10));
 const fps = Number(opt('fps', 24));
 const size = opt('size', '1920x1080').split('x').map(Number);
 const samples = Number(opt('samples', 128));
-const voxel = Number(opt('voxel', 2));
+const voxel = Number(opt('voxel', 1));
 const landing = opt('landing', 'tower');
 const batch = Number(opt('batch', 12));
 const software = flag('software');
@@ -67,9 +68,12 @@ if (busy.length) console.log(`WARNING: ${busy.map((c) => c.id).join(', ')} alrea
 
 // ---------------------------------------------------------------- frames, named by their place in the film
 const all = Array.from({ length: Math.round((to - from) * fps) }, (_, i) => ({ t: from + i / fps, name: String(Math.round((from + 12) * fps) + i).padStart(6, '0') }));
-const look = `${landing}-${size.join('x')}-${fps}fps-s${samples}-v${voxel}`;
+// a changed light or smoke gets its own folder, so one film never mixes two looks
+const recipe = createHash('sha1').update(readFileSync(path.join(here, 'film.py'))).update(readFileSync(path.join(root, 'viewer', 'blender', 'fx_volumes.py'))).digest('hex').slice(0, 6);
+const look = `${landing}-${size.join('x')}-${fps}fps-s${samples}-v${voxel}-${recipe}`;
 const work = path.resolve(opt('out', path.join(root, 'renders', 'film')));
-const dir = { fx: path.join(work, `smoke-${look}`), blender: path.join(work, `blender-${look}`), sim: path.join(work, `simulation-${landing}-${size.join('x')}-${fps}fps`) };
+const middle = (from + to) / 2;
+const dir = { sky: path.join(work, `clouds-${landing}-${middle}s`), fx: path.join(work, `smoke-${look}`), blender: path.join(work, `blender-${look}`), sim: path.join(work, `simulation-${landing}-${size.join('x')}-${fps}fps`) };
 const picture = (f) => path.join(dir.blender, `f${f.name}.png`);
 console.log(`${all.length} frames, ${all.filter((f) => existsSync(picture(f))).length} already done, into ${work}`);
 if (flag('check')) process.exit(0);
@@ -79,9 +83,15 @@ mkdirSync(dir.blender, { recursive: true });
 execFileSync(process.execPath, [path.join(root, 'viewer', 'build.mjs'), '--debug'], { stdio: 'ignore' });
 const html = path.join(root, 'viewer', 'dist', 'starship-viewer.debug.html');
 const glb = path.join(work, 'scene.glb');
-if (!existsSync(glb) || statSync(glb).mtimeMs < newest(path.join(root, 'viewer'))) {
+const stale = (f) => !existsSync(f) || statSync(f).mtimeMs < newest(path.join(root, 'viewer'));
+if (stale(glb)) {
   console.log('Exporting the launch site and rocket');
   await exportScene(html, glb, { software });
+}
+if (stale(path.join(dir.sky, 'sky.json'))) {
+  console.log('Exporting the clouds');
+  rmSync(dir.sky, { recursive: true, force: true });
+  await bakeSky(html, dir.sky, middle, { size, landing, software });
 }
 function newest(d) {
   return Math.max(...readdirSync(d, { withFileTypes: true }).map((e) => (e.name === 'dist' ? 0 : e.isDirectory() ? newest(path.join(d, e.name)) : statSync(path.join(d, e.name)).mtimeMs)));
@@ -89,7 +99,7 @@ function newest(d) {
 
 function runBlender(card, k, n) {
   const args = ['-b', '--factory-startup', '--python-exit-code', '1', '--python', path.join(here, 'film.py'), '--',
-    '--glb', glb, '--fx', dir.fx, '--out', dir.blender, '--size', size.join('x'), '--samples', String(samples), '--part', `${k}/${n}`, ...(card ? ['--card', card.id] : ['--cpu'])];
+    '--glb', glb, '--fx', dir.fx, '--clouds', dir.sky, '--out', dir.blender, '--size', size.join('x'), '--samples', String(samples), '--part', `${k}/${n}`, ...(card ? ['--card', card.id] : ['--cpu'])];
   return new Promise((ok, no) => {
     const log = path.join(work, `blender-${k}.log`);
     const p = spawn(blender, args, { stdio: ['ignore', 'pipe', 'pipe'] });

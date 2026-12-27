@@ -677,9 +677,10 @@ function init() {
   /* where the camera and sun are now, in scene axes (metres, y up), for Blender */
   window.BRAIN.view = () => {
     camera.updateMatrixWorld(true);
+    SKY.update({ t: ANIM ? ANIM.state.t : 0, camera, planetKm: WORLD.earth ? WORLD.earth.radiusKm() : 6371 }); // no picture has been drawn yet at this time
     const d = SKY.light.sunDir;
     const c = SKY.light.sunColor;
-    return { matrix: camera.matrixWorld.toArray(), fov: camera.fov, aspect: camera.aspect, sun: [d.x, d.y, d.z], sunColor: [c.r, c.g, c.b] };
+    return { matrix: camera.matrixWorld.toArray(), fov: camera.fov, aspect: camera.aspect, sun: [d.x, d.y, d.z], sunColor: [c.r, c.g, c.b], wind: SKY.uniforms.uWind.value.toArray() };
   };
   window.BRAIN.sky = SKY;
   window.BRAIN.skies = Object.fromEntries(Object.entries(SKIES).map(([k, v]) => [k, v.label]));

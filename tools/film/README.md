@@ -22,10 +22,11 @@ interruption and it carries on. Options are at the top of `render.mjs`.
 | file | role |
 |---|---|
 | `render.mjs` | runs everything, in batches, one Blender for each big card |
-| `bake.mjs` | exports the scene, smoke, flame, cameras and sun from the simulation |
+| `bake.mjs` | exports the scene, clouds, smoke, flame, cameras and sun from the simulation |
 | `film.py` | the Blender side: light, sky, haze, materials, rendering |
 
-Tried so far: liftoff only. Not there yet: sea, clouds with depth, stage
+Tried so far: liftoff only. Not there yet: sea, stage
 separation, re-entry plasma, Earth from orbit, picture in picture and the
-broadcast graphics. The clouds are painted on the sky, so a camera that climbs
-through them needs real ones.
+broadcast graphics. The clouds are the
+simulation's own, as volumes, finest within 7 km of the camera at mid-shot; a
+shot that travels further needs them exported in shorter pieces.

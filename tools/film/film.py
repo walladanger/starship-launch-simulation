@@ -8,6 +8,8 @@ render.mjs runs this; by hand:
   --card 'RTX 3090:1'  only the second card of that name, so two cards can share the frames
   --part 0/2      every second frame, starting with the first
   --only 000456   one frame
+  --clouds DIR    the clouds bakeSky saved; without it the sky is clear
+  --crop 0.3,0.2,0.6,0.5   only this part of the picture (left, bottom, right, top), for trying a look
 
 Finished pictures are kept, so the same command resumes. The scene is loaded
 once; each frame then moves the stages and camera and swaps the smoke.
@@ -20,6 +22,7 @@ import sys
 import time
 
 import bpy
+import numpy as np
 from mathutils import Matrix, Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -38,8 +41,9 @@ W, H = (int(v) for v in opt("size", "1920x1080").split("x"))
 SAMPLES = int(opt("samples", "128"))
 PART, PARTS = (int(v) for v in opt("part", "0/1").split("/"))
 ONLY = [v for v in opt("only", "").split(",") if v]
-EXPOSURE = float(opt("exposure", "-0.25"))
+EXPOSURE = float(opt("exposure", "-0.45"))
 AXES = fx_volumes.AXES
+HAZE, HAZE_LIGHT = (0.50, 0.60, 0.74), float(opt("haze-light", "0.75"))
 os.makedirs(OUT, exist_ok=True)
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -70,8 +74,8 @@ def haze(m, far=float(opt("haze", "26000"))):
     path = nt.nodes.new("ShaderNodeLightPath")
     clear = math_(nt, "EXPONENT", math_(nt, "DIVIDE", path.outputs["Ray Length"], -far), 0)
     air = nt.nodes.new("ShaderNodeEmission")
-    air.inputs["Color"].default_value = (0.50, 0.60, 0.74, 1)
-    air.inputs["Strength"].default_value = float(opt("haze-light", "0.75"))
+    air.inputs["Color"].default_value = (*HAZE, 1)
+    air.inputs["Strength"].default_value = HAZE_LIGHT
     mix = nt.nodes.new("ShaderNodeMixShader")
     nt.links.new(math_(nt, "MULTIPLY", math_(nt, "SUBTRACT", 1.0, clear), path.outputs["Is Camera Ray"]), mix.inputs[0])
     nt.links.new(out.inputs["Surface"].links[0].from_socket, mix.inputs[1])
@@ -115,18 +119,23 @@ cy.device = "GPU" if GPU else "CPU"
 cy.samples = SAMPLES
 cy.use_adaptive_sampling = True
 cy.adaptive_threshold = float(opt("noise", "0.02"))
-cy.use_denoising = True
+cy.use_denoising = "--raw" not in argv
 cy.denoiser = "OPENIMAGEDENOISE"  # steadier between frames than OptiX's
 cy.denoising_input_passes = "RGB_ALBEDO_NORMAL"
-cy.max_bounces = 12
+cy.max_bounces = max(12, int(opt("volume-bounces", "40")))
 cy.diffuse_bounces = 3
 cy.glossy_bounces = 4
-cy.volume_bounces = int(opt("volume-bounces", "8"))  # steam is white only if light scatters on inside it
+cy.volume_bounces = int(opt("volume-bounces", "40"))  # steam is white only if light scatters on inside it
+# marching in steps looks the same here and is many times faster with a sky full of clouds
+cy.volume_biased = "--exact" not in argv
 cy.transparent_max_bounces = 16
 cy.sample_clamp_indirect = 6.0
 scene.render.use_persistent_data = True
 scene.render.resolution_x, scene.render.resolution_y = W, H
 scene.render.resolution_percentage = 100
+if opt("crop"):
+    scene.render.use_border = scene.render.use_crop_to_border = True
+    scene.render.border_min_x, scene.render.border_min_y, scene.render.border_max_x, scene.render.border_max_y = (float(v) for v in opt("crop").split(","))
 scene.render.image_settings.file_format = "PNG"
 scene.render.image_settings.color_mode = "RGB"
 scene.render.image_settings.color_depth = "16"
@@ -147,53 +156,117 @@ bg = nt.nodes.new("ShaderNodeBackground")
 bg.inputs["Strength"].default_value = float(opt("sky", "0.075"))
 
 
-def clouds(sky_colour):
-    """Fair-weather clouds painted on the sky, for shots that look up from near
-    the ground. They have no depth: a camera that climbs needs real ones."""
-    def node(kind, **values):
-        n = nt.nodes.new(kind)
-        for k, v in values.items():
-            n.inputs[k].default_value = v
-        return n
+SKY = os.path.abspath(opt("clouds")) if opt("clouds") else None
+CLOUDS = json.load(open(os.path.join(SKY, "sky.json"), encoding="utf-8")) if SKY else None
+drift = []  # called with each frame's camera and wind
 
-    link = nt.links.new
+
+def high_clouds(sky_colour, g):
+    """The simulation's thin high cloud, a sheet some 9 km up: look where each
+    line of sight meets it."""
+    link, math_ = nt.links.new, fx_volumes._math
+    n = g["size"]
+    a = np.fromfile(os.path.join(SKY, g["file"]), dtype=np.uint8).astype(np.float32) / 255
+    img = bpy.data.images.new("HighCloud", n, n, float_buffer=False, is_data=True)
+    px = np.ones((n * n, 4), dtype=np.float32)
+    px[:, :3] = a.reshape(n, n)[::-1].reshape(-1, 1)  # rows run towards +Z, which is -Y here
+    img.pixels.foreach_set(px.ravel())
+    img.pack()
     at = nt.nodes.new("ShaderNodeSeparateXYZ")
     link(nt.nodes.new("ShaderNodeTexCoord").outputs["Generated"], at.inputs[0])
-    up = fx_volumes._math(nt, "MAXIMUM", at.outputs["Z"], 0.004)
-    flat = nt.nodes.new("ShaderNodeCombineXYZ")  # where the view meets the cloud base
-    link(fx_volumes._math(nt, "DIVIDE", at.outputs["X"], up), flat.inputs[0])
-    link(fx_volumes._math(nt, "DIVIDE", at.outputs["Y"], up), flat.inputs[1])
-    # thickness shows as height near the horizon, so a second look a little lower gives the shaded base
-    def cover(lift):
-        flat2 = nt.nodes.new("ShaderNodeCombineXYZ")
-        high = fx_volumes._math(nt, "ADD", up, lift)
-        link(fx_volumes._math(nt, "DIVIDE", at.outputs["X"], high), flat2.inputs[0])
-        link(fx_volumes._math(nt, "DIVIDE", at.outputs["Y"], high), flat2.inputs[1])
-        n = node("ShaderNodeTexNoise", Scale=float(opt("cloud-size", "0.55")), Detail=9.0, Roughness=0.56)
-        link(flat2.outputs[0], n.inputs["Vector"])
-        r = node("ShaderNodeMapRange", **{"From Min": float(opt("cloud-cover", "0.52")), "From Max": float(opt("cloud-cover", "0.52")) + 0.1})
-        r.interpolation_type = "SMOOTHSTEP"
-        link(n.outputs["Fac"], r.inputs["Value"])
-        return r.outputs["Result"]
+    up = math_(nt, "MAXIMUM", at.outputs["Z"], 0.02)
+    rise, x0, y0 = (nt.nodes.new("ShaderNodeValue") for _ in range(3))
+    spot = nt.nodes.new("ShaderNodeCombineXYZ")
+    for i, (axis, start) in enumerate((("X", x0), ("Y", y0))):
+        link(math_(nt, "ADD", math_(nt, "MULTIPLY", math_(nt, "DIVIDE", at.outputs[axis], up), rise.outputs[0]), start.outputs[0]), spot.inputs[i])
+    tex = nt.nodes.new("ShaderNodeTexImage")
+    tex.image, tex.extension, tex.interpolation = img, "MIRROR", "Cubic"
+    link(spot.outputs[0], tex.inputs["Vector"])
 
-    here, above = cover(0.0), cover(0.02)
-    shade = node("ShaderNodeMix")
-    shade.data_type = "RGBA"
-    lit, base = float(opt("cloud-light", "11")), float(opt("cloud-light", "11")) * 0.42
-    shade.inputs["A"].default_value = (lit, lit * 0.95, lit * 0.88, 1)
-    shade.inputs["B"].default_value = (base * 0.95, base, base * 1.1, 1)
-    link(above, shade.inputs["Factor"])
-    fade = node("ShaderNodeMapRange", **{"From Min": 0.015, "From Max": 0.12, "To Max": 0.92})  # lost in the haze at the horizon
+    def move(eye, wind):
+        rise.outputs[0].default_value = max(g["height"] - eye.z, 0.0) / (2 * g["half"])
+        dx, dz = (1000 * (wind[i] - CLOUDS["wind"][i]) for i in (2, 3))
+        x0.outputs[0].default_value = (eye.x + dx - g["at"][0]) / (2 * g["half"]) + 0.5
+        y0.outputs[0].default_value = (eye.y - dz + g["at"][1]) / (2 * g["half"]) + 0.5
+
+    drift.append(move)
+    # seen at a slant there is more of it in the way; near the horizon the air hides it
+    deep = math_(nt, "MULTIPLY", tex.outputs["Color"], math_(nt, "MINIMUM", math_(nt, "DIVIDE", 1.1, up), 3.3))
+    fade = nt.nodes.new("ShaderNodeMapRange")
+    fade.inputs["From Min"].default_value, fade.inputs["From Max"].default_value = 0.0, 0.12
     link(at.outputs["Z"], fade.inputs["Value"])
-    mix = node("ShaderNodeMix")
+    share = math_(nt, "MULTIPLY", math_(nt, "SUBTRACT", 1.0, math_(nt, "EXPONENT", math_(nt, "MULTIPLY", deep, -1.0), 0)), fade.outputs["Result"])
+    mix = nt.nodes.new("ShaderNodeMix")
     mix.data_type = "RGBA"
-    link(fx_volumes._math(nt, "MULTIPLY", here, fade.outputs["Result"]), mix.inputs["Factor"])
+    lit = float(opt("high-light", "13"))
+    mix.inputs["B"].default_value = (lit, lit * 0.97, lit * 0.93, 1)
+    link(share, mix.inputs["Factor"])
     link(sky_colour, mix.inputs["A"])
-    link(shade.outputs["Result"], mix.inputs["B"])
     return mix.outputs["Result"]
 
 
-nt.links.new(clouds(sky.outputs[0]) if "--clear" not in argv else sky.outputs[0], bg.inputs["Color"])
+def low_clouds():
+    """The simulation's puffy clouds as true volumes, fading into the haze with distance."""
+    m, mt, vol = fx_volumes._material("SkyCloud")
+    link, math_ = mt.links.new, fx_volumes._math
+    eye = mt.nodes.new("ShaderNodeCombineXYZ")
+    far = mt.nodes.new("ShaderNodeVectorMath")
+    far.operation = "DISTANCE"
+    link(mt.nodes.new("ShaderNodeNewGeometry").outputs["Position"], far.inputs[0])
+    link(eye.outputs[0], far.inputs[1])
+    clear = math_(mt, "EXPONENT", math_(mt, "DIVIDE", far.outputs["Value"], -float(opt("haze", "26000"))), 0)
+    dens = math_(mt, "MULTIPLY", fx_volumes._attr(mt, "density").outputs["Fac"], CLOUDS["extinction"] / 1000 * float(opt("cloud-density", "4")))
+    link(dens, vol.inputs["Density"])
+    # the haze lies between cloud and camera: light bouncing about inside keeps its strength
+    seen = mt.nodes.new("ShaderNodeLightPath").outputs["Is Camera Ray"]
+    lost = math_(mt, "MULTIPLY", math_(mt, "SUBTRACT", 1.0, clear), seen)
+    white = mt.nodes.new("ShaderNodeCombineXYZ")
+    for i in range(3):
+        link(math_(mt, "MULTIPLY", math_(mt, "SUBTRACT", 1.0, lost), 0.995), white.inputs[i])
+    link(white.outputs[0], vol.inputs["Color"])
+    vol.inputs["Anisotropy"].default_value = float(opt("cloud-aniso", "0"))
+    vol.inputs["Emission Color"].default_value = (*HAZE, 1)
+    link(math_(mt, "MULTIPLY", math_(mt, "MULTIPLY", lost, dens), HAZE_LIGHT), vol.inputs["Emission Strength"])
+    made = []
+    for g in CLOUDS["grids"]:
+        path = os.path.join(SKY, g["name"] + ".vdb")
+        if not os.path.exists(path):
+            fx_volumes.write_bricks(SKY, g, f"{path}.{PART}.vdb", ("density",))
+            os.replace(f"{path}.{PART}.vdb", path)  # another Blender may be making the same file
+        v = bpy.data.volumes.new(g["name"])
+        v.filepath = path
+        v.materials.append(m)
+        o = bpy.data.objects.new(g["name"], v)
+        scene.collection.objects.link(o)
+        made.append(o)
+
+    def move(at, wind):
+        for i in range(3):
+            eye.inputs[i].default_value = at[i]
+        dx, dz = (1000 * (wind[i] - CLOUDS["wind"][i]) for i in (0, 1))
+        for o in made:
+            o.location = (-dx, dz, 0)
+
+    drift.append(move)
+
+
+
+
+def deeper(sky_colour):
+    """A deeper blue behind the picture, as a camera set for white steam sees it.
+    The light the sky throws on things stays as it was."""
+    tint = nt.nodes.new("ShaderNodeMix")
+    tint.data_type, tint.blend_type = "RGBA", "MULTIPLY"
+    nt.links.new(nt.nodes.new("ShaderNodeLightPath").outputs["Is Camera Ray"], tint.inputs["Factor"])
+    nt.links.new(sky_colour, tint.inputs["A"])
+    tint.inputs["B"].default_value = (*(float(v) for v in opt("sky-tint", "0.58,0.72,0.88").split(",")), 1)
+    return tint.outputs["Result"]
+
+
+blue = deeper(sky.outputs[0])
+nt.links.new(high_clouds(blue, CLOUDS["cirrus"]) if CLOUDS and CLOUDS["cirrus"] else blue, bg.inputs["Color"])
+if CLOUDS:
+    low_clouds()
 nt.links.new(bg.outputs[0], nt.nodes.new("ShaderNodeOutputWorld").inputs["Surface"])
 sun = bpy.data.objects.new("Sun", bpy.data.lights.new("Sun", "SUN"))
 sun.data.energy = float(opt("sun", "12"))
@@ -216,6 +289,8 @@ def view(v):
     sky.sun_elevation = math.asin(d.z)
     sky.sun_rotation = math.atan2(d.x, d.y)
     sky.altitude = min(max(cam.matrix_world.translation.z, 1.0), 59000.0)
+    for move in drift:
+        move(cam.matrix_world.translation, v["wind"])
     c = v["sunColor"]
     sun.data.color = [(x / max(c)) ** 0.6 for x in c]  # AgX keeps more of the warmth than the game's tone curve
 
@@ -236,7 +311,8 @@ for i, f in enumerate(files):
         data = getattr(bpy.data, kind)
         for x in [x for x in data if x not in base[kind]]:
             data.remove(x)
-    fx_volumes.load(FX, frame=i, extinction=float(opt("smoke", "0.6")), flame_strength=float(opt("flame", "14")))
+    fx_volumes.load(FX, frame=i, extinction=float(opt("smoke", "1.4")), flame_strength=float(opt("flame", "14")),
+                    dust=tuple(float(v) for v in opt("dust", "0.93,0.89,0.80").split(",")), steam=tuple(float(v) for v in opt("steam", "0.98,0.982,0.985").split(",")))
     with open(f, encoding="utf-8") as h:
         view(json.load(h)["view"])
     b = time.time()

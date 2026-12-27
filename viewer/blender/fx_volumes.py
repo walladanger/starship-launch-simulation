@@ -51,6 +51,31 @@ def _write(path, a, size, origin, names):
     vdb.write(path, grids=out)
 
 
+def write_bricks(folder, g, path, names):
+    """Fine voxels kept as cubes of 32 (viewer/fx/bricks.js): one grid a channel."""
+    n, ch = 32, g["channels"]
+    a = np.fromfile(os.path.join(folder, g["file"]), dtype=np.uint8).reshape(-1, n, n, n, ch)
+    # a cube is [y][z][x]; Blender wants [x][-z][y]
+    a = a.transpose(0, 3, 2, 1, 4)[:, :, ::-1]
+    (nx, ny, nz), lo, hi = g["dim"], g["lo"], g["hi"]
+    size = [(hi[0] - lo[0]) / nx, (hi[2] - lo[2]) / nz, (hi[1] - lo[1]) / ny]
+    origin = [lo[0] + size[0] / 2, -hi[2] + size[1] / 2, lo[1] + size[2] / 2]
+    xf = vdb.createLinearTransform(
+        [[size[0], 0, 0, 0], [0, size[1], 0, 0], [0, 0, size[2], 0], [*origin, 1]]
+    )
+    out = []
+    for c, name in enumerate(names):
+        grid = vdb.FloatGrid()
+        for cube, (x, y, z) in zip(a[..., c], g["bricks"]):
+            if cube.any():
+                grid.copyFromArray(np.ascontiguousarray(cube, dtype=np.float32) * (g["scale"][c] / 255), ijk=(x, nz - z - n, y), tolerance=1e-4)
+        grid.name = name
+        grid.transform = xf
+        grid.gridClass = vdb.GridClass.FOG_VOLUME
+        out.append(grid)
+    vdb.write(path, grids=out)
+
+
 def _attr(nt, name):
     n = nt.nodes.new("ShaderNodeAttribute")
     n.attribute_name = name
@@ -80,15 +105,15 @@ def _material(name):
     return m, nt, vol
 
 
-def smoke_material(extinction=0.2, fire=(1.0, 0.45, 0.14), fire_strength=22.0):
+def smoke_material(extinction=0.2, fire=(1.0, 0.45, 0.14), fire_strength=22.0, steam=(0.97, 0.972, 0.975), dust=(0.80, 0.72, 0.62)):
     m, nt, vol = _material("LaunchCloud")
     dens, dirt = _attr(nt, "density"), _attr(nt, "dirt")
     mix = nt.nodes.new("ShaderNodeMix")
     mix.data_type = "RGBA"
     frac = _math(nt, "DIVIDE", dirt.outputs["Fac"], _math(nt, "MAXIMUM", dens.outputs["Fac"], 0.001))
     nt.links.new(frac, mix.inputs["Factor"])
-    mix.inputs["A"].default_value = (0.97, 0.972, 0.975, 1)
-    mix.inputs["B"].default_value = (0.80, 0.72, 0.62, 1)  # lighter than in the game: Cycles bounces light many times
+    mix.inputs["A"].default_value = (*steam, 1)
+    mix.inputs["B"].default_value = (*dust, 1)  # lighter than in the game: Cycles bounces light many times
     nt.links.new(mix.outputs["Result"], vol.inputs["Color"])
     nt.links.new(_math(nt, "MULTIPLY", dens.outputs["Fac"], extinction), vol.inputs["Density"])
     vol.inputs["Anisotropy"].default_value = 0.35
@@ -173,7 +198,7 @@ def _pose(meta, frame=None):
     return out
 
 
-def load(folder, frame=None, flame_strength=5.0, extinction=0.2):
+def load(folder, frame=None, flame_strength=5.0, extinction=0.2, **look):
     """frame=None loads every baked frame as an animation; a number, just that one."""
     folder = os.path.abspath(folder)
     files = sorted(glob.glob(os.path.join(folder, "frame_*.json")))
@@ -203,9 +228,14 @@ def load(folder, frame=None, flame_strength=5.0, extinction=0.2):
         for g in meta["grids"]:
             name = g["name"]
             seen.add(name)
-            a, size, origin = _grid(folder, g)
             path = os.path.join(folder, os.path.splitext(g["file"])[0] + ".vdb")
-            if name == "cloud":
+            if "bricks" in g:
+                write_bricks(folder, g, path, ("density", "dirt", "fire"))
+            else:
+                a, size, origin = _grid(folder, g)
+            if "bricks" in g:
+                pass
+            elif name == "cloud":
                 _write(path, a, size, origin, lambda a: (
                     ("density", a[..., 0], 0.002), ("dirt", a[..., 1], 0.002), ("fire", a[..., 2], 0.002)))
             else:
@@ -215,7 +245,7 @@ def load(folder, frame=None, flame_strength=5.0, extinction=0.2):
             o = bpy.data.objects.new(v.name, v)
             bpy.context.scene.collection.objects.link(o)
             if name not in made:
-                made[name] = smoke_material(extinction, fire=meta.get("fire", (1.0, 0.45, 0.14))) if name == "cloud" else flame_material(name, flame_strength)
+                made[name] = smoke_material(extinction, fire=meta.get("fire", (1.0, 0.45, 0.14)), **look) if name == "cloud" else flame_material(name, flame_strength)
             v.materials.append(made[name])
             if name != "cloud":
                 o.matrix_world = pose["ship" if name == "plumeShip" else "booster"]
