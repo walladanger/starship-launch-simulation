@@ -1,0 +1,136 @@
+/* The flight director: at any moment, where the nose should point, how much
+ * thrust to use and what to do next. The ring on the flight instruments shows
+ * it, and the autopilot simply follows it. Pure functions, no three.js, no DOM.
+ *
+ * guide(s, plan) returns { aim: [pitch, side], lever, lit, act, say, phase }.
+ * plan: { goal: 'orbit' | 'land', target: [x, y, z] of the base when down,
+ *         ref: { pitch(t), alt(t) } the real flight, after liftoff and, for the
+ *         ship, after separation }
+ */
+import { BODY, G0, airDensity, massOf, thrustOf, enginesFor, leverFor, weightAt, fallsAt, lowPoint, baseOf } from './physics.js';
+
+const D2R = Math.PI / 180;
+const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
+const near = (a, ref) => a + 360 * Math.round((ref - a) / 360); // same angle, nearest turn
+
+export const ORBIT = 100000; // lowest point that counts as an orbit, metres
+export const STAGING_TANK = 0.17; // booster propellant left when the ship should go
+
+function climb(s, plan) {
+  const [x, y] = baseOf(s);
+  const h = y - plan.ref.alt(s.t);
+  const early = Math.min(Math.max((s.t - 12) / 20, 0), 1);
+  const pitch = plan.ref.pitch(s.t) + early * clamp(h * 0.0035, -7, 7);
+  const side = clamp(-0.004 * s.z - 0.12 * s.vz, -4, 4) * early;
+  const act = s.boosterTank < STAGING_TANK;
+  return { phase: 'climb', aim: [pitch, side], lever: act ? 0 : 1, lit: true, act, say: act ? 'Let the ship go' : s.t < 12 ? 'Straight up' : 'Lean over slowly, follow the ring' };
+}
+
+function toOrbit(s, plan) {
+  const low = lowPoint(s);
+  if (low > ORBIT || s.shipTank <= 0) return { phase: 'orbit', aim: [90, 0], lever: 0, lit: false, say: '' };
+  const since = s.t - (s.sep ?? s.t);
+  const push = thrustOf(enginesFor('ship', 1, s.y), s.y) / massOf(s);
+  const h = plan.ref.alt(since) - s.y;
+  const rise = clamp(h * 0.012, -160, 160) + (plan.ref.alt(since + 1) - plan.ref.alt(since));
+  // lift needed: what gravity still takes, plus closing in on the right height
+  const lift = weightAt(s) + clamp((rise - s.vy) * 0.05, -4, 5);
+  const up = Math.asin(clamp(lift / Math.min(push, 3 * G0), -0.35, 0.75)) / D2R;
+  return { phase: 'orbit', aim: [90 - up, clamp(-0.002 * s.vz, -6, 6)], lever: 1, lit: true, say: 'Follow the ring and pick up speed' };
+}
+
+/** Tail first along the way it is moving. */
+function tailFirst(s) {
+  const v = Math.hypot(s.vx, s.vy, s.vz) || 1;
+  return [near(Math.atan2(-s.vx, -s.vy) / D2R, s.pitch), Math.asin(clamp(-s.vz / v, -1, 1)) / D2R];
+}
+
+/** Turn round and brake until the way down leads to the target. */
+function comeBack(s, plan) {
+  const [fx] = fallsAt(s, plan.target[1]);
+  const over = fx - plan.target[0];
+  if (over > 900 && s.y > 30000 && s.vy > -900 && s.boosterTank > 0.028) {
+    const aim = near(-82, s.pitch);
+    const facing = Math.abs(s.pitch - aim) < 60;
+    return { phase: 'back', aim: [aim, clamp(0.15 * s.vz, -8, 8)], lever: !facing ? 0 : over > 9000 ? 1 : 0.25, lit: true, say: 'Turn round and burn back to the tower' };
+  }
+  return null;
+}
+
+function land(s, plan) {
+  const ship = s.body === 'ship';
+  const [tx, ty, tz] = plan.target;
+  const cg = BODY[s.body].cg;
+  const h = s.y - cg - ty; // height still to lose once upright
+  const [dx, dz] = [s.x - tx, s.z - tz];
+  const m = massOf(s);
+  const full = thrustOf(enginesFor(s.body, 1, Math.min(s.y, 39000)), s.y) / m;
+  const spare = full * (ship ? 0.62 : 0.72) - G0;
+  const down = Math.max(-s.vy, 0);
+  const stop = (down * down) / (2 * spare);
+  const lead = ship ? 4.6 : 1.2;
+  if (!s.burning && h > stop + down * lead) {
+    if (ship) {
+      // belly first: leaning the nose down or up slides it back or forward
+      const drift = clamp(-(dx + s.vx * 6) * 0.05, -12, 12);
+      return { phase: 'fall', aim: [90 - drift, clamp((dz + s.vz * 6) * 0.05, -10, 10)], lever: 0.8, lit: false, say: 'Belly first, wait for the burn' };
+    }
+    const back = plan.fromSpace && comeBack(s, plan);
+    if (back) return back;
+    const [p, q] = tailFirst(s);
+    const [fx, fz] = s.y < 60000 ? fallsAt(s, ty + 300) : [tx, tz];
+    // falling tail first the air pushes it away from the side it leans to
+    const k = 0.03; // and the burn leaves it more time to drift, so aim short
+    return { phase: 'fall', aim: s.vy > 0 ? [near(0, s.pitch), 0] : [p + clamp((fx - tx - 500) * k, -18, 18), q + clamp((fz - tz) * k, -14, 14)], lever: 0.8, lit: false, say: 'Let it fall, tail first' };
+  }
+  // burning: a speed for every height, and a lean that takes out the drift
+  const off = Math.hypot(dx, dz);
+  let fall = Math.min(Math.sqrt(2 * Math.max(spare * 0.8, 2) * Math.max(h, 0)), 1.4 + 0.42 * Math.max(h, 0));
+  // stay above a cone over the target until it has lined up
+  if (h < 160) fall = Math.min(fall, Math.max((h - 5 - Math.max(off - 2.5, 0) * 0.9) * 0.45, off > 3 ? 0 : 1.6));
+  const ay = G0 + clamp((-fall - s.vy) * 1.3, -5, full);
+  const most = Math.tan((h > 170 ? 24 : h > 60 ? 18 : off > 5 ? 13 : 6) * D2R) * ay;
+  // drift no faster towards it than can be stopped again in time
+  const pull = (d, v) => {
+    if (h > 800) {
+      // the push that ends the drift right there, by the time it is low
+      const left = Math.max((2 * (h - 200)) / (down + 15), 1.5);
+      return clamp((-6 * d) / (left * left) - (4 * v) / left, -most, most);
+    }
+    const want = -Math.sign(d) * Math.min(Math.abs(d) * 0.28, Math.sqrt(0.9 * Math.min(most, 4) * Math.abs(d)));
+    return clamp((want - v) * 0.9, -most, most);
+  };
+  // a booster comes in beside the tower, and slides over once it has slowed down
+  const beside = ship ? 0 : 50 * clamp((h - 90) / 160, 0, 1);
+  const [ax, az] = [pull(dx - beside, s.vx), pull(dz, s.vz)];
+  const F = m * Math.hypot(ax, ay, az);
+  // the air pushes back on a leaning hull, so look for the lean that really gives
+  // that sideways push, with the wind and the thrust as they are
+  const q = 0.5 * airDensity(s.y) * (s.vx ** 2 + s.vy ** 2 + s.vz ** 2);
+  const lean = (want, drift) => {
+    const top = Math.atan(most / ay) / D2R;
+    const wind = Math.atan2(-drift, down + 1) / D2R;
+    // past this angle to the wind, leaning further only makes the air win
+    const useful = Math.asin(clamp(F / (2 * q * BODY[s.body].side), 0, 1)) / D2R;
+    let best = [Infinity, clamp(wind, -top, top)];
+    for (let a = -top; a <= top; a += top / 24) {
+      if (Math.abs(a - wind) > useful) continue;
+      const c = Math.sin((a - wind) * D2R);
+      const got = (F / m) * Math.sin(a * D2R) - ((q * BODY[s.body].side) / m) * c * Math.abs(c);
+      const miss = Math.abs(got - want) + 0.004 * Math.abs(a);
+      if (miss < best[0]) best = [miss, a];
+    }
+    return best[1];
+  };
+  const aim = q > 1500 ? [lean(ax, s.vx), lean(az, s.vz)] : [Math.atan2(ax, ay) / D2R, Math.asin(az / Math.hypot(ax, ay, az)) / D2R];
+  return {
+    phase: 'burn', aim: [near(aim[0], ship && s.pitch > 60 ? 0 : s.pitch), aim[1]],
+    lever: leverFor(s.body, F, s.y), lit: true,
+    say: h < 45 && off > 3 ? 'Line up before you go lower' : h < 45 ? 'Gently down' : 'Landing burn: slow down and line up',
+  };
+}
+
+export function guide(s, plan) {
+  if (s.body === 'stack') return climb(s, plan);
+  return plan.goal === 'orbit' ? toOrbit(s, plan) : land(s, plan);
+}

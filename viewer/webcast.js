@@ -228,8 +228,8 @@ export function createWebcast(parent, events) {
     }
     ui.clock.setAttribute('x', xs.join(' '));
     ui.clock.textContent = clock;
-    ui.stage.textContent = stageAt(events, f.clock, f.focus);
-    ui.note.textContent = f.pace > 1 ? `TIME ×${f.pace < 10 ? Math.round(f.pace) : Math.round(f.pace / 10) * 10}` : 'STARSHIP FLIGHT TEST';
+    ui.stage.textContent = f.stage || stageAt(events, f.clock, f.focus);
+    ui.note.textContent = f.note ? f.note : f.pace > 1 ? `TIME ×${f.pace < 10 ? Math.round(f.pace) : Math.round(f.pace / 10) * 10}` : 'STARSHIP FLIGHT TEST';
 
     const stacked = !f.separated;
     setPanel(ui.booster, f.booster, 'booster', f.paired || stacked || f.focus === 'booster', stacked);

@@ -62,6 +62,32 @@ Keys during the launch: `P` play/pause · `T` speed · `[` `]` previous/next eve
 · `1` to `0` named cameras (`viewer/cameras.js`): film, tracking, pad, tower top,
 wide, chase, on the booster, on the ship, engines, ship landing.
 
+## Fly it yourself (`viewer/pilot/`)
+
+Four flights: launch to orbit, bring the booster home, land the ship on the
+barge, land it in the tower's arms. Start one from the desktop menu, from the
+joystick icon, with `?anim=1&pilot=launch|catch|barge|arms`, or press `Y` during
+the launch to take over from the film at that moment.
+
+| key | gamepad | |
+| --- | --- | --- |
+| arrows or `W` `A` `S` `D` | left stick | steer the nose; follow the green ring |
+| `E` / `Q` | triggers | more / less throttle |
+| `Space` | A | let the ship go; after that, engines on / off |
+| `C` | X | engines on / off |
+| `F` | left shoulder | landing help on / off |
+| `O` | Y | autopilot |
+| `Backspace` | B | go back 10 seconds |
+| `Enter`, `P`, `Y` | none, start, back | start again, pause, stop flying |
+
+- `physics.js`: thrust, weight, drag, propellant, engine steering, thrusters and
+  fins. Masses, steering strength and air push are estimates, set so that a
+  flight along the real path stays close to the Flight 15 chart.
+- `guide.js`: the ring, the hints and the autopilot. `pilot.js` keeps a log of the
+  flight, and `flight.js` answers from that log instead of the film, so cameras,
+  flame, sea and graphics work the same and a flight can be watched again.
+- `viewer/pilot.test.mjs` flies all four on the autopilot.
+
 ## Picture quality (`viewer/quality.js`)
 
 Three levels, picked on the desktop start menu, with the sliders icon during the

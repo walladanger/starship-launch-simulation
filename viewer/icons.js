@@ -21,6 +21,8 @@ const PATHS = {
   orbit: '<path d="M12 4.5c1.5 1.6 2 3.4 2 5.5v6h-4v-6c0-2.1.5-3.9 2-5.5z"/><path d="M7.5 10.3C4.8 11 3 12.2 3 13.6c0 2.3 4 4.2 9 4.2s9-1.9 9-4.2c0-1.4-1.8-2.6-4.5-3.3"/>',
   // four-way arrows
   fly: '<path d="M12 3v18M3 12h18"/><path d="M9.5 5.5L12 3l2.5 2.5M9.5 18.5L12 21l2.5-2.5M5.5 9.5L3 12l2.5 2.5M18.5 9.5L21 12l-2.5 2.5"/>',
+  // a control stick
+  stick: '<circle cx="12" cy="5.5" r="2.5"/><path d="M12 8v8M5 20.5v-2.5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v2.5z"/>',
   pip: '<rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11.5" width="6" height="4.5" rx=".8"/>',
   split: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M12 5v14"/>',
   swap: '<path d="M4 8.5h15M15.5 5L19 8.5 15.5 12"/><path d="M20 15.5H5M8.5 12L5 15.5 8.5 19"/>',
