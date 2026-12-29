@@ -15,6 +15,10 @@ const SCENES = {
   launch: { anim: '1', autoplay: '1', ui: '0', landing: 'barge' },
   tower: { anim: '1', autoplay: '1', ui: '0', landing: 'tower' },
   fly: { anim: '1', fly: '1', ui: '0' },
+  pilotLaunch: { anim: '1', pilot: 'launch', ui: '0', landing: 'barge' },
+  pilotCatch: { anim: '1', pilot: 'catch', ui: '0', landing: 'barge' },
+  pilotBarge: { anim: '1', pilot: 'barge', ui: '0', landing: 'barge' },
+  pilotArms: { anim: '1', pilot: 'arms', ui: '0', landing: 'tower' },
   walk: { walk: '1' },
   look: {},
 };

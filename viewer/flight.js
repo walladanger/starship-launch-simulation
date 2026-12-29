@@ -7,6 +7,8 @@
  */
 import { FLIGHT15 } from './flights/flight15.js';
 import { boosterEngines as startUp } from './fx/launchState.js';
+import { takeOver, MISSIONS } from './pilot/pilot.js';
+import { BARGE } from './ocean/seastate.js';
 
 /** The two endings: the ship on the barge, or both vehicles in the towers' arms. */
 export const LANDINGS = [
@@ -72,7 +74,8 @@ const step = (table, t) => {
 
 /* ------------------------------------------------------------ the clock */
 
-export const clockAt = (t) => (t <= T_START ? T_START : curve(FLIGHT.warp, t));
+const showClock = (t) => (t <= T_START ? T_START : curve(FLIGHT.warp, t));
+export const clockAt = (t) => flown?.track.clockAt(t) ?? showClock(t);
 
 /** Show time at which the clock reads `clock`. */
 export function showTimeOf(clock) {
@@ -80,7 +83,7 @@ export function showTimeOf(clock) {
   let hi = T_END;
   for (let i = 0; i < 50; i++) {
     const mid = (lo + hi) / 2;
-    if (clockAt(mid) < clock) lo = mid;
+    if (showClock(mid) < clock) lo = mid;
     else hi = mid;
   }
   return hi;
@@ -100,9 +103,9 @@ function aboutMiddle(x, alt, mid, pitch, ref) {
 
 /** The booster's own clock: the mission clock, unless the ending holds it back
  *  so that both vehicles come home together. */
-const boosterClock = (t) => (FLIGHT.boosterClock && t > T_START ? curve(FLIGHT.boosterClock, t) : clockAt(t));
+const boosterClock = (t) => (FLIGHT.boosterClock && t > T_START ? curve(FLIGHT.boosterClock, t) : showClock(t));
 
-export function boosterAt(t) {
+function showBooster(t) {
   const c = boosterClock(t);
   let x = c < 0 ? 0 : series(D.booster.x, c);
   let alt = c < 0 ? D.booster.alt[0] : Math.max(series(D.booster.alt, c), D.booster.alt[0]);
@@ -171,15 +174,15 @@ function heightOver(s, table) {
   return curve(hoverPath, s);
 }
 
-export function shipAt(t) {
-  const c = clockAt(t);
+function showShip(t) {
+  const c = showClock(t);
   const e = step(FLIGHT.shipEngines, c);
   const lit = e ? e.slice(1, 3) : [0, 0];
   const thr = e ? e[3] : 0;
   const out = { thr, lit, mt: c, engines: thr ? Math.round(3 * lit[0] + 3 * lit[1]) : 0, tank: curve(FLIGHT.shipTanks, c), heat: 0, hover: 0, z: 0, lean: 0 };
   if (c <= SEP) {
     // rides the booster's nose
-    const b = boosterAt(t);
+    const b = showBooster(t);
     const p = b.pitch * D2R;
     out.down = b.east + STACK * Math.sin(p);
     return Object.assign(out, { east: out.down, alt: b.alt + STACK * Math.cos(p), pitch: b.pitch, kmh: b.kmh });
@@ -198,7 +201,7 @@ export function shipAt(t) {
     const vRow = (D.entry.x[1] - D.entry.x[0]) / D.entry.step;
     const d0 = series(D.ship.x, T_COAST);
     const d1 = ROUND + entryX(0) - 20 * vRow;
-    const v1 = vRow * (clockAt(T_ENTRY + 0.1) - clockAt(T_ENTRY)) * 10;
+    const v1 = vRow * (showClock(T_ENTRY + 0.1) - showClock(T_ENTRY)) * 10;
     const w = 1 - u;
     const down = lerp(d0, d1, smooth(u)) + h * u * w * (w * v0 - u * v1);
     const a0 = series(D.ship.alt, T_COAST);
@@ -244,8 +247,30 @@ export function shipAt(t) {
   });
 }
 
+/* ------------------------------------------------------ flying it yourself
+ * While someone flies, their log answers instead of the film: see viewer/pilot. */
+export { MISSIONS };
+export let flown = null;
+/** from: { t, keep, who }. Returns the flight in progress (pilot/pilot.js). */
+export function startFlying(from) {
+  flown = null;
+  flown = takeOver({
+    FLIGHT, clockAt: showClock, boosterAt: showBooster, shipAt: showShip, squeeze,
+    deck: [BARGE.halfL - 4, BARGE.halfB - 4],
+    towers: [[-30.5, 9.5], [-376.3, -18]], // the two towers' columns (viewer/assets/site/structures.json)
+  }, { ...from, home: landing === 'tower' ? 'arms' : 'barge' });
+  return flown;
+}
+export function stopFlying() { flown = null; }
+/** The clock runs in real time here, so a pilot can take over. */
+export const canTakeOver = (t) => t <= 500 || (t >= 678 && t < T_END - 40);
+
+export const boosterAt = (t) => flown?.track.vehicleAt('booster', t) ?? showBooster(t);
+export const shipAt = (t) => flown?.track.vehicleAt('ship', t) ?? showShip(t);
+
 /** Everything about one moment. */
 export function flightAt(t) {
   const clock = clockAt(t);
+  if (flown) return { t, clock, focus: flown.track.flownAt(t), separated: flown.track.separatedAt(t), booster: boosterAt(t), ship: shipAt(t) };
   return { t, clock, focus: step(FLIGHT.focus, clock)[1], separated: clock >= SEP, booster: boosterAt(t), ship: shipAt(t) };
 }

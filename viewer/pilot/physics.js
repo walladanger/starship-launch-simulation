@@ -1,0 +1,236 @@
+/* The rocket as a thing you fly: thrust, weight, air and engine steering.
+ * Plain numbers and pure functions, no three.js and no DOM, so the same model
+ * can be tested on its own and carried to another engine.
+ *
+ * step(state, command, dt) returns the next state. Axes are the scene's: x down
+ * range (east), y up, z south. x follows the ground round the planet, so gravity
+ * always points along -y and going fast enough sideways holds you up.
+ *
+ * Attitude is two angles: pitch, degrees from upright in the launch plane
+ * (+ leans down range), and side, degrees out of that plane (+ leans south).
+ *
+ * Thrust, propellant and drag are set so that flying the real pitch programme
+ * gives the speeds and heights on the Flight 15 chart (pilot.test.mjs checks
+ * it). Masses and turning power are estimates.
+ */
+const D2R = Math.PI / 180;
+export const G0 = 9.80665;
+export const EARTH_R = 6371000;
+const MU = 3.986e14;
+const SPIN = 405; // m/s the ground itself moves along the launch heading
+const FRONT = Math.PI * 4.5 * 4.5; // m2 seen from the end
+
+const clamp = (v, a = 0, b = 1) => Math.min(Math.max(v, a), b);
+const lerp = (a, b, u) => a + (b - a) * u;
+
+/* cg: metres from the base. side: area times drag coefficient seen from the
+ * side. turn: fastest turn asked for, deg/s. rcs: turning power with the engines
+ * off, deg/s2. fins: extra turning power per kPa of air pressure. */
+export const BODY = {
+  stack: { length: 121, cg: 45, side: 900, turn: 4, rcs: 0.3, fins: 0 },
+  booster: { length: 71, cg: 32, side: 420, turn: 12, rcs: 3, fins: 0.5 },
+  ship: { length: 50, cg: 22, side: 400, turn: 32, rcs: 3, fins: 1 },
+};
+export const BOOSTER = { dry: 280e3, prop: 3650e3 };
+export const SHIP = { dry: 165e3, prop: 1600e3 };
+export const STACK_GAP = 71; // the ship's base above the booster's
+const SEA_ENGINE = { sl: 2.25e6, vac: 2.45e6, flow: 2.45e6 / (350 * G0) };
+const VAC_ENGINE = { sl: 1.6e6, vac: 2.75e6, flow: 2.75e6 / (380 * G0) };
+const PUSH_LIMIT = { stack: 2.15, ship: 3 }; // g; the engines ease off as the tanks empty
+const LOWEST = 0.4; // an engine cannot run below this
+const GIMBAL = 9 * D2R;
+
+export const airDensity = (y) => 1.225 * Math.exp(-Math.max(y, 0) / 7600);
+const airShare = (y) => Math.exp(-Math.max(y, 0) / 7400);
+
+export function massOf(s) {
+  const ship = SHIP.dry + SHIP.prop * s.shipTank;
+  const booster = BOOSTER.dry + BOOSTER.prop * s.boosterTank;
+  return s.body === 'stack' ? ship + booster : s.body === 'ship' ? ship : booster;
+}
+
+/** Which engines burn, and how hard, for a throttle lever at 0..1.
+ *  The lever covers everything from one or three engines at their lowest to all
+ *  of them, and the engine count follows it.
+ *  { lit: share of each ring, thr, n, sea, vac: engines of each kind } */
+export function enginesFor(body, lever, y) {
+  if (body === 'stack') return { lit: [1, 1, 1], thr: lerp(LOWEST, 1, clamp(lever)), sea: 33, vac: 0, n: 33 };
+  if (body === 'ship') {
+    if (y > 40000) return { lit: [1, 1], thr: lerp(LOWEST, 1, clamp(lever)), sea: 3, vac: 3, n: 6 };
+    const want = LOWEST * (3 / LOWEST) ** clamp(lever);
+    const n = want <= 1 ? 1 : want <= 2 ? 2 : 3;
+    return { lit: [n / 3, 0], thr: clamp(want / n, LOWEST, 1), sea: n, vac: 0, n };
+  }
+  const most = y > 40000 ? 33 : 13;
+  const low = 3 * LOWEST;
+  const want = low * (most / low) ** clamp(lever);
+  const n = want <= 3 ? 3 : want <= 5 ? 5 : want <= 13 ? 13 : 33;
+  return { lit: [1, n === 3 ? 0 : n === 5 ? 0.2 : 1, n === 33 ? 1 : 0], thr: clamp(want / n, LOWEST, 1), sea: n, vac: 0, n };
+}
+
+/** The engines of a vehicle in flight: as above, eased off to spare the hull. */
+export function enginesOf(s) {
+  const e = enginesFor(s.body, s.lever, s.y);
+  const most = (PUSH_LIMIT[s.body] || 99) * G0 * massOf(s);
+  const F = thrustOf(e, s.y);
+  return F > most ? { ...e, thr: (e.thr * most) / F } : e;
+}
+
+/** Lever position that gives a thrust, in newtons. */
+export function leverFor(body, thrust, y) {
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 22; i++) {
+    const mid = (lo + hi) / 2;
+    if (thrustOf(enginesFor(body, mid, y), y) < thrust) lo = mid;
+    else hi = mid;
+  }
+  return hi;
+}
+export function thrustOf(e, y) {
+  const air = airShare(y);
+  return e.thr * (e.sea * lerp(SEA_ENGINE.vac, SEA_ENGINE.sl, air) + e.vac * lerp(VAC_ENGINE.vac, VAC_ENGINE.sl, air));
+}
+
+/** Direction of the nose. */
+export function noseOf(pitch, side) {
+  const [p, q] = [pitch * D2R, side * D2R];
+  return [Math.sin(p) * Math.cos(q), Math.cos(p) * Math.cos(q), Math.sin(q)];
+}
+
+/** Height of the lowest point of the path you are on, metres above the ground. */
+export function lowPoint(s) {
+  const r = EARTH_R + s.y;
+  const across = Math.hypot(s.vx + SPIN, s.vz);
+  const e = (across * across + s.vy * s.vy) / 2 - MU / r;
+  if (e >= 0) return Infinity;
+  const h = r * across;
+  const ecc = Math.sqrt(Math.max(1 + (2 * e * h * h) / (MU * MU), 0));
+  return (h * h) / MU / (1 + ecc) - EARTH_R;
+}
+
+/** Pull of gravity left over at this speed: none of it once in orbit. */
+export function weightAt(s) {
+  const r = EARTH_R + s.y;
+  return MU / (r * r) - ((s.vx + SPIN) ** 2) / r;
+}
+
+/** Push of the air on the vehicle, and how it is flying through it. */
+export function airOn(s) {
+  const v = Math.hypot(s.vx, s.vy, s.vz);
+  const rho = airDensity(s.y);
+  const q = 0.5 * rho * v * v;
+  const nose = noseOf(s.pitch, s.side);
+  if (v < 0.5 || s.y > 120000) return { q: 0, load: 0, force: [0, 0, 0], v };
+  const w = [s.vx / v, s.vy / v, s.vz / v];
+  const along = nose[0] * w[0] + nose[1] * w[1] + nose[2] * w[2]; // 1 nose first, -1 tail first
+  const mach = v / lerp(340, 296, clamp(s.y / 11000));
+  const bump = Math.exp(-(((mach - 1.15) / 0.45) ** 2));
+  const cd = along > 0 ? 0.24 + 0.26 * bump + (mach > 1.15 ? 0.06 : 0) : (s.body === 'booster' ? 0.95 : 0.85) + 0.4 * bump;
+  const cross = Math.sqrt(Math.max(1 - along * along, 0));
+  const axial = -q * cd * FRONT * along * Math.abs(along);
+  const normal = q * BODY[s.body].side * cross; // times cross again, in the vector below
+  const out = w.map((c, i) => c - along * nose[i]); // the part of the wind across the hull
+  return { q, v, load: q * cross, force: nose.map((n, i) => axial * n - normal * out[i]) };
+}
+
+/** Turning power right now, deg/s2. */
+export function turnPower(s) {
+  const b = BODY[s.body];
+  let a = b.rcs + (b.fins * airOn(s).q) / 1000;
+  if (s.lit) {
+    const e = enginesOf(s);
+    const steering = thrustOf({ ...e, sea: Math.min(e.sea, 13), vac: 0 }, s.y);
+    a += (steering * Math.sin(GIMBAL) * b.cg) / ((massOf(s) * b.length ** 2) / 12) / D2R;
+  }
+  return Math.min(a, 60);
+}
+
+/** command: { pitch, side } wanted turn rates as -1..1 of the fastest, or
+ *  { aim: [pitch, side] } to go to an attitude; lever 0..1; lit. */
+export function step(s, cmd, dt) {
+  const n = { ...s, t: s.t + dt, lever: clamp(cmd.lever ?? s.lever), lit: cmd.lit ?? s.lit };
+  const tank = s.body === 'ship' ? 'shipTank' : 'boosterTank';
+  if (n[tank] <= 0) n.lit = false;
+
+  // attitude: turn as fast as asked, as soon as the engines or thrusters allow
+  const power = turnPower(n);
+  const most = BODY[s.body].turn;
+  const turn = (angle, rate, want, aim) => {
+    let goal = want * most;
+    if (aim != null) {
+      const e = aim - angle;
+      goal = Math.sign(e) * Math.min(most, Math.abs(e) * 1.6, Math.sqrt(1.2 * power * Math.abs(e)));
+    }
+    const push = clamp((goal - rate) / (0.35 * power), -1, 1); // share of the turning power
+    const r = rate + clamp(goal - rate, -power * dt, power * dt);
+    return [angle + ((rate + r) / 2) * dt, r, push];
+  };
+  [n.pitch, n.wp, n.pushP] = turn(s.pitch, s.wp, cmd.pitch || 0, cmd.aim && cmd.aim[0]);
+  [n.side, n.ws, n.pushS] = turn(s.side, s.ws, cmd.side || 0, cmd.aim && cmd.aim[1]);
+  if (Math.abs(n.side) > 75) { n.side = Math.sign(n.side) * 75; n.ws = 0; }
+
+  // forces
+  const m = massOf(s);
+  const nose = noseOf(n.pitch, n.side);
+  const air = airOn(s);
+  const e = enginesOf({ ...s, lever: n.lever });
+  const goal = n.lit ? 1 : 0;
+  n.spool = clamp(s.spool + clamp(goal - s.spool, -dt / 0.25, dt / 0.5)); // engines take a moment
+  const F = thrustOf(e, s.y) * n.spool;
+  const r = EARTH_R + s.y;
+  const u = s.vx + SPIN;
+  const ax = (F * nose[0] + air.force[0]) / m - (u * s.vy) / r;
+  const ay = (F * nose[1] + air.force[1]) / m - MU / (r * r) + (u * u) / r;
+  const az = (F * nose[2] + air.force[2]) / m;
+  n.vx = s.vx + ax * dt;
+  n.vy = s.vy + ay * dt;
+  n.vz = s.vz + az * dt;
+  n.x = s.x + ((s.vx + n.vx) / 2) * dt * (EARTH_R / r);
+  n.y = s.y + ((s.vy + n.vy) / 2) * dt;
+  n.z = s.z + ((s.vz + n.vz) / 2) * dt;
+  n.q = air.q;
+  n.load = air.load;
+  n.gforce = Math.hypot(F * nose[0] + air.force[0], F * nose[1] + air.force[1], F * nose[2] + air.force[2]) / m / G0;
+  const flow = n.spool * e.thr * (e.sea * SEA_ENGINE.flow + e.vac * VAC_ENGINE.flow);
+  n[tank] = Math.max(n[tank] - (flow * dt) / (s.body === 'ship' ? SHIP.prop : BOOSTER.prop), 0);
+  return n;
+}
+
+/** Where the bottom of the vehicle is. */
+export function baseOf(s) {
+  const nose = noseOf(s.pitch, s.side);
+  const h = BODY[s.body].cg;
+  return [s.x - h * nose[0], s.y - h * nose[1], s.z - h * nose[2]];
+}
+export function fromBase(body, base, pitch, side) {
+  const nose = noseOf(pitch, side);
+  const h = BODY[body].cg;
+  return { x: base[0] + h * nose[0], y: base[1] + h * nose[1], z: base[2] + h * nose[2] };
+}
+
+/** Let the two stages go: the one you keep flying, in its own state. */
+export function separate(s, keep) {
+  const base = baseOf(s);
+  const nose = noseOf(s.pitch, s.side);
+  const at = keep === 'ship' ? base.map((v, i) => v + STACK_GAP * nose[i]) : base;
+  return { ...s, ...fromBase(keep, at, s.pitch, s.side), body: keep, sep: s.t, spool: keep === 'ship' ? 0.6 : 0.2, lit: true, lever: keep === 'ship' ? 1 : 0.2 };
+}
+
+/** Where it would come down with the engines off: [x, z, seconds]. */
+export function fallsAt(s, floor = 30) {
+  let p = { ...s, lit: false, spool: 0 };
+  let t = 0;
+  // it falls tail first, like a booster held by its fins
+  while (p.y > floor && t < 900) {
+    const v = Math.hypot(p.vx, p.vy, p.vz);
+    const dt = p.y > 60000 ? 4 : p.y > 25000 ? 1 : 0.5;
+    const drag = (airDensity(p.y) * v * (p.body === 'booster' ? 1.05 : 0.9) * FRONT) / 2 / massOf(p);
+    const g = weightAt(p);
+    const k = 1 / (1 + drag * dt);
+    const [vx, vy, vz] = [p.vx * k, (p.vy - g * dt) * k, p.vz * k];
+    p = { ...p, x: p.x + ((p.vx + vx) / 2) * dt, y: p.y + ((p.vy + vy) / 2) * dt, z: p.z + ((p.vz + vz) / 2) * dt, vx, vy, vz };
+    t += dt;
+  }
+  return [p.x, p.z, t];
+}

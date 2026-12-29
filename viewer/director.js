@@ -53,7 +53,7 @@ export function chaseCam(kind, v, t, full = false) {
 
 /** Screen rectangles { x, y, w, h } in CSS pixels, y down. `unit` is one
  * broadcast-graphics unit in pixels; `bare` means the graphics are hidden. */
-export function pictureRects(layout, second, W, H, unit, bare = false) {
+export function pictureRects(layout, second, W, H, unit, bare = false, keepLeft = false) {
   const full = { x: 0, y: 0, w: W, h: H };
   if (!second) return { main: full, second: null };
   const px = (r) => ({ x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.w), h: Math.round(r.h) });
@@ -68,5 +68,6 @@ export function pictureRects(layout, second, W, H, unit, bare = false) {
   }
   const w = 470 * unit;
   const h = (w * 9) / 16;
-  return { main: full, second: px({ x: left ? 40 * unit : W - 40 * unit - w, y: H - 316 * unit - h, w, h }) };
+  // the flight instruments fill the right side while someone flies
+  return { main: full, second: px({ x: left || keepLeft ? 40 * unit : W - 40 * unit - w, y: H - 316 * unit - h, w, h }) };
 }

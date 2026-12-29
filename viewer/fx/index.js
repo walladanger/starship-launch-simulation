@@ -119,8 +119,8 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
   function update(s) {
     const { t } = s;
     U.uTime.value = t;
-    const gb = gimbalAt(s.booster.pitchAt, t);
-    const gs = rolled(gimbalAt(s.ship.pitchAt, t, s.ship.leanAt), s.ship.yaw || 0);
+    const gb = s.booster.gim || gimbalAt(s.booster.pitchAt, t); // a pilot's own steering, or the film's
+    const gs = rolled(s.ship.gim || gimbalAt(s.ship.pitchAt, t, s.ship.leanAt), s.ship.yaw || 0);
     const eb = engineGimbals(gb, t, s.booster.hover || 0, BOOSTER_RINGS[0][2]);
     const es = engineGimbals(gs, t + 40, s.ship.hover || 0, SHIP_RINGS[0][2]);
     const thrB = boosterThrottle(t, s.booster.thr);

@@ -35,8 +35,8 @@ const began = Date.now();
 const step = (text) => console.log(`${((Date.now() - began) / 1000).toFixed(0)} s: ${text}`);
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
-// PARTS=launch,tower,fly,walk,look,restart runs a subset; give parallel runs their own --user-data-dir
-const parts = (process.env.PARTS || 'launch,tower,fly,walk,look,restart').split(',');
+// PARTS=launch,tower,fly,pilotLaunch,walk,look,restart runs a subset; give parallel runs their own --user-data-dir
+const parts = (process.env.PARTS || 'launch,tower,fly,pilotLaunch,walk,look,restart').split(',');
 const ready = () => page.waitForFunction(() => window.BRAIN && (window.BRAIN.ready || window.BRAIN.error), null, { timeout: SLOW, polling: 1000 });
 const reloaded = () => page.evaluate(() => sessionStorage.getItem('reloaded'));
 const shot = async (n) => {
@@ -61,7 +61,7 @@ try {
   assert.equal(await page.evaluate(() => typeof require), 'undefined', 'Node must not reach the page');
   await shot('menu');
 
-  for (const [scene, query] of [['launch', 'landing=barge'], ['tower', 'landing=tower'], ['fly', 'fly=1'], ['walk', 'walk=1'], ['look', '']]) {
+  for (const [scene, query] of [['launch', 'landing=barge'], ['tower', 'landing=tower'], ['fly', 'fly=1'], ['pilotLaunch', 'pilot=launch'], ['walk', 'walk=1'], ['look', '']]) {
     if (!parts.includes(scene)) continue;
     await openScene(scene);
     assert.ok(page.url().includes(query), page.url());

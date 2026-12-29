@@ -85,15 +85,18 @@ export function createOcean({ renderer, scene, sunDir, rng, sky = null, shipAt =
     if (!legs.group.parent) ship.add(legs.group);
     legs.group.visible = !away();
     if (away()) return;
-    legs.set(ss(touchdown - 11, touchdown - 7.5, t));
-    if (t < touchdown - 60 || s.alt > 60) return;
+    // someone flying it lands when and where they land: no help onto the middle
+    legs.set(s.flown ? ss(520, 260, s.alt) : ss(touchdown - 11, touchdown - 7.5, t));
+    if ((!s.flown && t < touchdown - 60) || s.alt > 60) return;
     const p = deckPoint(bargePose(clock(t)), LEG);
     const u = 1 - ss(0, 60, s.alt);
-    ship.position.x += (p.x - ship.position.x) * u;
-    ship.position.z += (p.z - ship.position.z) * u;
+    if (!s.flown) {
+      ship.position.x += (p.x - ship.position.x) * u;
+      ship.position.z += (p.z - ship.position.z) * u;
+    }
     ship.position.y = s.alt + p.y * u;
     // the feet settle, then the ship leans with the deck
-    const lean = t >= touchdown ? ss(touchdown, touchdown + 0.7, t) : 0;
+    const lean = s.flown ? (s.landed ? ss(0, 0.7, s.since) : 0) : t >= touchdown ? ss(touchdown, touchdown + 0.7, t) : 0;
     if (lean > 0) ship.quaternion.premultiply(new THREE.Quaternion().slerp(deckQ, lean));
   }
 
@@ -131,11 +134,11 @@ export function createOcean({ renderer, scene, sunDir, rng, sky = null, shipAt =
     // the ship as the water sees it: base, then the way it points
     const up = (s.pitch || 0) * Math.PI / 180;
     deckPoint(pose, LEG);
-    const touch = 1 - ss(0, 60, s.alt);
-    shared.uShip.value.set(s.east + (onDeck.x - s.east) * touch, s.alt + onDeck.y * touch, onDeck.z * touch, s.alt < 3000 ? 1 : 0);
+    const touch = s.flown ? 0 : 1 - ss(0, 60, s.alt); // a flown ship is where its pilot put it
+    shared.uShip.value.set(s.east + (onDeck.x - s.east) * touch, s.alt + onDeck.y * (1 - ss(0, 60, s.alt)), s.flown ? s.z : onDeck.z * touch, s.alt < 3000 ? 1 : 0);
     shared.uShipAxis.value.set(Math.sin(up), Math.cos(up), 0, 0);
     const lit = glow * ss(900, 60, s.alt);
-    shared.uFlame.value.set(s.east, pose.deckY + Math.max(height - 12, height * 0.35), 0, lit);
+    shared.uFlame.value.set(s.east, pose.deckY + Math.max(height - 12, height * 0.35), s.z || 0, lit);
     let hot = 0;
     let dry = 0;
     for (let k = 0; k <= 16; k++) {
