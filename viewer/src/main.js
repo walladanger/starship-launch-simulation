@@ -4,6 +4,7 @@
  * Walk mode:     ?walk=1[&wx=&wz=&wyaw=&wpitch=&walkfly=1&walkfov=]  (V toggles)
  * Automation:    window.BRAIN.{ready, error, setCam, setSun, option, stats,
  *                walk, walkTo, walkState, life}
+ * Fly it:        ?anim=1&pilot=launch|catch|barge|arms   (Y takes over from the film)
  * Birds, drones: B follows one after another; ?life=0 leaves them out; BRAIN.life
  */
 import { installNotes } from '../annotate/index.js'; // stays first: it records where things are made
@@ -18,6 +19,7 @@ import { mulberry32, makeMaterials } from '../materials.js';
 import { buildSky, SKIES, DEFAULT_SKY } from '../sky/index.js';
 import { buildWorld, STACK_TOP, SHIP_BASE, OLM_TOP, BOOSTER_H, SHIP_H } from '../model.js';
 import { createLaunchAnim } from '../anim.js';
+import { createFireball } from '../pilot/fireball.js';
 import { groundY, setGroundCurve } from '../terrain.js';
 import { createLaunchFx } from '../fx/index.js';
 import { aimCamera, createPictures } from '../views.js';
@@ -69,6 +71,7 @@ let FX = null; // volumetric flame, smoke and debris (?anim=1, ?launch=1)
 let ANIM = null; // launch-cycle animation (?anim=1)
 let SEA = null; // ocean and landing barge (?anim=1)
 let shadowAt = 'pad'; // where the sun's shadow map is aimed, see aimSun()
+const FIRE = P.get('anim') ? createFireball() : null; // for flights that go wrong
 let LIFE = null; // birds and drones (?life=0 leaves them out)
 let FOLLOW = null; // camera that flies beside one of them (B)
 // recorded pictures never depend on what someone picked in the menu
@@ -189,6 +192,7 @@ function showFlyHelp() {
     ['W A S D', 'move'], ['E / Q', 'up / down'], ['Drag', 'look around'],
     ['Scroll', `speed: ${v < 10 ? v.toFixed(1) : Math.round(v)} m/s`], ['Shift', 'faster'],
     ['G', `ride with rocket: ${who}`], ['P', 'play / pause'], ['T', 'speed'],
+    ['Y', 'fly the rocket yourself'],
     ['1 to 0', 'named cameras'], ['K', 'next sky'], ['F4', 'picture quality'],
     ['X', 'swap ship and booster'], ['L', 'small picture / side by side'],
     ['B', 'follow birds and drones'],
@@ -354,6 +358,11 @@ function installWalk() {
       return setSky(names[(names.indexOf(SKY.look.name || P.get('sky') || DEFAULT_SKY) + 1) % names.length]);
     }
     if (ANIM && !e.repeat && !e.ctrlKey && !e.altKey) {
+      if (k === 'y') {
+        ANIM.api.takeControls();
+        if (!ANIM.api.pilot) showToast('Not at this moment', 'You can take over during the launch, and in the last minute before a landing.');
+        return;
+      }
       if (k === 'p') return ANIM.api.toggle();
       if (k === 't') return ANIM.api.cycleRate();
       if (/^[0-9]$/.test(k)) {
@@ -527,6 +536,7 @@ function init() {
     window.BRAIN.sea = SEA;
     ANIM = createLaunchAnim({
       sea: SEA,
+      fireball: FIRE,
       booster: world.booster,
       ship: world.ship,
       fx: FX,
@@ -648,6 +658,7 @@ function init() {
     document.body.appendChild(walkHint);
   }
   if (P.get('walk') === '1') setWalk(true);
+  if (ANIM && P.has('pilot')) ANIM.api.fly(P.get('pilot'));
   // ?anim=1&fly=1 -> launch paused at the countdown, camera ready to fly
   if (ANIM && P.get('fly') === '1') {
     ANIM.api.play();
@@ -673,6 +684,14 @@ function init() {
   window.BRAIN.setSun = (azDeg, elDeg) => {
     SKY.setSun(azDeg, elDeg);
     dirty = true;
+  };
+  /* where the camera and sun are now, in scene axes (metres, y up), for Blender */
+  window.BRAIN.view = () => {
+    camera.updateMatrixWorld(true);
+    SKY.update({ t: ANIM ? ANIM.state.t : 0, camera, planetKm: WORLD.earth ? WORLD.earth.radiusKm() : 6371 }); // no picture has been drawn yet at this time
+    const d = SKY.light.sunDir;
+    const c = SKY.light.sunColor;
+    return { matrix: camera.matrixWorld.toArray(), fov: camera.fov, aspect: camera.aspect, sun: [d.x, d.y, d.z], sunColor: [c.r, c.g, c.b], wind: SKY.uniforms.uWind.value.toArray() };
   };
   window.BRAIN.sky = SKY;
   window.BRAIN.skies = Object.fromEntries(Object.entries(SKIES).map(([k, v]) => [k, v.label]));
@@ -962,6 +981,7 @@ function addScene(comp, cam, fxPass, inset = false) {
   if (fxPass) {
     fxPass.sceneDepth = clouds; // the scene's depth, for hiding smoke behind things
     comp.addPass(fxPass);
+    if (FIRE) comp.addPass(FIRE.makePass(cam, clouds));
   }
   const glare = SKY.makeGlare(cam, clouds, num('glare', 1));
   comp.addPass(glare);

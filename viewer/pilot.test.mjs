@@ -1,0 +1,128 @@
+/* The flying model on its own: does it fly like the chart, and can the autopilot
+ * finish every mission? */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as F from './flight.js';
+import { DT, MISSIONS } from './pilot/pilot.js';
+import { baseOf, enginesFor, fallsAt } from './pilot/physics.js';
+
+const between = (v, lo, hi, what) => assert.ok(v >= lo && v <= hi, `${what}: ${v} is not in ${lo}..${hi}`);
+function fly(from, landing, controls, seconds) {
+  F.stopFlying();
+  F.setLanding(landing);
+  const p = F.startFlying(from);
+  while (!p.now.end && p.end < from.t + seconds) p.advance(p.end + DT, typeof controls === 'function' ? controls(p) : controls);
+  return p;
+}
+const auto = { auto: true };
+test.afterEach(() => { F.stopFlying(); F.setLanding('barge'); });
+
+test('the climb matches the Flight 15 chart', () => {
+  const p = fly({ t: -12 }, 'barge', auto, 150);
+  for (const t of [60, 100, 138]) {
+    const s = p.stateAt(t);
+    F.stopFlying();
+    const real = F.boosterAt(t);
+    between((3.6 * Math.hypot(s.vx, s.vy)) / real.kmh, 0.85, 1.15, `speed at T+${t}`);
+    between(baseOf(s)[1] / real.alt, 0.82, 1.15, `height at T+${t}`);
+  }
+});
+
+test('the autopilot finishes every mission', () => {
+  for (const [id, end] of [['launch', 'orbit'], ['catch', 'caught'], ['barge', 'landed'], ['arms', 'caught']]) {
+    const m = MISSIONS.find((x) => x.id === id);
+    const p = fly({ t: m.t, who: id === 'catch' ? 'booster' : 'ship' }, m.landing, auto, 620);
+    assert.equal(p.now.end?.kind, end, `${id}: ${JSON.stringify(p.now.end)}`);
+  }
+});
+
+test('the booster can be flown from liftoff back to the tower', () => {
+  const p = fly({ t: -12, keep: 'booster' }, 'barge', auto, 600);
+  assert.equal(p.now.end?.kind, 'caught');
+});
+
+test('taking over does not make anything jump', () => {
+  for (const [t, who, landing] of [[-12, null, 'barge'], [70, null, 'barge'], [250, 'ship', 'barge'], [250, 'booster', 'barge'], [360, 'booster', 'barge'], [680, 'ship', 'barge'], [682, 'ship', 'tower']]) {
+    F.stopFlying();
+    F.setLanding(landing);
+    const v = who || 'booster';
+    const at = v === 'ship' ? F.shipAt : F.boosterAt;
+    const before = at(t);
+    const next = at(t + 0.2);
+    const clock = F.clockAt(t);
+    const p = F.startFlying({ t, who });
+    p.advance(t + 0.2, { pitch: 0, side: 0 });
+    const a = (v === 'ship' ? F.shipAt : F.boosterAt)(t);
+    between(Math.hypot(a.east - before.east, a.alt - before.alt, (a.z || 0) - (before.z || 0)), 0, 0.5, `${v} at ${t}`);
+    const b = (v === 'ship' ? F.shipAt : F.boosterAt)(t + 0.2);
+    between(Math.hypot(b.east - next.east, b.alt - next.alt), 0, 8, `${v} just after ${t}`);
+    assert.ok(Math.abs(F.clockAt(t) - clock) < 1e-6);
+  }
+});
+
+test('hands off ends badly, and going back 10 seconds gives another try', () => {
+  const p = fly({ t: 678, who: 'ship' }, 'barge', {}, 60);
+  assert.equal(p.now.end.kind, 'lost');
+  assert.ok(p.burst);
+  const at = p.end;
+  p.rewind(10);
+  between(at - p.end, 9.9, 10.1, 'seconds back');
+  assert.equal(p.now.end, null);
+  assert.equal(p.burst, null);
+});
+
+test('turning hard at full speed low down breaks the stack', () => {
+  const p = fly({ t: 60 }, 'barge', { pitch: 1 }, 40);
+  assert.match(p.now.end.text, /Broke up/);
+});
+
+test('steering goes the way it is pushed', () => {
+  const run = (c) => fly({ t: 30 }, 'barge', c, 4).now;
+  const still = run({});
+  assert.ok(run({ pitch: 1 }).pitch > still.pitch + 3);
+  assert.ok(run({ side: 1 }).side > 3);
+  assert.ok(run({ side: 1 }).vz > 0);
+});
+
+test('letting go keeps the vehicle that was dropped on its way home', () => {
+  const p = fly({ t: -12 }, 'barge', auto, 420);
+  const sep = p.now.sep;
+  const [a, b] = [F.boosterAt(sep - 0.05), F.boosterAt(sep + 0.05)];
+  between(Math.hypot(a.east - b.east, a.alt - b.alt), 0, 400, 'metres in a tenth of a second');
+  assert.equal(F.flightAt(sep + 1).separated, true);
+  const home = F.boosterAt(sep + 260);
+  between(Math.abs(home.east) + Math.abs(home.alt - 27), 0, 1, 'metres from the catch');
+});
+
+test('more throttle is always more thrust', () => {
+  for (const [body, y] of [['stack', 0], ['booster', 1000], ['booster', 60000], ['ship', 1000], ['ship', 90000]]) {
+    let last = 0;
+    for (let u = 0; u <= 1.0001; u += 0.02) {
+      const e = enginesFor(body, u, y);
+      assert.ok(e.n * e.thr >= last - 1e-9, `${body} at ${u}`);
+      last = e.n * e.thr;
+    }
+  }
+});
+
+test('the landing estimate is about right for a fall with the engines off', () => {
+  F.setLanding('barge');
+  const p = F.startFlying({ t: 300, who: 'booster' });
+  const [x] = fallsAt(p.now);
+  while (!p.now.end) p.advance(p.end + DT, { });
+  between(Math.abs(p.now.x - x), 0, 4000, 'metres between guess and result');
+});
+
+test('the camera keeps the vehicle in the middle, however badly it is flown', async () => {
+  const { pilotCam } = await import('./pilot/camera.js');
+  for (const c of [auto, { pitch: 1 }, { side: 1 }, { pitch: -1, side: 1 }]) {
+    const p = fly({ t: 0 }, 'barge', c, 120);
+    for (let t = 0; t < p.end; t += 0.5) {
+      const s = p.stateAt(t);
+      if (s.end) break;
+      const cam = pilotCam(s, null, s.x);
+      between(Math.hypot(cam.tx - s.x, cam.tz - s.z) / cam.dist, 0, 0.2, `off centre at ${t}`);
+      between(Math.abs(cam.look - s.y - 40) / cam.dist, 0, 0.3, `too high or low at ${t}`);
+    }
+  }
+});

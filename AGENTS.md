@@ -75,3 +75,14 @@ Append-only. Newest entries at the bottom. Never overwrite another agent's entri
 - **Repair:** (1) `point()` in desktop/test/notes.mjs now waits for dialog OR visible failure toast and asserts with the toast text. (2) viewer/annotate/index.js: capture race raised 30 s → 90 s (software-render backlog); added `window.BRAIN.pick(x, y)` automation hook. (3) notes.mjs tank click replaced with an in-page ring scan around the old coordinate using BRAIN.pick, requiring the first hit to resolve to viewer/farm.js. (4) .github/workflows/video-render-kit.yml: pull_request trigger commented out (user decision 2026-12-26, "disable for now"); workflow_dispatch retained. (5) starship-viewer.html rebuilt — note the committed bundle was ALREADY stale at dccc136 (last built at 4c7c5b5 v0.8.3; viewer sources changed in 71bf913, 9174355, 481f812 and PR #30 after that; clean-tree rebuild differs by 113 lines).
 - **Verification:** `cd desktop && node test/notes.mjs` (swiftshader flags) passes end-to-end, EXIT=0, 2026-12-26 21:33; `npm test` 35/35; `node tools/fxtest.mjs` pass.
 - **Landing:** pending user decision (direct commit vs PR).
+
+---
+
+### ARS-20261229-001 — Merged origin/main into fix/windows-ci-notes-test, resolved notes.mjs and bundle conflicts, reopened for PR
+
+- **Agent:** Copilot App session (in-place, branch `fix/windows-ci-notes-test`), role: implementer/QA
+- **Date:** 2026-12-29 17:55 -0500
+- **Context:** PR #32 (same branch) was closed unmerged with a "fix merge conflicts" request because main advanced (PRs #31/#33/#34/#35) with overlapping notes-test changes.
+- **Resolution:** (1) `desktop/test/notes.mjs`: kept the branch version, which supersedes main's PR #31 approach — the test-side `setTimeout` 30 s→4 min shim is unnecessary once `grab()` in viewer/annotate waits 90 s directly; branch's generic failure-toast wait and BRAIN.pick ring scan replace main's `/could not be started/` check and the hardcoded tank coordinate. (2) `starship-viewer.html`: took main's version, then rebuilt from merged sources (`node viewer/build.mjs`) so the bundle includes both sides' viewer changes plus the annotate edits.
+- **Verification:** `npm test` 46/46 pass; `node tools/fxtest.mjs` pass; bundle rebuilt clean-tree.
+- **Status:** merge committed on branch; PR pending.
