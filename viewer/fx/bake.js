@@ -3,10 +3,11 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { SLICE_FRAG } from './shaders.js';
+import { packBricks, base64 } from './bricks.js';
 
 const VERT = `out vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
-export function bakeFields(renderer, field, groups, { voxel = 2.5, maxDim = 420 } = {}) {
+export function bakeFields(renderer, field, groups, { voxel = 2.5, maxDim = 420, bricks = false } = {}) {
   const u = {
     ...field, uLo: { value: new THREE.Vector3() }, uHi: { value: new THREE.Vector3() },
     uY: { value: 0 }, uMode: { value: 0 }, uWhich: { value: 0 },
@@ -28,6 +29,18 @@ export function bakeFields(renderer, field, groups, { voxel = 2.5, maxDim = 420 
     u.uHi.value.set(...hi);
     u.uMode.value = mode;
     u.uWhich.value = which;
+    if (bricks && mode === 0) { // fine smoke: only the parts with smoke in them
+      const scale = [1, 1, 2];
+      const { data: d, bricks: at } = packBricks(renderer, rt, dim, channels, scale, (y) => {
+        u.uY.value = (y + 0.5) / ny;
+        renderer.setRenderTarget(rt);
+        quad.render(renderer);
+      });
+      rt.dispose();
+      data[name] = d;
+      grids.push({ name, lo, hi, dim, channels, scale, bricks: at });
+      return;
+    }
     const out = new Uint16Array(nx * ny * nz * channels);
     const buf = new Uint16Array(nx * nz * 4);
     for (let y = 0; y < ny; y++) {
@@ -71,12 +84,7 @@ export function bakeFields(renderer, field, groups, { voxel = 2.5, maxDim = 420 
     stages[k] = g.matrixWorld.toArray(); // column-major, three.js axes
   }
   return {
-    meta: { stages, grids, glow: field.uGlow.value.toArray(), fire: field.uAfter.value.toArray() },
-    base64(name) {
-      const b = new Uint8Array(data[name].buffer);
-      let s = '';
-      for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode.apply(null, b.subarray(i, i + 32768));
-      return btoa(s);
-    },
+    meta: { stages, grids, bytes: Object.fromEntries(Object.entries(data).map(([k, d]) => [k, d.byteLength])), glow: field.uGlow.value.toArray(), fire: field.uAfter.value.toArray() },
+    base64: (name, from, to) => base64(data[name], from, to),
   };
 }

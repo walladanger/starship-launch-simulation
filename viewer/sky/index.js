@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { createAtmosphere, sunThroughAir, SKY_GLSL } from './atmosphere.js';
 import { makeCloudNoise, createShadowMap, CLOUD_GLSL, SUNLIT_GLSL } from './clouds.js';
 import { ScenePass, SkyPass, GlarePass } from './pass.js';
+import { bakeClouds } from './bake.js';
 
 /* az: degrees from the world's +Z towards +X (the sea, east). el: height of the
  * sun. haze: [scattering per km at sea level, scale height km]; 3.9 / haze is
@@ -209,6 +210,8 @@ export function buildSky({ renderer, scene, preset = DEFAULT_SKY, live = true, c
     setSun(az, el = look.el) { Object.assign(look, { az, el }); relight(); },
     /** any of haze, cloud, cirrus */
     tune(o) { Object.assign(look, o); relight(); },
+    /** the clouds as voxels and a map, for Blender */
+    bake(o) { return bakeClouds(renderer, U, o); },
     onChange(f) { listeners.push(f); f(light, look); },
     /** [draws the scene, adds clouds and haze]: put both first in a composer */
     makePasses(camera, o = {}) {

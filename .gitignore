@@ -18,3 +18,6 @@ viewer/dist/
 __pycache__/
 renders/*.txt
 renders/diag-gpu.png
+
+# frames, smoke and videos made by tools/film/render.mjs
+renders/film/
