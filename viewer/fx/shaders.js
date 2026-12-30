@@ -57,6 +57,19 @@ float sat(float x) { return clamp(x, 0.0, 1.0); }
 // smooth envelope: > 0 inside. The rim is a rolling head, the middle a dome.
 uniform vec4 uBlast;    // fire spreading at the pad: strength, radius, x, z
 uniform float uWallDir; // ground angle of the two smoke walls
+float wayOff; // how far p is from anything the cloud can reach, in the march's units
+#ifdef FAST
+// looked up on the grid smokeVolume.js fills: outline, wayOff, rr
+uniform sampler3D uVol;
+uniform vec3 uVLo, uVSpan;
+float cloudShape(vec3 p, out float rr) {
+  vec3 v = (p - uVLo) / uVSpan;
+  if (any(lessThan(v, vec3(0.0))) || any(greaterThan(v, vec3(1.0)))) { rr = 2.0; return -10.2; }
+  vec4 s = texture(uVol, v.xzy);
+  rr = s.b;
+  return s.g > 0.5 ? -10.0 - s.g : s.r;
+}
+#else
 float cloudShape(vec3 p, out float rr) {
   vec2 q = p.xz - uCloudC.xy - uCloudC.zw * sat(p.y / 60.0);
   float r = length(q), a = atan(q.y, q.x);
@@ -81,6 +94,7 @@ float cloudShape(vec3 p, out float rr) {
   // The offset of 10 marks this answer as a safe distance for the march.
   float Hm = uCloud.y * (0.88 * prof + 1.15 * tprof + 1.2 * mid + 0.20);
   float over = max((p.y - Hm) / 26.0, (rr - 1.15) * R / 34.0);
+  wayOff = over;
   if (over > 0.5) return -10.0 - over;
   // smoke towers: some patches boil up far higher than their neighbours
   // Looked up in the cloud's own coordinates, so towers ride outward with it.
@@ -99,6 +113,7 @@ float cloudShape(vec3 p, out float rr) {
   float top = (1.0 - p.y / H) * H / 26.0;
   return min(side, top);
 }
+#endif
 
 // 0..1 share of dirt: thick at the skirt, dragged up in streaks, clean on top
 float cloudDirt(vec3 p, float rr) {
@@ -147,8 +162,7 @@ float billow(vec3 q, bool fine, float grown) {
 }
 
 // 0..1 density. fine=false drops detail for the light march.
-float cloudDensity(vec3 p, bool fine, out float rr) {
-  float sh = cloudShape(p, rr);
+float cloudDensity(vec3 p, bool fine, float sh, float rr) {
   if (sh <= -0.35 || p.y < 0.0 || uCloud.z <= 0.001) return 0.0;
   float n = 0.0;
   for (int i = 0; i < 2; i++) if (uLayA[i].w > 0.004)
@@ -166,6 +180,10 @@ float cloudDensity(vec3 p, bool fine, out float rr) {
     d *= 1.0 - 0.80 * sat(uBlast.x) * exp(-dot(b, b) / (uBlast.y * uBlast.y * 1.7)) * exp(-p.y / 26.0);
   }
   return d;
+}
+float cloudDensity(vec3 p, bool fine, out float rr) {
+  float sh = cloudShape(p, rr);
+  return cloudDensity(p, fine, sh, rr);
 }
 
 // exhaust burning as it sheets outward across the pad: 0 = none
@@ -397,6 +415,7 @@ uniform vec2 uFogR;
 uniform vec4 uJet[2];   // engine-plane centre xyz, glow strength
 uniform vec4 uJetB[2];  // unit exhaust direction xyz, lit length
 uniform float uSteps;
+uniform vec4 uHide; // part of the picture another one covers: low corner, high corner
 ${FIELD_GLSL}
 ${PLASMA_GLSL}
 
@@ -417,6 +436,20 @@ float sunThrough(vec3 p, float off) {
   return tau;
 }
 
+// the same, with everything past the first three steps read from the grid
+#ifdef FAST
+uniform sampler3D uShade;
+float sunQuick(vec3 p, float off) {
+  float rr, tau = cloudDensity(p + uSun * (5.0 * off + 0.5), false, rr) * 5.0;
+  tau += cloudDensity(p + uSun * (5.0 + 8.75 * off), false, rr) * 8.75;
+  tau += cloudDensity(p + uSun * (13.75 + 15.3 * off), false, rr) * 15.3;
+  vec3 v = (p + uSun * 29.05 - uVLo) / uVSpan;
+  return all(greaterThan(v, vec3(0.0))) && all(lessThan(v, vec3(1.0))) ? tau + texture(uShade, v.xzy).r : tau;
+}
+#else
+#define sunQuick sunThrough
+#endif
+
 float hg(float c, float g) { return (1.0 - g * g) / (12.566 * pow(1.0 + g * g - 2.0 * g * c, 1.5)); }
 
 // light thrown on the cloud by the whole length of a flame
@@ -429,6 +462,10 @@ float jetLight(int i, vec3 p) {
 }
 
 void main() {
+  if (all(greaterThan(vUv, uHide.xy)) && all(lessThan(vUv, uHide.zw))) {
+    outColor = vec4(0.0, 0.0, 0.0, 1.0); outDist = vec4(1e5, 0.0, 0.0, 1.0);
+    return;
+  }
   vec2 nd = vUv * 2.0 - 1.0;
   vec3 rd = uCz + uCx * nd.x + uCy * nd.y;
   float rl = length(rd); rd /= rl;
@@ -438,9 +475,13 @@ void main() {
 
   float R = uCloud.x * 1.75 + 30.0;
   vec3 cc = vec3(uCloudC.x, 0.0, uCloudC.y);
+  vec3 bLo = cc + vec3(min(uCloudC.z, 0.0) - R, 0.0, min(uCloudC.w, 0.0) - R);
+  vec3 bHi = cc + vec3(max(uCloudC.z, 0.0) + R, uCloud.y * 3.2 + 25.0, max(uCloudC.w, 0.0) + R);
+#ifdef FAST
+  bLo = uVLo; bHi = uVLo + uVSpan;
+#endif
   vec2 C = uCloud.z > 0.001
-    ? boxHit(uCam, inv, cc + vec3(min(uCloudC.z, 0.0) - R, 0.0, min(uCloudC.w, 0.0) - R),
-                        cc + vec3(max(uCloudC.z, 0.0) + R, uCloud.y * 3.2 + 25.0, max(uCloudC.w, 0.0) + R))
+    ? boxHit(uCam, inv, bLo, bHi)
     : vec2(1.0, 0.0);
   C.y = min(C.y, tScene);
 
@@ -487,6 +528,8 @@ void main() {
   float phase = (mix(hg(mu, 0.55), hg(mu, -0.18), 0.55)) * 12.566;
   bool first = true;
   float gap = 0.0, tauSun = 0.0, tNext = 0.0;
+  // the flame needs finer steps than the smoke around it: hold the smoke between its own
+  float tHeld = 0.0, sigHeld = 0.0; vec3 srcHeld = vec3(0.0);
   for (int n = 0; n < 300; n++) {
     if (t >= end || T < 0.012) break;
     bool inC = C.y > C.x && t >= C.x && t < C.y;
@@ -496,23 +539,34 @@ void main() {
       if (t < I[i].x) dt = min(dt, I[i].x - t + 1e-3 * max(1.0, t * 1e-4));
       else if (t < I[i].y) { dt = min(dt, max((I[i].y - I[i].x) / uSteps, 0.05)); any = true; }
     }
-    float rr = 0.0, dens = 0.0;
+    float rr = 0.0, dens = 0.0, sh = -1.0;
     vec3 p = uCam + rd * t;
-    if (inC) {
-      float sh = cloudShape(p, rr);
+    bool held = false;
+    float cs = 0.0; // the smoke's own step
+#ifdef FAST
+    held = inC && t < tHeld;
+#endif
+    if (held) dt = min(dt, tHeld - t + 1e-3);
+    else if (inC) {
+      sh = cloudShape(p, rr);
       float st = 1.0 + 0.0032 * t * clamp(length(uCy) * 2.6, 0.35, 1.0); // finer when zoomed in
-      dt = min(dt, sh < -10.0 ? min((-10.0 - sh) * 16.0, 60.0) : sh < -0.4 ? max(st, min(-sh * 5.0, 14.0)) : st);
+#ifdef FAST
+      st *= 1.0 + 0.8 * sat(1.0 - T * 2.5); // deep inside, where little still shows through
+#endif
+      cs = sh < -10.0 ? min((-10.0 - sh) * 16.0, 60.0) : sh < -0.4 ? max(st, min(-sh * 5.0, 14.0)) : st;
+      dt = min(dt, cs);
     } else if (C.y > C.x && t < C.x) dt = min(dt, C.x - t + 1e-3);
     if (!any) { t += max(dt, 1e-3); continue; }
-    if (first) { t += dt * jit; first = false; p = uCam + rd * t; }
+    if (first) { t += dt * jit; first = false; p = uCam + rd * t; if (inC) sh = cloudShape(p, rr); }
 
     vec3 em = vec3(0.0); float sig = 0.0;
     for (int i = 0; i < 2; i++) if (t >= I[i].x && t < I[i].y && p.y > 0.4) {
       float sg; em += plumeField(uP[i], lo[i] + ld[i] * t, sg); sig += sg;
     }
     vec3 src = em;
-    if (inC) {
-      dens = cloudDensity(p, true, rr);
+    if (held) { src += srcHeld; sig += sigHeld; }
+    else if (inC) {
+      dens = cloudDensity(p, true, sh, rr);
       if (dens > 0.003 && gap > 0.0 && sig < 1e-4) {
         // stepped in from clear air: back up to the true surface, otherwise
         // the step size shows as contour rings on the smoke
@@ -525,7 +579,13 @@ void main() {
         tNext = 0.0; // a new billow: never reuse the last one's shade
         dens = cloudDensity(p, true, rr);
       }
-      gap = dens > 0.003 ? 0.0 : dt;
+#ifdef FAST
+      dt = min(dt, cs);
+      tHeld = t + cs; srcHeld = vec3(0.0); sigHeld = 0.0;
+#else
+      cs = dt;
+#endif
+      gap = dens > 0.003 ? 0.0 : cs;
       if (dens > 0.003) {
         float hgt = sat(p.y / max(uCloud.y, 1.0));
         // dirt at the skirt and leading edge, clean steam above
@@ -533,7 +593,7 @@ void main() {
         vec3 alb = mix(vec3(0.95, 0.955, 0.96), mix(vec3(0.50, 0.375, 0.255), vec3(0.47, 0.41, 0.36), sat(p.y / 60.0)), dirt);
         alb = mix(vec3(0.66, 0.84, 0.93), alb, sat(uCloudB.x / 1.2)); // cool water mist until the engines light
         // shade varies slowly: deeper in, reuse it for a few steps
-        if (t > tNext) { tauSun = sunThrough(p, jit) * 0.20; tNext = t + dt * (T > 0.8 ? 0.5 : T > 0.35 ? 1.5 : 3.5); }
+        if (t > tNext) { tauSun = sunQuick(p, jit) * 0.20; tNext = t + cs * (T > 0.8 ? 0.5 : T > 0.35 ? 1.5 : 3.5); }
         float tau = tauSun;
         // single scatter plus two softer octaves standing in for multiple scatter
         float sun = exp(-tau) * (0.35 + 0.30 * phase) + exp(-tau * 0.25) * 0.20 + exp(-tau * 0.06) * 0.05;
@@ -549,6 +609,7 @@ void main() {
         float heat;
         float f = blastFire(p, heat);
         src += mix(uEdge, uCore, sat(heat * 1.4)) * f * 4.5;
+        srcHeld = src - em; sigHeld = sc;
       }
     }
     float a = exp(-sig * dt);
@@ -560,8 +621,10 @@ void main() {
   }
 
   // the cloud's shadow on whatever solid surface sits behind it
-  if (uCloud.z > 0.05 && tScene < 6000.0 && T > 0.02) {
-    float tau = sunThrough(uCam + rd * tScene + vec3(0.0, 0.5, 0.0), jit) * 0.20;
+  vec3 g = uCam + rd * tScene + vec3(0.0, 0.5, 0.0);
+  vec2 S = boxHit(g, 1.0 / (uSun + vec3(1e-7)), bLo, bHi);
+  if (uCloud.z > 0.05 && tScene < 6000.0 && T > 0.02 && S.y > S.x && S.x < 190.0) {
+    float tau = sunThrough(g, jit) * 0.20;
     T *= mix(1.0, exp(-tau), 0.62);
   }
   outColor = vec4(L, T);
@@ -642,6 +705,34 @@ void main() {
   vec4 s = texture(tScene, vUv);
   if (bad(s)) s = vec4(0.0, 0.0, 0.0, 1.0);
   outColor = vec4(s.rgb * sum.a + sum.rgb, s.a);
+}`;
+
+/* One horizontal slice of the live view's smoke grid (smokeVolume.js). First the
+ * outline; then, with FAST, how much smoke the sun crosses beyond the first steps. */
+export const VOLUME_FRAG = /* glsl */ `
+precision highp float;
+precision highp sampler3D;
+in vec2 vUv;
+out vec4 outColor;
+uniform float uY;
+uniform vec3 uSun;
+${FIELD_GLSL}
+#ifndef FAST
+uniform vec3 uVLo, uVSpan;
+#endif
+void main() {
+  vec3 p = uVLo + uVSpan * vec3(vUv.x, uY, vUv.y);
+#ifndef FAST
+  float rr, sh = cloudShape(p, rr);
+  outColor = vec4(sh < -10.0 ? -wayOff : max(sh, -9.0), clamp(wayOff, -9.0, 60.0), rr, 1.0);
+#else
+  float tau = 0.0, d = 0.0, st = 6.0, rr;
+  for (int i = 0; i < 7; i++) {
+    tau += cloudDensity(p + uSun * (d + st * 0.5), false, rr) * st;
+    d += st; st *= 1.36;
+  }
+  outColor = vec4(tau);
+#endif
 }`;
 
 /* One horizontal slice of the same fields, for baking to a voxel grid.

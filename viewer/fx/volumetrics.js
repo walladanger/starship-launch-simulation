@@ -4,11 +4,13 @@
 import * as THREE from 'three';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { WALL_DIR } from './launchState.js';
+import { SmokeVolume, cloudBox } from './smokeVolume.js';
 import { NOISE_FRAG, MARCH_FRAG, STEADY_FRAG, MEAN_FRAG, COMPOSITE_FRAG } from './shaders.js';
 
 const VERT = `out vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
-const quadMat = (fragmentShader, uniforms) =>
+const quadMat = (fragmentShader, uniforms, defines = {}) =>
   new THREE.ShaderMaterial({
+    defines,
     glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader, uniforms,
     depthTest: false, depthWrite: false, blending: THREE.NoBlending, toneMapped: false,
   });
@@ -40,6 +42,13 @@ export function makeNoise(renderer, size = 128) {
   return tx;
 }
 
+const frustum = new THREE.Frustum();
+const mat = new THREE.Matrix4();
+const box = new THREE.Box3();
+const at = new THREE.Vector3();
+const far = new THREE.Vector3();
+const SLOW = typeof location !== 'undefined' && /[?&]fxfull=1/.test(location.search); // full formulas live, to compare
+
 const v4 = () => new THREE.Vector4();
 const plume = () => ({ inv: new THREE.Matrix4(), a: v4(), b: v4(), ring: [v4(), v4(), v4()], lit: v4(), gim: v4(), c: v4(), eng: [v4(), v4(), v4()] });
 
@@ -48,6 +57,7 @@ export function makeFieldUniforms(noise) {
   return {
     uNoise: { value: noise }, uWallDir: { value: WALL_DIR }, uBlast: { value: v4() }, uTime: { value: 0 },
     uCloud: { value: v4() }, uCloudB: { value: v4() }, uCloudC: { value: v4() },
+    uVol: { value: null }, uShade: { value: null }, uVLo: { value: new THREE.Vector3() }, uVSpan: { value: new THREE.Vector3(1, 1, 1) },
     uLayA: { value: [v4(), v4()] }, uLayB: { value: [v4(), v4()] },
     uP: { value: [plume(), plume()] },
     uNozzle: c(), uCore: c(), uAfter: c(), uEdge: c(), uHigh: c(), uGlow: c(),
@@ -77,6 +87,7 @@ export class VolumetricPass extends Pass {
       ...field,
       uFrame: { value: 0 },
       uQ: { value: v4() }, uQRot: { value: new THREE.Matrix3() }, uQDir: { value: new THREE.Vector3(0, 0, -1) }, uQCam: { value: new THREE.Vector3() },
+      uHide: { value: v4() },
       tDepth: { value: null }, uCam: { value: new THREE.Vector3() },
       uCx: { value: new THREE.Vector3() }, uCy: { value: new THREE.Vector3() }, uCz: { value: new THREE.Vector3() },
       uLogFar: { value: 1 }, uSteps: { value: steps },
@@ -86,6 +97,9 @@ export class VolumetricPass extends Pass {
       uJet: { value: [v4(), v4()] }, uJetB: { value: [v4(), v4()] },
     };
     this.march = new FullScreenQuad(quadMat(MARCH_FRAG, this.u));
+    this.quick = new FullScreenQuad(quadMat(MARCH_FRAG, this.u, { FAST: 1 })); // live view: smoke read from a grid
+    this.hide = new THREE.Vector4(); // part of this picture another one covers, 0..1 from the bottom left
+    this.drawn = false;
     const v3 = () => ({ value: new THREE.Vector3() });
     this.su = {
       tNow: { value: this.rt.textures[0] }, tDist: { value: this.rt.textures[1] }, tPast: { value: null },
@@ -100,6 +114,22 @@ export class VolumetricPass extends Pass {
       uTexel: { value: new THREE.Vector2() }, uLogFar: { value: 1 },
     };
     this.comp = new FullScreenQuad(quadMat(COMPOSITE_FRAG, this.cu));
+  }
+
+  /** Draw everything once, tiny, while loading: a shader this size takes the
+   *  driver a while to build, which would otherwise freeze the picture at the
+   *  moment the first smoke appears. */
+  warm(renderer) {
+    const prev = renderer.getRenderTarget();
+    this.u.volume ||= new SmokeVolume(renderer, this.u);
+    this.u.volume.warm(renderer);
+    for (const q of [this.march, this.quick]) {
+      renderer.setRenderTarget(this.rt);
+      q.render(renderer);
+    }
+    renderer.setRenderTarget(this.past[0]);
+    this.steady.render(renderer);
+    renderer.setRenderTarget(prev);
   }
 
   setSize(w, h) {
@@ -126,7 +156,7 @@ export class VolumetricPass extends Pass {
   /** Called every live frame. Trades smoke sharpness for a steady frame rate:
    *  slow, clear-cut steps, because every change of size shows a little. */
   pace(dt) {
-    if (!this.adapts || !this.active || this.settled || !(dt < 0.25)) return;
+    if (!this.adapts || !this.active || this.settled || !this.drawn || !(dt < 0.25)) return;
     this.avg = this.avg ? this.avg + (dt - this.avg) * 0.04 : dt;
     if (++this.held < 50) return;
     if (this.before && this.avg > this.before.avg * 0.95) {
@@ -156,9 +186,60 @@ export class VolumetricPass extends Pass {
     this.enabled = on; // costs nothing when there is no flame or smoke
   }
 
+  /** Whether any flame, smoke or smoke shadow can be in this camera's picture. */
+  inView() {
+    const { u, camera: cam } = this;
+    this.smoke = false;
+    if (u.uQ.value.x > 0) return true;
+    frustum.setFromProjectionMatrix(mat.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    if (u.uCloud.value.z > 0.001) {
+      cloudBox(u.uCloud.value, u.uCloudC.value, box.min, box.max);
+      // its shadow falls away from the sun, 190 m at most
+      const s = u.uSun.value;
+      at.copy(box.min).addScaledVector(s, -190).setY(0);
+      far.copy(box.max).addScaledVector(s, -190).setY(0);
+      box.expandByPoint(at).expandByPoint(far);
+      this.smoke = frustum.intersectsBox(box);
+      if (this.smoke) return true;
+    }
+    return u.uP.value.some((P, i) => {
+      if (P.a.y <= 0.01) return false;
+      mat.copy(P.inv).invert();
+      box.min.set(-P.b.w, -P.a.x * 1.15, -P.b.w);
+      box.max.set(P.b.w, 0, P.b.w);
+      return frustum.intersectsBox(box.applyMatrix4(mat));
+    });
+  }
+
+  /** Whether the smoke is large enough in the picture to repay filling its grid. */
+  cloudFills() {
+    const { u, camera: cam } = this;
+    const c = u.uCloud.value;
+    if (!this.smoke) return false;
+    const o = u.uCloudC.value;
+    at.set(o.x + o.z, c.y * 0.5, o.y + o.w);
+    const reach = Math.max(c.x, 60);
+    const away = Math.max(at.distanceTo(far.setFromMatrixPosition(cam.matrixWorld)) - reach, 1);
+    return reach / (away * Math.tan((cam.fov * Math.PI) / 360)) > 0.25;
+  }
+
   render(renderer, writeBuffer, readBuffer) {
     const cam = this.camera;
     cam.updateMatrixWorld();
+    // nothing to draw: leave the picture as it is
+    this.needsSwap = this.drawn = !this.live || this.renderToScreen || this.inView();
+    if (!this.drawn) {
+      this.fresh = true;
+      return;
+    }
+    if (this.live) this.u.uHide.value.copy(this.hide);
+    else this.u.uHide.value.set(0, 0, 0, 0);
+    let march = this.march;
+    if (this.live && !SLOW && this.cloudFills()) {
+      this.u.volume ||= new SmokeVolume(renderer, this.u);
+      this.u.volume.update(renderer);
+      march = this.quick;
+    }
     const e = cam.matrixWorld.elements;
     const { u, su } = this;
     u.uFrame.value = this.live ? (u.uFrame.value + 1) % 1024 : 0;
@@ -173,7 +254,7 @@ export class VolumetricPass extends Pass {
     this.u.tDepth.value = this.cu.tDepth.value =
       this.sceneDepth ? this.sceneDepth.depth : readBuffer.depthTexture; // set when an earlier pass swapped the buffers
     renderer.setRenderTarget(this.rt);
-    this.march.render(renderer);
+    march.render(renderer);
     this.cu.tFx.value = this.rt.textures[0];
     if (this.live) {
       const [old, next] = this.past;
@@ -191,7 +272,7 @@ export class VolumetricPass extends Pass {
       if (i) {
         u.uFrame.value = i;
         renderer.setRenderTarget(this.rt);
-        this.march.render(renderer);
+        march.render(renderer);
       }
       const [old, next] = this.past;
       su.tPast.value = old.texture;
@@ -212,6 +293,7 @@ export class VolumetricPass extends Pass {
     this.steady.material.dispose();
     this.mean.material.dispose();
     this.march.material.dispose();
+    this.quick.material.dispose();
     this.comp.material.dispose();
   }
 }

@@ -491,6 +491,7 @@ function init() {
   camera = new THREE.PerspectiveCamera(18, window.innerWidth / window.innerHeight, 1.0, 3000000);
   if (P.get('export') !== 'glb' && (P.get('anim') === '1' || P.get('launch') === '1')) {
     FX = createLaunchFx({
+      live: !SHOT,
       renderer, scene, camera, sunDir,
       rng: mulberry32(33),
       booster: { group: world.booster, gimbals: world.booster.userData.gimbals },

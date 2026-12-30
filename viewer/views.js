@@ -88,6 +88,13 @@ export function createPictures({ renderer, camera, composer, fx, addScene, prepa
     const split = p.second && p.layout === 'split';
     resize('main', composer, p.main.w, p.main.h);
     composer.renderToScreen = !split;
+    if (fx) {
+      // smoke under the small picture would never be seen
+      const s = !split && p.second;
+      const m = 6;
+      if (s) fx.pass.hide.set((s.x + m) / p.main.w, 1 - (s.y + s.h - m) / p.main.h, (s.x + s.w - m) / p.main.w, 1 - (s.y + m) / p.main.h);
+      else fx.pass.hide.set(0, 0, 0, 0);
+    }
     prepare(camera, null);
     composer.render();
     if (!p.second) {
