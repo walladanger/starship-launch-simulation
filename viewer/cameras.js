@@ -7,7 +7,8 @@
  * (metres from its base, nose along +Y) into a point in the scene.
  * A view with `vehicle` is always about that one; with `rides`, it moves along.
  */
-import { FLIGHT, landing, BODY, SCALE } from './flight.js';
+import { FLIGHT, landing, BODY, SCALE, SOLO } from './flight.js';
+import { SITE } from './flights/hop.js';
 
 const D2R = Math.PI / 180;
 const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
@@ -15,8 +16,8 @@ const smooth = (u) => u * u * (3 - 2 * u);
 const mix = (a, b, u) => a.map((v, i) => v + (b[i] - v) * u);
 /* Middle of each vehicle, metres above its base. */
 const MIDDLE = {
-  get stack() { return BODY ? 0.49 * (BODY.booster.height + BODY.ship.height) : 60; },
-  get booster() { return BODY ? 0.5 * BODY.booster.height : 36; },
+  get stack() { return BODY?.booster ? 0.49 * (BODY.booster.height + BODY.ship.height) : 60; },
+  get booster() { return BODY?.booster ? 0.5 * BODY.booster.height : 36; },
   get ship() { return BODY ? 0.5 * BODY.ship.height : 25; },
 };
 const wide = () => (BODY ? BODY.dia / 9 : 1);
@@ -25,6 +26,11 @@ const TOWER = [-10, 80, -4];
 /** Middle of whatever is flying near the pad, and how much we look at it: all
  *  of it while it is close, none once it is far out of sight. */
 function overPad(f, frame, reach = 24000) {
+  if (SOLO) {
+    // it goes straight up from here, so stay on it all the way
+    const p = frame('ship', [0, MIDDLE.ship, 0]);
+    return { p, near: 1, aim: p };
+  }
   const p = frame('booster', [0, f.separated ? MIDDLE.booster : MIDDLE.stack, 0]);
   const near = 1 - smooth(clamp((Math.hypot(...p) - reach * 0.7) / (reach * 0.3), 0, 1));
   return { p, near, aim: mix(TOWER, p, near) };
@@ -37,7 +43,7 @@ const zoom = (pos, target, size, min, max) =>
 const fixed = (pos, size0, min, max0, reach) => (f, frame) => {
   let [size, max] = [size0, max0];
   const { aim, near } = overPad(f, frame, reach);
-  size *= SCALE;
+  size *= SOLO ? 0.55 : SCALE;
   max = Math.max(max, Math.min(max * SCALE, 40));
   const fov = max + (zoom(pos, aim, size, min, max) - max) * near;
   // aim a little low, which lifts the vehicle clear of the graphics
@@ -80,6 +86,11 @@ export const VIEWS = [
     return onboard(who, [3.4 * k, -10 * k, 12.6 * k], [0, 1.5, 0], [0, 1, 0], 50)(f, frame);
   } },
   { id: 'landing', name: 'Ship landing', vehicle: 'ship', place: (f, frame) => {
+    if (SOLO) {
+      const p = frame('ship', [0, MIDDLE.ship, 0]);
+      const pos = [SITE.pad + 175, 7, SITE.z + 190];
+      return { pos, target: p, up: [0, 1, 0], fov: zoom(pos, p, 105, 3, 34) };
+    }
     const x = FLIGHT.downrange;
     const p = frame('ship', [0, MIDDLE.ship, 0]);
     if (landing === 'tower') {

@@ -36,12 +36,12 @@ export const SHIP = { dry: 165e3, prop: 1600e3 };
 export let STACK_GAP = 71; // the ship's base above the booster's
 /** Fly another vehicle: stages as in ships/catalogue.js. */
 export function fitBodies({ booster, ship, dia, push: each = SEA_NOW }) {
-  Object.assign(BOOSTER, { dry: booster.dry, prop: booster.prop });
+  if (booster) Object.assign(BOOSTER, { dry: booster.dry, prop: booster.prop });
   Object.assign(SHIP, { dry: ship.dry, prop: ship.prop });
-  STACK_GAP = booster.height;
-  BODY.booster.length = booster.height;
+  STACK_GAP = booster?.height || 0;
+  BODY.booster.length = booster?.height || ship.height; // unused by a ship that flies alone
   BODY.ship.length = ship.height;
-  BODY.stack.length = booster.height + ship.height;
+  BODY.stack.length = STACK_GAP + ship.height;
   for (const [k, cg, area] of [['booster', 32 / 71, 420 / 639], ['ship', 22 / 50, 400 / 450], ['stack', 45 / 121, 900 / 1089]]) {
     BODY[k].cg = cg * BODY[k].length;
     BODY[k].side = area * BODY[k].length * dia;
@@ -49,7 +49,7 @@ export function fitBodies({ booster, ship, dia, push: each = SEA_NOW }) {
   FRONT = (Math.PI * dia * dia) / 4;
   push = each / SEA_NOW;
   const of = (stage, kind) => stage.engines.filter((r) => r[3] === kind).map((r) => r[0]);
-  RINGS = { booster: of(booster, 'sea'), sea: of(ship, 'sea'), vac: sum(of(ship, 'vac')) };
+  RINGS = { booster: booster ? of(booster, 'sea') : [3, 10, 20], sea: of(ship, 'sea'), vac: sum(of(ship, 'vac')) };
   // engines a ship may land on: three, or more if it takes more to stop it
   RINGS.land = Math.max(3, Math.ceil((2.2 * G0 * (ship.dry + 0.055 * ship.prop)) / each));
 }

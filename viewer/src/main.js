@@ -542,7 +542,7 @@ function init() {
         camera.position.z += amp * 0.5 * Math.sin(t * 47 + 2.6);
       }
     };
-    const away = () => landing !== 'barge';
+    const away = () => landing !== 'barge' || !SHIP.body.booster;
     SEA = createOcean({
       renderer, scene, sunDir, sky: SKY, rng: mulberry32(71), away, radius: world.ship.radius, foot: world.ship.foot, touchdown: showTimeOf(FLIGHT.touchdown),
       shipAt: (t) => (away() ? { alt: 1e6, thr: 0, east: 0 } : shipAt(t)),

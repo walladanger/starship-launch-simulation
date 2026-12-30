@@ -11,6 +11,10 @@ import { takeOver, MISSIONS, STAND_MISSIONS } from './pilot/pilot.js';
 import { fitBodies } from './pilot/physics.js';
 import { stackingAt, fitArms, setArms, STACK_END } from './arms.js';
 import { BARGE } from './ocean/seastate.js';
+import { clamp, lerp, smooth, curve, series } from './flights/curve.js';
+import { hopPlan, endingsOf } from './flights/hop.js';
+
+export { smooth };
 
 /** The two endings: the ship on the barge, or both vehicles in the towers' arms. */
 const LANDINGS = [
@@ -18,7 +22,7 @@ const LANDINGS = [
   { id: 'tower', name: 'Double tower catch' },
 ];
 const PERCH = 27; // the booster's base when it hangs from the arms
-export const landings = () => (BODY?.stand ? LANDINGS.slice(0, 1) : LANDINGS);
+export const landings = () => (SOLO ? SOLO.endings : BODY?.stand ? LANDINGS.slice(0, 1) : LANDINGS);
 const PLANS = { barge: { ...FLIGHT15, perch: PERCH }, tower: { ...FLIGHT15, ...FLIGHT15.tower, perch: PERCH } };
 // these change with the ending; importers always see the current value
 export let landing = 'barge';
@@ -28,6 +32,14 @@ export let T_START = FLIGHT.warp[0][0];
 function lastOf(table) { return table[table.length - 1][0]; }
 /** Pick the ending. Returns false when it is not one we know. */
 export function setLanding(id) {
+  if (SOLO) {
+    if (!SOLO.endings.some((e) => e.id === id)) return false;
+    landing = id;
+    SOLO = { ...SOLO.make(id), endings: SOLO.endings, make: SOLO.make };
+    T_START = SOLO.start;
+    T_END = SOLO.end;
+    return true;
+  }
   if (!Object.hasOwn(PLANS, id) || (BODY?.stand && id === 'tower')) return false;
   landing = id;
   FLIGHT = PLANS[id];
@@ -46,7 +58,19 @@ export let BODY = null;
 export let SCALE = 1;
 let midBooster = 32;
 let midShip = 22;
+/** The plan of a ship that flies alone (flights/hop.js), or null. */
+export let SOLO = null;
+export function fitSolo(ship) {
+  BODY = ship.body;
+  SCALE = 1;
+  setArms(false);
+  fitBodies(ship.body);
+  const foot = ship.body.foot || 0;
+  SOLO = { endings: endingsOf(ship.id), make: (ending) => hopPlan(ship, ending, foot) };
+  setLanding(SOLO.endings[0].id);
+}
 export function fitFlight(body) {
+  if (SOLO) { SOLO = null; setLanding('barge'); }
   const { booster, ship, pins, grip = 34.6, stand } = body;
   BODY = body;
   STACK = booster.height;
@@ -65,38 +89,6 @@ export function fitFlight(body) {
 }
 
 const D2R = Math.PI / 180;
-const clamp = (v, a = 0, b = 1) => Math.min(Math.max(v, a), b);
-const lerp = (a, b, u) => a + (b - a) * u;
-export const smooth = (u) => u * u * (3 - 2 * u);
-
-/** Smooth curve through [t, v] points that never overshoots them. */
-function curve(p, t) {
-  const n = p.length - 1;
-  if (t <= p[0][0]) return p[0][1];
-  if (t >= p[n][0]) return p[n][1];
-  let i = 0;
-  while (p[i + 1][0] <= t) i++;
-  const d = (j) => (p[j + 1][1] - p[j][1]) / (p[j + 1][0] - p[j][0]);
-  const slope = (j) => {
-    if (j === 0) return d(0);
-    if (j === n) return d(n - 1);
-    const [a, b] = [d(j - 1), d(j)];
-    return a * b <= 0 ? 0 : (2 * a * b) / (a + b);
-  };
-  const h = p[i + 1][0] - p[i][0];
-  const u = (t - p[i][0]) / h;
-  const v = 1 - u;
-  return lerp(p[i][1], p[i + 1][1], smooth(u)) + h * u * v * (v * slope(i) - u * slope(i + 1));
-}
-
-/** Evenly spaced samples, read as a smooth curve. */
-function series(a, i) {
-  const n = a.length - 1;
-  const k = clamp(Math.floor(i), 0, n - 1);
-  const u = clamp(i - k);
-  const m = (j) => (a[Math.min(j + 1, n)] - a[Math.max(j - 1, 0)]) / (Math.min(j + 1, n) - Math.max(j - 1, 0));
-  return lerp(a[k], a[k + 1], smooth(u)) + u * (1 - u) * ((1 - u) * m(k) - u * m(k + 1));
-}
 
 const step = (table, t) => {
   let r = null;
@@ -106,7 +98,7 @@ const step = (table, t) => {
 
 /* ------------------------------------------------------------ the clock */
 
-const showClock = (t) => curve(FLIGHT.warp, t);
+const showClock = (t) => (SOLO ? SOLO.clockAt(t) : curve(FLIGHT.warp, t));
 export const clockAt = (t) => flown?.track.clockAt(t) ?? showClock(t);
 
 /** Show time at which the clock reads `clock`. */
@@ -141,6 +133,7 @@ const boosterClock = (t) => (FLIGHT.boosterClock && t > T_START ? curve(FLIGHT.b
 const running = (stage, lit, counts) => Math.round((stage ? stage.engines.map((r) => r[0]) : counts).reduce((n, c, k) => n + c * (lit[k] || 0), 0));
 
 function showBooster(t) {
+  if (SOLO) return { ...SOLO.shipAt(t), thr: 0, lit: [0, 0, 0], engines: 0, tank: 0, kmh: 0, lost: true, burst: false };
   const c = boosterClock(t);
   let x = c < 0 ? 0 : series(D.booster.x, c);
   let alt = c < 0 ? D.booster.alt[0] : Math.max(series(D.booster.alt, c), D.booster.alt[0]);
@@ -211,6 +204,7 @@ function heightOver(s, table) {
 }
 
 function showShip(t) {
+  if (SOLO) return SOLO.shipAt(t);
   const c = showClock(t);
   const e = step(FLIGHT.shipEngines, c);
   const lit = e ? e.slice(1, 3) : [0, 0];
@@ -301,7 +295,7 @@ export function startFlying(from) {
 }
 export function stopFlying() { flown = null; }
 /** The clock runs in real time here, so a pilot can take over. */
-export const canTakeOver = (t) => (t >= -12 && t <= 500) || (t >= 678 && t < T_END - 40);
+export const canTakeOver = (t) => (SOLO ? t >= T_START && t <= SOLO.takeControlsUntil : t >= -12 && t <= 500) || (!SOLO && t >= 678 && t < T_END - 40);
 
 export const boosterAt = (t) => flown?.track.vehicleAt('booster', t) ?? showBooster(t);
 export const shipAt = (t) => flown?.track.vehicleAt('ship', t) ?? showShip(t);
@@ -309,6 +303,7 @@ export const shipAt = (t) => flown?.track.vehicleAt('ship', t) ?? showShip(t);
 /** Everything about one moment. */
 export function flightAt(t) {
   const clock = clockAt(t);
-  if (flown) return { t, clock, focus: flown.track.flownAt(t), separated: flown.track.separatedAt(t), booster: boosterAt(t), ship: shipAt(t) };
+  if (flown) return { t, clock, focus: SOLO ? 'ship' : flown.track.flownAt(t), separated: !!SOLO || flown.track.separatedAt(t), booster: boosterAt(t), ship: shipAt(t) };
+  if (SOLO) return { t, clock, focus: 'ship', separated: true, booster: boosterAt(t), ship: shipAt(t) };
   return { t, clock, focus: step(FLIGHT.focus, clock)[1], separated: clock >= SEP, booster: boosterAt(t), ship: shipAt(t) };
 }

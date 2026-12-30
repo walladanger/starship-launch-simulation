@@ -64,7 +64,7 @@ function text(parent, x, y, size, opts = {}) {
 const altText = (km) => (km < 9.95 ? Math.max(km, 0).toFixed(1) : String(Math.round(km)));
 
 /** stages: { booster, ship } of a vehicle with other engines than Starship's. */
-export function createWebcast(parent, events, { stages = null, names = {} } = {}) {
+export function createWebcast(parent, events, { stages = null, names = {}, solo = null } = {}) {
   if (!document.getElementById('webcastFont')) {
     const style = document.createElement('style');
     style.id = 'webcastFont';
@@ -106,7 +106,7 @@ export function createWebcast(parent, events, { stages = null, names = {} } = {}
     text(g, tx + 147, 245, 13, { dim: 0.7, text: 'KM/H' });
     text(g, tx + 194, 243, 14, { track: 1.6, dim: 0.7, text: 'ALT' });
     p.alt = text(g, tx + 276, 245, 30, { bold: true, anchor: 'end' });
-    text(g, tx + 280, 245, 13, { dim: 0.7, text: 'KM' });
+    p.unit = text(g, tx + 280, 245, 13, { dim: 0.7, text: 'KM' });
 
     const bar = (label, y) => {
       text(g, tx, y + 7, 14, { track: 1.2, dim: 0.7, text: label });
@@ -163,7 +163,7 @@ export function createWebcast(parent, events, { stages = null, names = {} } = {}
     ui.clock = text(svg, 0, 184, 66, { bold: true, anchor: 'middle' });
     ui.stage = text(svg, W / 2, 224, 25, { bold: true, anchor: 'middle', track: 4 });
     ui.note = text(svg, W / 2, 255, 15, { anchor: 'middle', track: 3, dim: 0.75 });
-    ui.booster = buildPanel('booster', 40);
+    if (!solo) ui.booster = buildPanel('booster', 40);
     ui.ship = buildPanel('ship', W - 40 - 502);
   }
 
@@ -171,8 +171,10 @@ export function createWebcast(parent, events, { stages = null, names = {} } = {}
   function setPanel(p, v, kind, onCamera, stacked) {
     p.g.setAttribute('opacity', onCamera ? 1 : v.done ? 0.35 : 0.65);
     p.speed.textContent = Math.round(v.kmh);
-    p.alt.textContent = altText(v.altKm);
-    p.engines.textContent = v.engines ? `${v.engines} ENGINES · ${Math.round(v.throttle * 100)}%` : 'ENGINES OFF';
+    const low = solo && v.altKm < 0.9995; // a hop is counted in metres
+    p.alt.textContent = low ? Math.round(v.altKm * 1000) : altText(v.altKm);
+    p.unit.textContent = low ? 'M' : 'KM';
+    p.engines.textContent = v.engines ? `${v.engines} ENGINE${v.engines === 1 ? '' : 'S'} · ${Math.round(v.throttle * 100)}%` : 'ENGINES OFF';
     p.dots.forEach((d, i) => {
       const lit = i < v.engines;
       d.setAttribute('fill', lit ? '#fff' : 'none');
@@ -236,10 +238,10 @@ export function createWebcast(parent, events, { stages = null, names = {} } = {}
     ui.clock.setAttribute('x', xs.join(' '));
     ui.clock.textContent = clock;
     ui.stage.textContent = f.stage || stageAt(events, f.clock, f.focus);
-    ui.note.textContent = f.note ? f.note : f.pace > 1 ? `TIME ×${f.pace < 10 ? Math.round(f.pace) : Math.round(f.pace / 10) * 10}` : 'STARSHIP FLIGHT TEST';
+    ui.note.textContent = f.note ? f.note : f.pace > 1 ? `TIME ×${f.pace < 10 ? Math.round(f.pace) : Math.round(f.pace / 10) * 10}` : solo || 'STARSHIP FLIGHT TEST';
 
     const stacked = !f.separated;
-    setPanel(ui.booster, f.booster, 'booster', f.paired || stacked || f.focus === 'booster', stacked);
+    if (!solo) setPanel(ui.booster, f.booster, 'booster', f.paired || stacked || f.focus === 'booster', stacked);
     setPanel(ui.ship, f.ship, 'ship', f.paired || stacked || f.focus === 'ship', stacked);
   }
 

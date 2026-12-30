@@ -15,7 +15,9 @@ import { createDetail } from './vehicle/detail.js';
 import { mulberry32 } from './materials.js';
 import { SHIP, boosterH } from './ships/active.js';
 import { FLIGHT } from './flight.js';
+import { SITE } from './flights/hop.js';
 import { buildBigStand } from './bigstand.js';
+import { buildHopSite } from './hopsite.js';
 
 export const OLM_TOP = 18.0; // booster base, on the clamps inside the mount (deck: 21.2)
 
@@ -43,7 +45,16 @@ export function buildWorld(MAT, rng, opts = {}) {
   const vrng = mulberry32(7331);
   const VMAT = { ...MAT, ...makeSkin(vrng) };
   const { booster: boosterParts, ship } = buildVehicle(VMAT, vrng, SHIP);
-  const booster = boosterParts.group;
+  // a ship that flies alone has its own small site; the group stands in for the
+  // booster everything else expects, and stays empty
+  const solo = !boosterParts;
+  const booster = solo ? new THREE.Group() : boosterParts.group;
+  if (solo) {
+    booster.userData.gimbals = [];
+    root.add(buildHopSite(SHIP.body.foot && !SHIP.body.flat ? SHIP.body.dia / 2 : 0));
+    ship.group.position.set(SITE.stand, SHIP.body.foot ? SITE.table : SITE.top, SITE.z);
+    root.add(ship.group);
+  }
   if (opts.catch) {
     // booster hangs in the chopstick cradle: arms at 96 m sit just under the
     // hot-stage ring; the ship stays off-stage
@@ -56,7 +67,7 @@ export function buildWorld(MAT, rng, opts = {}) {
   }
   root.add(booster);
 
-  if (!opts.catch) {
+  if (!opts.catch && !solo) {
     ship.group.position.y = OLM_TOP + boosterH() + (opts.launch ? 70 : 0);
     root.add(ship.group);
   }

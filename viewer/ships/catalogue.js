@@ -6,6 +6,7 @@
  * body: metres and kilograms. engines: [count, ring radius, start angle, type,
  * steers], from the middle outwards, at most three rings per stage.
  * stand: it starts from, and its booster returns to, a stand instead of the tower.
+ * foot: how far a ship's own legs reach below its hull.
  * push: thrust of one sea-level engine at the ground, newtons, if not that of the Raptor in pilot/physics.js.
  * nose: height at which the ship's hull starts to taper, if not 1.4 diameters below the tip.
  * pins, grip: height of the points the tower arms hold the booster and the ship by.
@@ -42,7 +43,7 @@ export const GROUPS = [
 ];
 
 /* What the four tall prototypes that crashed, and the one that did not, share. */
-const TALL = { dia: 9, ship: { height: 50, dry: 120e3, prop: 330e3, engines: R3 }, booster: null };
+const TALL = { dia: 9, foot: 1.7, ship: { height: 50, dry: 120e3, prop: 330e3, engines: R3 }, booster: null };
 const tallSpec = (peak, time) => [
   row('Height', '50 m'), row('Diameter', '9 m'), row('Engines', '3 Raptor, sea level'),
   row('Highest point', peak), row('Time in the air', time),
@@ -187,7 +188,7 @@ export const SHIPS = [
       'It was scrapped in February 2021. No official height was published; this one is measured from its proportions.',
     ],
     sources: [VEHICLES, TESTS],
-    body: { dia: 9, look: 'tank', booster: null, ship: { height: 30, dry: 70e3, prop: 70e3, engines: [[1, 1.45, A, 'sea', true]] } },
+    body: { dia: 9, foot: 1.7, look: 'tank', booster: null, ship: { height: 30, dry: 70e3, prop: 70e3, engines: [[1, 1.45, A, 'sea', true]] } },
   },
   {
     id: 'sn6', name: 'Starship SN6', group: 'proto', tag: 'Second hop', status: 'Flew in 2020', can: [],
@@ -204,7 +205,7 @@ export const SHIPS = [
     missions: [flight('150 metre hop', '3 September 2020', 'success', 'The same flight as SN5: 150 metres up, across to the pad and down. 52 seconds.')],
     history: ['It was meant to fly again, but SN8 was nearly ready and could go much higher. SN6 was scrapped in January 2021.'],
     sources: [VEHICLES, TESTS],
-    body: { dia: 9, look: 'tank', booster: null, ship: { height: 30, dry: 70e3, prop: 70e3, engines: [[1, 1.45, A, 'sea', true]] } },
+    body: { dia: 9, foot: 1.7, look: 'tank', booster: null, ship: { height: 30, dry: 70e3, prop: 70e3, engines: [[1, 1.45, A, 'sea', true]] } },
   },
   {
     id: 'sn8', name: 'Starship SN8', group: 'proto', tag: 'First belly flop', status: 'Destroyed on landing, 2020', can: [],
