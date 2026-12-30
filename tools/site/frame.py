@@ -49,6 +49,7 @@ def grid_transform(x0, z0, res, centre=False):
 # name: (x0, z0, size m, texture px, height cells)
 TIERS = {
     "near": (-642, -512, 1024, 4096, 512),
+    "west": (-1896, -200, 1264, 4096, 632),
     "prod": (-3700, 1130, 1400, 4096, 350),
     "mid": (-4796, -2600, 6144, 4096, 256),
     "far": (-14000, -12000, 24576, 2048, 256),

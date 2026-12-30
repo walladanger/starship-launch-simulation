@@ -123,3 +123,35 @@ Append-only. Newest entries at the bottom. Never overwrite another agent's entri
 - **Verification:** unit tests 50/50, fxtest (new mist checks), flytest, lifetest, notes test and all seven smoke scenes pass.
 - **Not explained:** one round with two smoke runs, flytest and lifetest all at once ended with both app windows closed ("Target page has been closed"). Windows logged no crash, and the same scenes passed when at most two smoke runs shared the machine.
 - **Not changed:** the Blender film (`tools/render-kit`) has no mist.
+
+---
+
+### ARS-20261230-001 — 3D yards, ridge relief, effects menu, source folder
+
+- **Agent:** Claude Code (in-place, branch `fix/windows-ci-notes-test`), role: implementer/QA
+- **Date:** 2026-12-30
+- **Added (user requests):** (1) 3D yards in place of vehicles that were only in the ground photo (`viewer/yard/`, `assets/site/yard.json`). (2) A finer ground tier over the beach ridges (`west.jpg`, `west.bin`), drawn 2.2 times surveyed height, with 13,614 bushes from the laser scan (`viewer/brush.js`). (3) Effects menu on F6 (`viewer/fx/tuning.js`, `viewer/effects/`). (4) `source-material/`: a copy of every source; only its index and checksums are in git.
+- **Rule:** a menu setting at its default must leave the picture as it was. Checked by drawing nine moments with the old and the new effect code: no pixel differed by more than 1 in 255. Recorded pictures (`?shot=1`) never read saved settings.
+- **Trap, measuring frame rate:** with vsync off the browser queues seconds of finished frames. A reading taken within about 4 s of a change shows the old scene. This session wasted time on a "10 ms slower at liftoff" that did not exist. Also set `BRAIN.fx.pass.adapts = false`, or the smoke changes its own sharpness meanwhile.
+- **Liftoff cost:** RTX 4070, 1920x1080, High, smoke sharpness fixed: T+3 took 37 to 51 ms a frame before and 40 to 53 ms after; the smoke is nearly all of it.
+- **Size decision:** the new ground data adds 3.8 MB to the repo and the viewer is now 24.6 MB.
+- **Known:** `node --test scripts/video-render-kit.test.mjs` needs a `zip` command, so two of its three tests fail on this Windows PC at the final zip step.
+- **Frame rate elsewhere (old to new, same settings):** T-45 240 to 167 fps, T-10 60 to 60, walking the build yard 274 to 209, walking the roadside 255 to 195.
+- **Verification:** unit tests 66/66, fxtest, the new `tools/effectstest.mjs`, lifetest, flytest, notes test and all seven smoke scenes pass.
+- **Known, not from this work:** `tools/walktest.mjs` opens a debug file the build no longer makes (pass `--url`), and three of its height checks fail the same way on 7d6b035, because they expect the ground from before the laser survey.
+
+---
+
+### ARS-20261230-002 — Low vapour, two-fan deluge, pad fire, shockwaves, sound
+
+- **Agent:** Claude Code (in-place, branch `fix/windows-ci-notes-test`), role: implementer/QA
+- **Date:** 2026-12-30
+- **Added (user request, four launch videos and a NASASpaceflight clip as reference):** (1) The engines drag the cold vapour down the rocket (`pullAt` in `viewer/fx/mist.js`), and the launch cloud stays about 60 m high at first (was 175 m). (2) The deluge is two fans and a ring, as filmed at Pad 2 on 12 April 2026, and also runs for the catch. (3) Fire out of both sides of the mount. (4) Shockwaves (`wavesAt`, `COMPOSITE_FRAG`). (5) Sound made in code (`viewer/sound/`), `M` switches it. (6) Three closer film shots between -8.7 and 2. (7) Menu sections Shockwaves and Sound.
+- **Research:** `reports/Starship launch plume deluge and sound.md`, notes in `research_notes/`. No source gives measured Pad 2 cloud sizes; wave spacing and vapour speeds are estimates.
+- **Decisions:** the deluge starts at -8 s (Pad 1), not -17 s (Pad 2). Shockwaves are drawn about three times stronger than first judged natural, because the user wants them visible. Sound and spoken calls are on by default.
+- **Speed:** RTX 4070, 1920x1080, High, smoke sharpness fixed at 60 %, same camera, old to new: deluge close-up 35 to 26 ms a frame, liftoff close-up 65 to 46, liftoff wide 31 to 18, T+12 wide 78 to 51. The first version of the water cost 96 ms close up; skipping empty air (`sprayAt` in `mist.js`) fixed that.
+- **Trap:** test runs are kept silent with `--mute-audio` and by replacing `speechSynthesis.speak`; muting alone does not silence the computer voice.
+- **Verification:** unit tests 74/74, fxtest, effectstest, lifetest, flytest, all seven smoke scenes. The notes test aims lower at the smoke now, because the cloud is lower. Of its last three runs with that aim, two passed; one ended with the app window closed at the smoke click, cause unknown (the same unexplained closing as in ARS-20261229-003).
+- **Trap, slow machine:** on the software renderer, several app tests at once run into their time limits. Run them one or two at a time.
+- **Not checked by ear:** loudness and frequency spread were measured from rendered samples; nobody has listened yet.
+- **Not changed:** the vehicle is still Block 1; the Blender film has no sound, shockwaves or new water. It does get the lower cloud, and no Blender picture has been made with it yet.

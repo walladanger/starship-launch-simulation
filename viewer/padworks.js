@@ -96,7 +96,7 @@ function berm(k) {
 
 let mesh = null;
 /** Chain-link mesh, 60 mm diamonds, one tile a metre. */
-function chainLink() {
+export function chainLink() {
   if (mesh) return mesh;
   const c = document.createElement('canvas');
   c.width = c.height = 256;
@@ -119,7 +119,7 @@ function chainLink() {
   return mesh;
 }
 
-function wallRun(k, w, link) {
+export function wallRun(k, w, link) {
   for (let i = 1; i < w.pts.length; i++) {
     const [ax, az] = w.pts[i - 1], [bx, bz] = w.pts[i];
     const len = Math.hypot(bx - ax, bz - az);
@@ -168,7 +168,7 @@ function wallRun(k, w, link) {
 /* ----------------------------------------------------------------- sheds */
 
 /** Prefabricated steel building: ribbed walls, trims, doors, vents, plant. */
-function shed(k, rng, w, h, d, skin) {
+export function shed(k, rng, w, h, d, skin) {
   const sheet = skin === 'grey' ? 'sheetGrey' : 'sheetWhite';
   k.box('concrete', w + 0.6, 1.4, d + 0.6, 0, -0.55, 0);
   k.box(sheet, w, h - 0.15, d, 0, h / 2 + 0.07, 0);
@@ -246,7 +246,7 @@ function shed(k, rng, w, h, d, skin) {
 
 /* ------------------------------------------------------ floodlight masts */
 
-function mast(k, x, z, h, aimX, aimZ) {
+export function mast(k, x, z, h, aimX, aimZ) {
   k.at(x, groundY(x, z), z, Math.atan2(aimX - x, aimZ - z), () => {
     k.put('concrete', new THREE.CylinderGeometry(0.75, 0.75, 1.6, 24).translate(0, -0.3, 0));
     k.put('frame', new THREE.CylinderGeometry(0.62, 0.62, 0.06, 24).translate(0, 0.53, 0));

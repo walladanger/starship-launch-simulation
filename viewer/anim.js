@@ -39,9 +39,13 @@ const CAMS = [
   // let go and come down again, while the view settles for the launch
   [-22.5, { az: 160, el: 6, dist: 350, look: 46, fov: 34, tx: -12, tz: -6, cut: true }],
   [-12, { az: 150, el: 5, dist: 345, look: 44, fov: 34, tx: -12, tz: -6 }],
-  [-4, { az: 142, el: 5, dist: 335, look: 48, fov: 34, tx: -12, tz: -6 }],
-  // back off faster than the smoke, which swallows anything within 400 m
-  [2, { az: 128, el: 4, dist: 760, look: 105, fov: 30, tx: 0, tz: 0 }],
+  // the deluge comes on: low and near, so the water stands against the sky
+  [-8.7, { az: 146, el: 1.5, dist: 250, look: 30, fov: 34, tx: -4, tz: 0, cut: true }],
+  // the engines light: closer still, on the fire leaving the mount
+  [-3.5, { az: 142, el: 1.5, dist: 225, look: 34, fov: 32, tx: 0, tz: 0, cut: true }],
+  [1.9, { az: 139, el: 2, dist: 260, look: 44, fov: 36, tx: 0, tz: 0 }],
+  // then wide, further off than the smoke, which swallows anything within 400 m
+  [2, { az: 128, el: 4, dist: 760, look: 105, fov: 30, tx: 0, tz: 0, cut: true }],
   [13, { az: 120, el: 4, dist: 900, look: 150, fov: 31, tx: 0, tz: 0 }],
   [22, { az: 114, el: 1, dist: 980, fov: 33, follow: 'booster' }],
   // then from below, the way a tracking camera sees it, so the sky is behind it

@@ -31,6 +31,10 @@ const PATHS = {
   hide: '<path d="M3 12c2.2-3.9 5.3-5.8 9-5.8s6.8 1.9 9 5.8c-2.2 3.9-5.3 5.8-9 5.8S5.2 15.9 3 12z"/><path d="M4.5 4.5l15 15"/>',
   // three sliders
   quality: '<path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/>',
+  // a flame
+  effects: '<path d="M12 3c.6 3.2 5.5 5.2 5.5 10.2a5.5 5.5 0 0 1-11 0c0-2 .9-3.4 2.1-4.6.2 1.4.8 2.2 1.6 2.6C10.3 8 11 5.5 12 3z"/>',
+  sound: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/>',
+  mute: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>',
   annotate: '<path d="M4 5.5h16v11h-8.5L7 20.5v-4H4z"/><path d="M8 9.5h8M8 12.7h5"/>',
 };
 

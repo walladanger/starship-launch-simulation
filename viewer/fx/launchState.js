@@ -4,8 +4,9 @@
  * Sources: FAA Nov 2023 re-evaluation (faa.gov/media/72816): deluge starts 5 s
  * before ignition; the observed exhaust cloud advanced to about 0.2 mile
  * (~320 m), up to 0.3 mile (~480 m) around the pad.
- * Wall shape: a liftoff photo scaled from the 146 m tower shows smoke about
- * 175 m high 265 m out, and only a third of that beside the rocket. The
+ * Height: scaled from the 146 m tower, a liftoff photo shows the cloud about
+ * 30 m high as the rocket leaves, and Pad 2 catch footage (2026) shows two
+ * lobes about 85 m high after 9 s with a dip where the jet comes down. The
  * sinking and long spread afterwards are art direction.
  */
 export const T_IGNITION = -3;
@@ -78,9 +79,10 @@ export function cloudAt(t) {
   if (t >= T_CATCH_BURN) {
     const a = t - T_CATCH_BURN;
     return {
-      radius: 14 + 120 * (1 - Math.exp(-a / 4)), height: 6 + 34 * (1 - Math.exp(-a / 5)),
-      density: ss(0, 1.5, a) * 0.8 * (1 - ss(35, 90, a)), dust: 0.5, age: a, grow: 30 * Math.exp(-a / 4),
-      lift: 6, dome: 0.1, drift: [a * 1.5, -a * 0.8],
+      // scaled from the tower in the 2026 Pad 2 catch: 290 m across after 9 s
+      radius: 17 + 147 * (1 - Math.exp(-a / 4)), height: 7 + 45 * (1 - Math.exp(-a / 5)),
+      density: ss(0, 1.5, a) * 0.8 * (1 - ss(35, 90, a)), dust: 0.5, age: a, grow: 38 * Math.exp(-a / 4),
+      lift: 6, dome: 0.1 - 0.85 * ss(0.3, 2, a) * (1 - ss(11, 20, a)), drift: [a * 1.5, -a * 0.8],
     };
   }
   const w = Math.max(t - T_DELUGE, 0); // seconds of water
@@ -88,12 +90,12 @@ export function cloudAt(t) {
   if (w <= 0 || t > 330) return { radius: 1, height: 1, density: 0, dust: 0, age: 0, grow: 0, lift: 0, dome: 0, drift: [0, 0] };
   const mist = 1 - Math.exp(-w / 2.2);
   const blast = 1 - Math.exp(-Math.pow(a, 1.5) / 17);
-  // Two stages. First it boils up past the top of the vehicle (~145 m) while
-  // the engines drive it. Then the heavy dust and droplets sink: the cloud
+  // Two stages. First it runs outward and stays low, because the jet drags air
+  // and vapour down with it. Then the heavy dust and droplets sink: the cloud
   // slumps, runs outward along the ground and thins as it takes in clean air.
   const settle = 1 - Math.exp(-Math.pow(Math.max(a - 21, 0) / 38, 1.4));
   const radius = 11 + 12 * mist + (290 + 110 * (1 - Math.exp(-Math.max(a - 4, 0) / 9))) * blast + 480 * settle;
-  const height = (4 + 5 * mist + 178 * (1 - Math.exp(-Math.pow(a / 3.9, 1.5)))) * (1 - 0.76 * settle);
+  const height = (4 + 5 * mist + 50 * (1 - Math.exp(-Math.pow(a / 5.5, 1.5)))) * (1 - 0.76 * settle);
   const thin = 1 / (1 + 2.6 * settle);
   return {
     radius, height,
@@ -106,6 +108,22 @@ export function cloudAt(t) {
     grow: a > 0 ? 5 + 66 * Math.exp(-a / 6) + 9 * settle * (1 - settle) * 4 : 2,
     lift: 3 + 13 * ss(0, 3, a) - 21 * ss(18, 40, a),
     drift: [Math.max(a - 6, 0) * 1.8, -Math.max(a - 6, 0) * 1.1],
+  };
+}
+
+/** Pressure waves thrown off by the exhaust, seen as arcs running outward
+ *  through air and smoke. Flight 12 was filmed at 120 pictures a second showing
+ *  them. y: height they come from, the noisiest stretch of a jet this size being
+ *  about 120 m below the engines, or the pad if that is nearer. from: when the
+ *  engines started. power: 0 once the rocket is far up. */
+export const WAVE = { speed: 350, spacing: 20 }; // m/s and m between crests, estimated from Falcon 9 photos
+export function wavesAt(t, alt, thr, share) {
+  const back = t > 100;
+  return {
+    y: Math.max(alt - 120, 12),
+    from: back ? T_CATCH_BURN - 12 : T_IGNITION + 0.15,
+    power: thr * Math.sqrt(share) * (1 - ss(300, 2200, alt)),
+    start: back ? 0 : 1, // the thumps as each ring of engines lights
   };
 }
 

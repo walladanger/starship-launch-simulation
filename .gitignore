@@ -21,3 +21,8 @@ renders/diag-gpu.png
 
 # frames, smoke and videos made by tools/film/render.mjs
 renders/film/
+
+# source files the site was built from: several GB. The index is kept, the files are not
+source-material/*
+!source-material/README.md
+!source-material/checksums.txt
