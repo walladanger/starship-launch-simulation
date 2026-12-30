@@ -78,6 +78,19 @@ try {
   await page.waitForSelector('.log');
   assert.equal(await page.$$eval('.log li', (l) => l.length), 27);
   await shot('missions');
+  // each kind of ship offers its own scenes
+  const scenes = async (id) => {
+    await page.evaluate((h) => { location.hash = `ship/${h}`; }, id);
+    await page.click(`[data-page=${id}] #pick`);
+    await page.waitForSelector('.play');
+    return page.$$eval('.play [data-scene]', (b) => b.map((x) => x.dataset.scene).join());
+  };
+  assert.equal(await scenes('starhopper'), 'launch,pilotHop,fly,look,walk');
+  assert.equal(await scenes('sn10'), 'launch,safe,pilotHop,pilotFlip,fly,look,walk');
+  await shot('missions-sn10');
+  assert.equal(await scenes('its2016'), 'launch,pilotLaunch,pilotCatch,pilotBarge,fly,look,walk');
+  assert.equal(await scenes('heliotrope'), 'launch,pilotOrbit,pilotFlip,fly,look,walk');
+  assert.equal(await scenes('v2'), 'launch,tower,pilotLaunch,pilotCatch,pilotBarge,pilotArms,fly,look,walk');
   await page.keyboard.press('Escape');
   await page.click('#toSettings');
   await page.click('fieldset label:nth-of-type(3)');

@@ -11,7 +11,6 @@
  * push: thrust of one sea-level engine at the ground, newtons, if not that of the Raptor in pilot/physics.js.
  * nose: height at which the ship's hull starts to taper, if not 1.4 diameters below the tip.
  * pins, grip: height of the points the tower arms hold the booster and the ship by.
- * can: what the app offers for this ship today: 'look' | 'watch' | 'fly'.
  */
 const A = Math.PI / 2;
 
@@ -59,7 +58,7 @@ const BELLY = [
 
 export const SHIPS = [
   {
-    id: 'v3', name: 'Starship V3', group: 'stack', tag: 'Flying now', status: 'Flying since May 2026', can: ['look', 'watch', 'fly'],
+    id: 'v3', name: 'Starship V3', group: 'stack', tag: 'Flying now', status: 'Flying since May 2026',
     summary: 'The Starship that flies today: taller, stronger, and the first version to bring both halves home from orbit.',
     spec: [
       row('Height', '124.4 m'), row('Diameter', '9 m'), row('Booster', '72.3 m, 33 Raptor 3 engines'), row('Ship', '52.1 m, 3 sea level and 3 vacuum engines'),
@@ -89,7 +88,7 @@ export const SHIPS = [
     body: { dia: 9, look: 'v3', pins: 67, grip: 38.2, booster: { height: 72.3, dry: 280e3, prop: 3650e3, engines: R33 }, ship: { height: 52.1, dry: 165e3, prop: 1600e3, engines: R6 } },
   },
   {
-    id: 'v2', name: 'Starship V2', group: 'stack', tag: 'Retired', status: 'Flew in 2025', can: ['look', 'watch', 'fly'],
+    id: 'v2', name: 'Starship V2', group: 'stack', tag: 'Retired', status: 'Flew in 2025',
     summary: 'A longer ship on the first kind of booster. Three were lost in a row before the last two flew almost perfectly.',
     spec: [
       row('Height', '123.1 m'), row('Diameter', '9 m'), row('Booster', '71 m, 33 Raptor 2 engines'), row('Ship', '52.1 m, 3 sea level and 3 vacuum engines'),
@@ -117,7 +116,7 @@ export const SHIPS = [
     body: { dia: 9, look: 'v2', pins: 67.4, grip: 38.2, booster: { height: 71, dry: 275e3, prop: 3400e3, engines: R33 }, ship: { height: 52.1, dry: 85e3, prop: 1500e3, engines: R6 } },
   },
   {
-    id: 'v1', name: 'Starship V1', group: 'stack', tag: 'Retired', status: 'Flew from 2023 to 2024', can: ['look', 'watch', 'fly'],
+    id: 'v1', name: 'Starship V1', group: 'stack', tag: 'Retired', status: 'Flew from 2023 to 2024',
     summary: 'The first complete Starship. In six flights it went from an explosion over the Gulf to a booster caught in mid-air.',
     spec: [
       row('Height', '121.3 m'), row('Diameter', '9 m'), row('Booster', '71 m, 33 Raptor 2 engines'), row('Ship', '50.3 m, 3 sea level and 3 vacuum engines'),
@@ -145,7 +144,7 @@ export const SHIPS = [
     body: { dia: 9, look: 'v1', nose: 35.7, pins: 67.4, grip: 34.6, booster: { height: 71, dry: 275e3, prop: 3400e3, engines: R33 }, ship: { height: 50.3, dry: 100e3, prop: 1200e3, engines: R6 } },
   },
   {
-    id: 'starhopper', name: 'Starhopper', group: 'proto', tag: 'The first hopper', status: 'Flew in 2019, now a monument', can: [],
+    id: 'starhopper', name: 'Starhopper', group: 'proto', tag: 'The first hopper', status: 'Flew in 2019, now a monument',
     summary: 'A steel water tower with one engine and three legs, built outdoors in Texas. It proved that the engine and the idea worked.',
     spec: [
       row('Height', '20 m'), row('Height with its first nose cone', '39 m'), row('Diameter', '9 m'), row('Engines', '1 Raptor'), row('Highest flight', '150 m'),
@@ -172,7 +171,7 @@ export const SHIPS = [
     body: { dia: 9, look: 'hopper', booster: null, ship: { height: 20, dry: 60e3, prop: 60e3, engines: R1 } },
   },
   {
-    id: 'sn5', name: 'Starship SN5', group: 'proto', tag: 'First full-size hop', status: 'Flew in 2020', can: [],
+    id: 'sn5', name: 'Starship SN5', group: 'proto', tag: 'First full-size hop', status: 'Flew in 2020',
     summary: 'The first full-width Starship tank to fly: a bare steel cylinder with one engine off to the side and a block of steel on top.',
     spec: [
       guess('Height', '30 m'), row('Diameter', '9 m'), row('Engines', '1 Raptor (number 27)'), row('Highest point', '150 m'), row('Time in the air', '51 seconds'),
@@ -192,7 +191,7 @@ export const SHIPS = [
     body: { dia: 9, foot: 1.7, look: 'tank', booster: null, ship: { height: 30, dry: 70e3, prop: 70e3, engines: [[1, 1.45, A, 'sea', true]] } },
   },
   {
-    id: 'sn6', name: 'Starship SN6', group: 'proto', tag: 'Second hop', status: 'Flew in 2020', can: [],
+    id: 'sn6', name: 'Starship SN6', group: 'proto', tag: 'Second hop', status: 'Flew in 2020',
     summary: 'SN5\'s twin, flown a month later to show that the first hop was not luck.',
     spec: [
       guess('Height', '30 m'), row('Diameter', '9 m'), row('Engines', '1 Raptor (number 29)'), row('Highest point', '150 m'), row('Time in the air', '52 seconds'),
@@ -209,7 +208,7 @@ export const SHIPS = [
     body: { dia: 9, foot: 1.7, look: 'tank', booster: null, ship: { height: 30, dry: 70e3, prop: 70e3, engines: [[1, 1.45, A, 'sea', true]] } },
   },
   {
-    id: 'sn8', name: 'Starship SN8', group: 'proto', tag: 'First belly flop', status: 'Destroyed on landing, 2020', can: [],
+    id: 'sn8', name: 'Starship SN8', group: 'proto', tag: 'First belly flop', status: 'Destroyed on landing, 2020',
     summary: 'The first with a nose, flaps and three engines. It fell 12 kilometres flat on its belly, stood up, and missed the landing by a few metres per second.',
     spec: tallSpec('12.5 km', '6 minutes 42 seconds'),
     science: [...BELLY,
@@ -222,7 +221,7 @@ export const SHIPS = [
     sources: [VEHICLES, TESTS], body: { ...TALL, look: 'proto' },
   },
   {
-    id: 'sn9', name: 'Starship SN9', group: 'proto', tag: 'Fell over, then flew', status: 'Destroyed on landing, 2021', can: [],
+    id: 'sn9', name: 'Starship SN9', group: 'proto', tag: 'Fell over, then flew', status: 'Destroyed on landing, 2021',
     summary: 'It tipped against the wall of its own building, was repaired in days, and flew. One engine would not relight for the landing.',
     spec: tallSpec('10 km', '6 minutes 26 seconds'),
     science: [...BELLY,
@@ -235,7 +234,7 @@ export const SHIPS = [
     sources: [VEHICLES, TESTS], body: { ...TALL, look: 'proto' },
   },
   {
-    id: 'sn10', name: 'Starship SN10', group: 'proto', tag: 'Landed, then exploded', status: 'Destroyed after landing, 2021', can: [],
+    id: 'sn10', name: 'Starship SN10', group: 'proto', tag: 'Landed, then exploded', status: 'Destroyed after landing, 2021',
     summary: 'The first to land in one piece. It stood on the pad for eight minutes, leaning, and then blew up.',
     spec: tallSpec('10 km', '6 minutes 20 seconds'),
     science: [...BELLY,
@@ -245,7 +244,7 @@ export const SHIPS = [
     sources: [VEHICLES, TESTS], body: { ...TALL, look: 'proto' },
   },
   {
-    id: 'sn11', name: 'Starship SN11', group: 'proto', tag: 'Lost in the fog', status: 'Destroyed in the air, 2021', can: [],
+    id: 'sn11', name: 'Starship SN11', group: 'proto', tag: 'Lost in the fog', status: 'Destroyed in the air, 2021',
     summary: 'It flew in fog so thick that nobody saw it. Pieces came down around the pad before the landing burn was over.',
     spec: tallSpec('10 km', '5 minutes 49 seconds, until contact was lost'),
     science: [...BELLY,
@@ -255,7 +254,7 @@ export const SHIPS = [
     sources: [VEHICLES, TESTS], body: { ...TALL, look: 'proto' },
   },
   {
-    id: 'sn15', name: 'Starship SN15', group: 'proto', tag: 'It worked', status: 'Landed in 2021', can: [],
+    id: 'sn15', name: 'Starship SN15', group: 'proto', tag: 'It worked', status: 'Landed in 2021',
     summary: 'The fifth try. It went up through the clouds, fell back through them on its belly, and landed softly.',
     spec: tallSpec('10 km', '5 minutes 59 seconds'),
     science: [...BELLY,
@@ -268,7 +267,7 @@ export const SHIPS = [
     sources: [VEHICLES, TESTS], body: { ...TALL, look: 'proto' },
   },
   {
-    id: 'its2016', name: 'ITS', group: 'paper', tag: '2016', status: 'Shown in 2016, never built', can: [],
+    id: 'its2016', name: 'ITS', group: 'paper', tag: '2016', status: 'Shown in 2016, never built',
     summary: 'The Interplanetary Transport System: a black carbon fibre giant with 42 engines, meant to carry a hundred people to Mars.',
     spec: [
       row('Height', '122 m'), row('Diameter', '12 m, up to 17 m across the ship'), row('Booster', '77.5 m, 42 Raptor engines'), guess('Ship', '44.5 m, 3 sea level and 6 vacuum engines'),
@@ -294,7 +293,7 @@ export const SHIPS = [
     },
   },
   {
-    id: 'bfr2017', name: 'BFR 2017', group: 'paper', tag: '2017', status: 'Shown in 2017, never built', can: [],
+    id: 'bfr2017', name: 'BFR 2017', group: 'paper', tag: '2017', status: 'Shown in 2017, never built',
     summary: 'The same dream at a size SpaceX could afford: 9 metres wide, one rocket to replace all the others.',
     spec: [
       row('Height', '106 m'), row('Diameter', '9 m'), row('Booster', '58 m, 31 Raptor engines'), row('Ship', '48 m, 3 sea level and 4 vacuum engines'),
@@ -318,7 +317,7 @@ export const SHIPS = [
     },
   },
   {
-    id: 'bfr2018', name: 'BFR 2018', group: 'paper', tag: '2018', status: 'Shown in 2018, never built', can: [],
+    id: 'bfr2018', name: 'BFR 2018', group: 'paper', tag: '2018', status: 'Shown in 2018, never built',
     summary: 'The Tintin rocket: three great tail fins that were also its legs, shown the day a passenger bought a trip round the Moon.',
     spec: [
       row('Height', '118 m'), row('Diameter', '9 m'), guess('Booster', '63 m, 31 Raptor engines'), row('Ship', '55 m, 7 engines'),
@@ -342,7 +341,7 @@ export const SHIPS = [
     },
   },
   {
-    id: 'starship2019', name: 'Starship 2019', group: 'paper', tag: '2019', status: 'Shown in 2019, never flew', can: [],
+    id: 'starship2019', name: 'Starship 2019', group: 'paper', tag: '2019', status: 'Shown in 2019, never flew',
     summary: 'The first in shining steel, with two tail fins, legs that fold out of the hull, and room for 37 engines underneath.',
     spec: [
       row('Height', '118 m'), row('Diameter', '9 m'), row('Booster', '68 m, room for 37 Raptor engines'), row('Ship', '50 m, 3 sea level and 3 vacuum engines'),
@@ -366,7 +365,7 @@ export const SHIPS = [
     },
   },
   {
-    id: 'starship2', name: 'Starship 2.0', group: 'paper', tag: '18 metres wide', status: 'An idea from 2019', can: [],
+    id: 'starship2', name: 'Starship 2.0', group: 'paper', tag: '18 metres wide', status: 'An idea from 2019',
     summary: 'Elon Musk once wrote that the next Starship would probably be 18 metres wide. Nobody has drawn it officially. This is what it could be.',
     spec: [
       guess('Height', '240 m'), row('Diameter', '18 m'), guess('Booster', '140 m, about 108 engines'), guess('Ship', '100 m, about 18 engines'),
@@ -390,7 +389,7 @@ export const SHIPS = [
     },
   },
   {
-    id: 'heliotrope', name: 'Heliotrope', group: 'fantasy', tag: 'Invented for this app', status: 'Never built, but the physics is real', can: [],
+    id: 'heliotrope', name: 'Heliotrope', group: 'fantasy', tag: 'Invented for this app', status: 'Never built, but the physics is real',
     summary: 'A black dart with no engine bells. Magnets hold its flame, four petals of glowing metal open in space, and it comes home wrapped in an aurora.',
     spec: [
       row('Height', '62 m'), row('Diameter', '12 m'), row('Stages', '1: it goes up whole and comes back whole'), row('Reactor', 'Fusion. This is the invented part'),

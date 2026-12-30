@@ -3,7 +3,7 @@
 import { SHIPS, GROUPS, shipById, engineCount } from '../../viewer/ships/catalogue.js';
 import { createStudio } from '../../viewer/ships/studio.js';
 import { LEVELS, DEFAULT_LEVEL, STORAGE_KEY } from '../../viewer/quality.js';
-import { PLAY } from './play.js';
+import { playFor, PLACE } from './play.js';
 import * as pictures from './pictures.js';
 
 const $ = (id) => document.getElementById(id);
@@ -33,7 +33,6 @@ const choose = (id) => store.set('starship.ship', shipById(id).id);
 const SKIES = { '': 'Default', morning: 'Morning', sunrise: 'Sunrise', golden: 'Golden hour', midday: 'Midday', hazy: 'Gulf haze', broken: 'Broken cloud', clear: 'Clear', sunset: 'Sunset' };
 
 const start = (scene, ship = chosen()) => window.shell.open({ scene, ship: ship.id, sky: store.get('starship.sky', '') });
-const able = (ship, needs) => !needs || ship.can.includes(needs);
 
 /* ------------------------------------------------------------ the 3D view */
 const gl = document.createElement('canvas').getContext('webgl2');
@@ -103,14 +102,12 @@ const num = (r) => h('div.row', {}, h('dt', {}, r.label), h('dd', {}, r.value, r
 function home() {
   const ship = chosen();
   present(ship);
-  const canWatch = able(ship, 'watch');
+  const [film] = playFor(ship)[0].items;
   return h('section.home', {},
     h('h1', {}, 'STARSHIP'),
     h('p.now', {}, h('b', {}, ship.name), ship.status),
     h('nav', { 'aria-label': 'Start' },
-      canWatch
-        ? h('button.primary', { 'data-scene': 'launch', onclick: () => start('launch') }, 'Launch', h('span', {}, `Watch ${ship.name} fly to orbit and back`))
-        : h('button.primary', { onclick: () => go(`ship/${ship.id}`) }, `Open ${ship.name}`, h('span', {}, 'Facts, missions and history')),
+      h('button.primary', { 'data-scene': 'launch', onclick: () => start('launch') }, 'Launch', h('span', {}, film.text)),
       h('button', { id: 'toShips', onclick: () => go('ships') }, 'Load ship', h('span', {}, `${SHIPS.length} ships, from the first hopper to one that never was`)),
       h('button', { id: 'toMissions', onclick: () => go('missions') }, 'Load mission', h('span', {}, 'Watch, fly it yourself, or explore')),
       h('button', { id: 'toSettings', onclick: () => go('settings') }, 'Settings', h('span', {}, 'Picture quality, sky, full screen')),
@@ -148,7 +145,8 @@ function shipPage(id) {
   const { booster, ship: upper } = ship.body;
   const engines = engineCount(upper.engines) + (booster ? engineCount(booster.engines) : 0);
   const height = ship.spec.find((r) => r.label === 'Height');
-  const big = [[height.value.replace(' m', ''), 'metres tall'], engines ? [engines, engines > 1 ? 'engines' : 'engine'] : ['98', 'GW of flame'], ship.missions.length ? [ship.missions.length, ship.missions.length > 1 ? 'flights' : 'flight'] : [`${ship.body.dia}`, 'metres wide']];
+  const place = PLACE[ship.group];
+  const big = [[height.value.replace(' m', ''), 'metres tall'], upper.jet ? ['98', 'GW of flame'] : [engines, engines > 1 ? 'engines' : 'engine'], ship.missions.length ? [ship.missions.length, ship.missions.length > 1 ? 'flights' : 'flight'] : [`${ship.body.dia}`, 'metres wide']];
   return h('section.page', { 'data-page': ship.id },
     h('div.paper', { tabIndex: -1 },
       h('p.tag', {}, `${GROUPS.find((g) => g.id === ship.group).name} · ${ship.status}`),
@@ -156,9 +154,10 @@ function shipPage(id) {
       h('p.lead', {}, ship.summary),
       h('div.big', {}, big.map(([n, t]) => h('div', {}, h('b', {}, String(n)), t))),
       h('div.acts', {},
-        able(ship, 'watch') && h('button.primary', { onclick: () => { choose(ship.id); start('launch', ship); } }, 'Launch it'),
+        h('button.primary', { onclick: () => { choose(ship.id); start('launch', ship); } }, 'Launch it'),
         h('button', { id: 'load', disabled: loaded, onclick: () => { choose(ship.id); render(); } }, loaded ? 'Loaded' : 'Load this ship'),
-        (able(ship, 'watch') || able(ship, 'fly')) && h('button', { onclick: () => { choose(ship.id); go('missions'); } }, 'Choose a mission')),
+        h('button', { id: 'pick', onclick: () => { choose(ship.id); go('missions'); } }, 'Choose a mission')),
+      place && h('p.small', {}, place),
       h('h3', {}, 'Specifications'), h('dl', {}, ship.spec.map(num)),
       h('h3', {}, 'How tall is that?'), heights(ship),
       h('h3', {}, 'The science'), h('ul.science', {}, ship.science.map((t) => h('li', {}, t))),
@@ -177,10 +176,8 @@ function missions() {
   const log = SHIPS.flatMap((s) => s.missions.map((m) => ({ ...m, ship: s }))).sort((a, b) => new Date(b.date) - new Date(a.date));
   return h('section.wide', {}, h('h2', {}, 'Load mission'),
     h('p.now', {}, 'Ship: ', h('b', {}, ship.name), h('button.link', { onclick: () => go('ships') }, 'change')),
-    h('div.play', {}, PLAY.map((g) => h('div', {}, h('h3', {}, g.group), g.items.map((m) => {
-      const ok = able(ship, m.needs);
-      return h('button', { 'data-scene': m.scene, disabled: !ok, onclick: () => start(m.scene) }, m.name, h('span', {}, ok ? m.text : `Not ready for ${ship.name} yet.`));
-    })))),
+    h('div.play', {}, playFor(ship).map((g) => h('div', {}, h('h3', {}, g.group), g.items.map((m) => (
+      h('button', { 'data-scene': m.scene, onclick: () => start(m.scene) }, m.name, h('span', {}, m.text))))))),
     h('h3', {}, `Every real flight so far (${log.length})`),
     h('ol.flights.log', {}, log.map((m) => flightRow(m, h('button.link', { onclick: () => go(`ship/${m.ship.id}`) }, m.ship.name)))));
 }

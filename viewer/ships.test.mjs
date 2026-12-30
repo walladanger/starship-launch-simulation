@@ -24,7 +24,6 @@ test('every ship has a full page', () => {
     assert.ok(s.science.length >= 3, `${s.id} science`);
     assert.ok(s.history.length >= 1, `${s.id} history`);
     assert.ok(s.sources.length >= 1 && s.sources.every((q) => q.url.startsWith('https://')), `${s.id} sources`);
-    assert.ok(s.can.includes('look') || !s.can.length, `${s.id} can`);
     for (const m of s.missions) {
       assert.match(m.date, /^\d{1,2} \w+ 20\d\d$/, `${s.id} ${m.name}`);
       assert.ok(['success', 'partial', 'failure'].includes(m.result), `${s.id} ${m.name}`);
