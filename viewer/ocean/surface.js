@@ -324,6 +324,15 @@ export function createSurface({ waves, wash, shared, rng, sky }) {
         // ruled stripe: even them out with distance and keep only a hint
         float sun = mix(lit, 0.75, 0.94 * smoothstep(500.0, 3200.0, eye));
         outgoingLight = max(outgoingLight - (reflectedLight.directDiffuse + reflectedLight.directSpecular) * (1.0 - sun), vec3(0.0));
+        // the shadow itself: a slightly deeper blue, its edge softer with distance.
+        // The blur is long along the view, where shadows are squeezed the most
+        float shade = 0.0, wide = 0.05 + eye * 2e-5;
+        vec2 away = normalize(vPos.xz - cameraPosition.xz + 1e-3);
+        for (int i = 0; i < 9; i++) {
+          vec2 k = vec2(float(i / 3) - 1.0, float(i % 3) - 1.0);
+          shade += sunlit(vPos * 1e-3 + vec3(away.x * k.x * 2.5 - away.y * k.y, 0.0, away.y * k.x * 2.5 + away.x * k.y) * wide) / 9.0;
+        }
+        outgoingLight *= mix(vec3(0.52, 0.64, 0.74), vec3(1.0), shade);
         outgoingLight /= mix(uShade, vec3(1.0), lit);` : ''}
         #include <opaque_fragment>`);
     if (!s.fragmentShader.includes('skyRadiance(R)') && !s.fragmentShader.includes('vec3 mir')) throw new Error('sea shader: three.js changed its chunks');

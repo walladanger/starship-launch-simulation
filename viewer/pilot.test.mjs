@@ -126,3 +126,44 @@ test('the camera keeps the vehicle in the middle, however badly it is flown', as
     }
   }
 });
+
+test('someone who follows the key guide a little late still lands', () => {
+  for (const [id, end] of [['launch', 'orbit'], ['catch', 'caught'], ['barge', 'landed'], ['arms', 'caught']]) {
+    const m = MISSIONS.find((x) => x.id === id);
+    const seen = []; // 0.2 s between seeing a bar reach its key and pressing
+    const p = fly({ t: m.t, who: id === 'catch' ? 'booster' : 'ship' }, m.landing, (f) => {
+      seen.push(f.now.press || {});
+      const k = seen.length > 6 ? seen.shift() : {};
+      const stack = f.now.body === 'stack';
+      return { pitch: k.pitch || 0, side: k.side || 0, throttle: k.throttle || 0, stage: k.go && stack, engines: k.go && !stack, help: true };
+    }, 620);
+    assert.equal(p.now.end?.kind, end, `${id}: ${JSON.stringify(p.now.end)}`);
+  }
+});
+
+test('the autopilot does exactly what the key guide showed beforehand', () => {
+  F.setLanding('barge');
+  const p = F.startFlying({ t: 372, who: 'booster' });
+  for (let k = 0; k < 40; k++) {
+    const shown = p.coming(3, true).map((s) => [s.t, s.press.pitch, s.press.side, s.press.throttle, s.press.go]);
+    const until = p.end + 0.5;
+    const n = Math.round(0.5 / DT);
+    const real = [];
+    while (p.end < until - 1e-6) { p.advance(p.end + DT / 2, auto); real.push([p.now.t, p.now.press.pitch, p.now.press.side, p.now.press.throttle, p.now.press.go]); }
+    if (p.now.end) break;
+    assert.deepEqual(real.slice(0, n), shown.slice(0, n));
+  }
+});
+
+test('looking ahead changes nothing for the person flying', () => {
+  const run = (look) => fly({ t: 372, who: 'booster' }, 'barge', (f) => { if (look) f.coming(5, false, true); return { pitch: 0.4, throttle: 0.2, help: true }; }, 8).now;
+  const [a, b] = [run(false), run(true)];
+  assert.deepEqual([a.x, a.y, a.z, a.pitch, a.lever], [b.x, b.y, b.z, b.pitch, b.lever]);
+});
+
+test('bars line up with their keys', async () => {
+  const { barsOf, downKeys } = await import('./pilot/lanes.js');
+  const s = (t, pitch, go = false) => ({ t, press: { pitch, side: 0, throttle: 0, go } });
+  assert.deepEqual(barsOf([s(1, 1), s(2, 1), s(3, 0, true)], 0), [[1, 1, 2], [6, 3, 3]]);
+  assert.deepEqual(downKeys({ pitch: 1, side: 1, throttle: -1 }, -1), [true, false, true, false, true, false, false]);
+});

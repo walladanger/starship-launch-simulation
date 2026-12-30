@@ -83,6 +83,7 @@ void main() {
   o = vec4(c, 1.0);
 }`;
 
+const CIRRUS = 8.6; // height of the high veil, km
 const v3 = (...a) => ({ value: new THREE.Vector3(...a) });
 
 export function buildSky({ renderer, scene, preset = DEFAULT_SKY, live = true, clouds = true }) {
@@ -90,10 +91,10 @@ export function buildSky({ renderer, scene, preset = DEFAULT_SKY, live = true, c
   const U = {
     tTrans: { value: null }, tMulti: { value: null }, tSkyView: { value: null },
     uHaze: { value: new THREE.Vector2() }, uSunDir: v3(0, 1, 0), uSunE: v3(SPACE, SPACE, SPACE),
-    uR: { value: 6371 }, uCamH: { value: 0.002 },
+    uR: { value: 6371 }, uCamH: { value: 0.002 }, uThin: { value: 1 },
     uNoise: { value: noise.texture }, tShadow: { value: null }, uShadowAt: { value: new THREE.Vector2() },
     uCloud: { value: new THREE.Vector4(0, 1.15, 1.75, 34) },
-    uWind: { value: new THREE.Vector4() }, uCirrus: { value: new THREE.Vector2(0, 8.6) },
+    uWind: { value: new THREE.Vector4() }, uCirrus: { value: new THREE.Vector2(0, CIRRUS) },
     uAmbTop: v3(), uAmbLow: v3(), uShade: v3(1, 1, 1), uGround: v3(), uClear: { value: new THREE.Vector4() },
   };
   const air = createAtmosphere(renderer, U);
@@ -146,9 +147,10 @@ export function buildSky({ renderer, scene, preset = DEFAULT_SKY, live = true, c
     const [cx, cz] = [run * Math.sin(az), run * Math.cos(az)];
     U.uClear.value.set(cx, cz, 17 + cx, cz);
     air.medium();
-    const [h, r] = [U.uCamH.value, U.uR.value];
+    const [h, r, thin] = [U.uCamH.value, U.uR.value, U.uThin.value];
     U.uCamH.value = 0.002;
     U.uR.value = 6371;
+    U.uThin.value = 1;
     air.view();
     const [amb, zen, hor, glow] = air.probe();
     const sun = sunThroughAir(look.el, 0, look.haze).map((x) => x * SPACE);
@@ -173,6 +175,7 @@ export function buildSky({ renderer, scene, preset = DEFAULT_SKY, live = true, c
     if (old) old.dispose();
     U.uCamH.value = h;
     U.uR.value = r;
+    U.uThin.value = thin;
     seen = -1;
     shadow.reset();
     for (const f of listeners) f(light, look);
@@ -182,8 +185,15 @@ export function buildSky({ renderer, scene, preset = DEFAULT_SKY, live = true, c
     const h = Math.max(camera.matrixWorld.elements[13], 1) * 1e-3;
     U.uCamH.value = h;
     U.uR.value = planetKm;
-    // the small planet has shorter lines of sight, so its low haze is thicker
-    U.uHaze.value.x = look.haze[0] * Math.sqrt(6371 / planetKm);
+    // on the small planet the air is five times thinner, which gives its edge the
+    // width it has in photos from orbit; lines of sight are shorter, so the low
+    // haze is thicker. It comes on slowly, or the blue would drop away at 35 km
+    const small = 6371 / planetKm;
+    const up = Math.min(Math.max((h - 18) / 57, 0), 1);
+    const thin = 1 + (small ** 0.7 - 1) * up * up * (3 - 2 * up);
+    U.uThin.value = thin;
+    U.uCirrus.value.y = CIRRUS / thin ** 0.6; // stays inside the air
+    U.uHaze.value.x = look.haze[0] * Math.sqrt(small / thin);
     if (Math.abs(h - seen) > 0.004 * (h + 0.05) || Math.abs(planetKm - seenR) > 0.002 * planetKm) {
       air.view();
       seen = h;
