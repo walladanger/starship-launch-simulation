@@ -52,6 +52,25 @@ export function pullAt(t) {
   return { top: Math.max(118 - 11.5 * Math.pow(a, 2.05), 0), run: 6 * a * a, draw: ss(0, 1.8, a) };
 }
 
+/** The boxes mist and spray can reach, [low corner, high corner] each: blanket,
+ *  hull and deluge. Same as M[] in the march (shaders.js). */
+export function mistBoxes({ uMist, uMistB, uSpray }) {
+  const g = uMist.value;
+  const h = uMistB.value;
+  const s = uSpray.value;
+  const out = [];
+  if (g.x + g.w > 0.001) {
+    const e = g.y * 1.75;
+    out.push([[Math.min(-e, -208), -2, Math.min(-e, -150)], [e, g.z * 2.6 + 1, e]]); // FARM - FARMH - 36
+  }
+  if (h.x > 0.001) out.push([[h.y - 30, h.z - 18, h.w - 27], [h.y + 27, h.z + 105, h.w + 24]]);
+  if (s.x * s.y > 0.001) {
+    const e = 30 + 100 * s.w;
+    out.push([[-e, 0, -e], [e, 24 + 26 * s.z, e]]);
+  }
+  return out;
+}
+
 export const MIST_GLSL = /* glsl */ `
 /* --------------------------------------------------------------- cold mist */
 uniform vec4 uMist;     // ground strength, radius, height, tank farm strength

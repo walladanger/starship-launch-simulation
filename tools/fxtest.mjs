@@ -1,7 +1,7 @@
 /* Quick checks on the launch-effect data (no browser): node tools/fxtest.mjs */
 import assert from 'node:assert/strict';
 import { PROPELLANTS, jetAt } from '../viewer/fx/plumePhysics.js';
-import { mistAt } from '../viewer/fx/mist.js';
+import { mistAt, mistBoxes, MIST_GLSL } from '../viewer/fx/mist.js';
 import { waterRows } from '../viewer/fx/water.js';
 import { boosterThrottle, boosterEngines, cloudAt, smokeLayers, T_CATCH_BURN, gimbalAt, T_IGNITION, T_DELUGE, WALL_DIR, wavesAt } from '../viewer/fx/launchState.js';
 
@@ -77,4 +77,11 @@ for (let t = -25, was = mistAt(t); t < 12; t += 1 / 60) {
   assert(Math.abs(now.layers[0][1] + now.layers[1][1] - 1) < 1e-9, 'layer weights add to 1');
   was = now;
 }
+// the live view draws nothing where these boxes are out of the picture
+const box4 = (x, y, z, w) => ({ value: { x, y, z, w } });
+assert.equal(mistBoxes({ uMist: box4(0, 24, 6, 0), uMistB: box4(0, 0, 0, 0), uSpray: box4(0, 0, 1, 1) }).length, 0, 'clear air costs nothing');
+const [blanket, hull] = mistBoxes({ uMist: box4(1, 60, 24, 1), uMistB: box4(1, 0, 20, 0), uSpray: box4(0, 0, 1, 1) });
+const [fx, fz, hx, hz] = MIST_GLSL.match(/FARM = vec2\((.+?), (.+?)\), FARMH = vec2\((.+?), (.+?)\)/).slice(1).map(Number);
+assert(blanket[0][0] <= fx - hx - 36 && blanket[0][2] <= fz - hz - 36, 'the blanket box holds the tank farm');
+assert(hull[0][1] < 20 && hull[1][1] > 120, 'the hull box holds the booster');
 console.log('fx checks passed');

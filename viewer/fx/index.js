@@ -14,7 +14,7 @@ import { TUNE, onTune } from './tuning.js';
 const BOOSTER_RINGS = [[3, 0.98, Math.PI / 2, 0.62], [10, 2.36, 0.12, 0.62], [20, 3.44, 0.12, 0.62]];
 const SHIP_RINGS = [[3, 1.45, Math.PI / 2, 0.62], [3, 2.55, -Math.PI / 2, 1.15]];
 
-export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, ship, scale, steps, propellant }) {
+export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, ship, scale, steps, propellant, live = false }) {
   let prop;
   const field = makeFieldUniforms(makeNoise(renderer));
   const pass = new VolumetricPass(camera, field, { scale, steps });
@@ -228,6 +228,8 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
     U.uSteps.value = steps;
     for (const v of views) v.setQuality({ scale, adapts });
   };
+
+  if (live) pass.warm(renderer);
 
   return { pass, update, uniforms: U, get prop() { return prop; }, bake, viewFrom, setQuality };
 }

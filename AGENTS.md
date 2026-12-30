@@ -155,3 +155,15 @@ Append-only. Newest entries at the bottom. Never overwrite another agent's entri
 - **Trap, slow machine:** on the software renderer, several app tests at once run into their time limits. Run them one or two at a time.
 - **Not checked by ear:** loudness and frequency spread were measured from rendered samples; nobody has listened yet.
 - **Not changed:** the vehicle is still Block 1; the Blender film has no sound, shockwaves or new water. It does get the lower cloud, and no Blender picture has been made with it yet.
+
+---
+
+### ARS-20261230-003 — Main's faster smoke merged with the new launch effects
+
+- **Agent:** Claude Code (in-place, branch `fix/windows-ci-notes-test`), role: implementer/QA
+- **Date:** 2026-12-30
+- **Context:** PR #41 on main draws the live smoke from a coarse grid (`viewer/fx/smokeVolume.js`) and skips the pass when nothing is in view. It was written before the mist, deluge, shockwaves and pad fire of this branch.
+- **Joined by hand, not marked by git as conflicts:** the in-view check counts mist, spray and shockwaves (`mistBoxes` in `mist.js`, guarded in `fxtest`); smoke held between flame steps includes the pad fire; the grid's box stays wide enough for that fire; the grid is redone when an effects setting changes while paused.
+- **Rule:** a new effect in the march must also be added to `inView()` in `volumetrics.js`, or it disappears whenever no flame or smoke is in the picture. `?fxfull=1` draws the live view with the full formulas, to compare.
+- **Verification:** nine recorded frames before and after the merge differ by at most 1 in 255. Unit tests 78/78, fxtest, effectstest, flytest, lifetest, notes test and all seven smoke scenes pass. `lifetest` timed out once with three heavy tests at once and passed alone.
+- **Speed:** RTX 4070, 1920x1080, High, smoke sharpness fixed, before to after, ms a frame: T-10 18.6 to 20.7, T+0.5 47.7 to 43.6, T+3 66.1 to 58.1, wide at T+8 39.1 to 28.1. The mist is not on the grid, so the count gains nothing.
