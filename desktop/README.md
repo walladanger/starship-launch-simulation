@@ -37,5 +37,7 @@ three seconds. The rate cannot go above your monitor's refresh rate.
 On Linux without Wine, `npx electron-builder --win zip` makes a version that needs no
 installation. The "Windows app" workflow builds the installer, installs it, opens every
 scene and attaches the installer to the run.
+It only runs when started by hand, on the Actions page or with
+`gh workflow run "Windows app" --ref <branch>`.
 
 The app is not code-signed, so Windows SmartScreen warns the first time it runs.

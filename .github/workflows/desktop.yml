@@ -1,11 +1,8 @@
 name: Windows app
 
+# Started by hand only, to save paid Windows minutes (user decision 2026-12-30):
+#   gh workflow run "Windows app" --ref <branch>
 on:
-  push:
-    branches: [main]
-    paths: ['desktop/**', 'viewer/**', 'package*.json', '.github/workflows/desktop.yml']
-  pull_request:
-    paths: ['desktop/**', 'viewer/**', 'package*.json', '.github/workflows/desktop.yml']
   workflow_dispatch:
 
 permissions:
