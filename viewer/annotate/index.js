@@ -208,13 +208,16 @@ export function installNotes({ scene, camera, renderer }) {
       say(`The note could not be started: ${err.message}`);
     }
   };
+  // automation hook: what a click at a screen point would resolve to
+  window.BRAIN.pick = (x, y) => pickAt(x, y, { scene, camera, renderer, fx: window.BRAIN.fx, ignore: () => false });
 
   async function grab() {
     root.classList.add('notes-hide');
     try {
       await frames(2); // let the screen redraw without our own controls
-      // a picture that never arrives must not leave the tool stuck
-      const late = new Promise((_, no) => setTimeout(() => no(new Error('the screen did not answer. Try again.')), 30000));
+      // a picture that never arrives must not leave the tool stuck; a software
+      // renderer working through a backlog of frames can take its time to answer
+      const late = new Promise((_, no) => setTimeout(() => no(new Error('the screen did not answer. Try again.')), 90000));
       return await createImageBitmap(new Blob([await Promise.race([host.capture(), late])], { type: 'image/png' }));
     } finally {
       root.classList.remove('notes-hide');
