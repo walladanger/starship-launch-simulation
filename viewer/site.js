@@ -515,10 +515,10 @@ function buildEntranceProps(M) {
       c.fillText('GATEWAY TO MARS', 512, 112);
     });
     const wall = mark(box(12, 1.8, 0.5, M.darkBuilding));
-    wall.position.set(-242, 0.9, -157);
+    wall.position.set(-242, 0.9, -150.7); // on the verge, against the fence
     g.add(wall);
     const face = new THREE.Mesh(new THREE.PlaneGeometry(11.6, 1.6), mat);
-    face.position.set(-242, 0.95, -157.3);
+    face.position.set(-242, 0.95, -151);
     face.rotation.y = Math.PI; // faces the highway
     g.add(face);
   }

@@ -37,43 +37,122 @@ RETOUCH = [
     [(-50, -44), (-10, -44), (-14, -30), (-24, -14), (-46, -14)],  # tower 1 arms
     [(-32, -24), (6, -24), (34, -18), (34, 12), (16, 22), (0, 30), (-34, 30)],  # launch mount 1
     [(-446, -86), (-424, -86), (-376, -30), (-358, -20), (-358, -4), (-384, -2), (-404, -16), (-448, -62)],  # tower 2
-    [(-520, -104), (-470, -80), (-450, -68), (-404, -34), (-392, -12), (-400, -4), (-412, -8), (-470, -38), (-520, -62)],  # its shadow
+    [(-510, -74), (-503, -86), (-480, -80), (-452, -67), (-404, -34), (-392, -12), (-400, -4), (-412, -8), (-470, -38), (-492, -57), (-508, -67)],  # its shadow
     [(-394, -78), (-384, -78), (-312, -6), (-316, 2), (-326, 0), (-344, -20)],  # orange crane
     [(-424, -76), (-412, -76), (-344, -28), (-332, -14), (-350, -14), (-410, -58)],  # its shadow
     [(-212, -16), (-180, -4), (-182, 2), (-214, -10)],  # light mast shadow
 ]
 
 
-# Working yards: tanks, pipes, parked cars and their shadows are baked into the
-# photo as flat smears.  farm.js and padworks.js stand real ones there, so inside
-# these outlines everything that is not bare paving is painted out.
-YARDS = [
-    [(-204, -133), (73, -133), (73, -62), (-204, -58)],  # tank farm
-    [(43, -143), (62, -143), (62, -130), (43, -130)],  # tube trailers
-    [(-34, -52), (39, -52), (39, -17), (-34, -17)],  # cars in front of the berm
-    [(-129, 22), (-106, 12), (-106, 2), (-50, 2), (-50, 36), (-88, 35), (-104, 38), (-122, 42), (-129, 35)],  # water farm
-    [(-350, -126), (-204, -126), (-204, -44), (-350, -44)],  # pad 2 yard
-    [(76, -140), (102, -140), (108, -90), (76, -86)],  # power bay
+# Things baked into the photo as flat smears: tanks, pipes, parked cars, trailers,
+# diggers, and their shadows.  farm.js and padworks.js stand real tanks, walls and
+# sheds there, and the highway is closed and cleared for a launch, so inside these
+# outlines everything that is not bare ground is painted out.
+# Each group: how bright bare ground is, how colourful, how rough, then outlines;
+# "lines" are rows of cars as (points, width), "gone" is always painted out
+# (flat roofs pass for paving).
+CLEAR = [
+    dict(  # concrete and packed gravel of the two pads
+        lum=(150, 208), sat=42, edge=3.2,
+        areas=[
+            [(-204, -133), (73, -133), (73, -62), (-204, -58)],  # tank farm
+            [(43, -143), (62, -143), (62, -130), (43, -130)],  # tube trailers
+            [(-34, -52), (39, -52), (39, -17), (-34, -17)],  # cars in front of the berm
+            [(-129, 22), (-106, 12), (-106, 2), (-50, 2), (-50, 36), (-88, 35), (-104, 38), (-122, 42), (-129, 35)],  # water farm
+            [(76, -140), (102, -140), (108, -90), (76, -86)],  # power bay
+            # pad 2 yard, from the road wall to the far fence
+            [(-488, -111), (-476, -115), (-440, -129), (-405, -140), (-380, -144.5), (-350, -148), (-294, -149.5), (-282, -151),
+             (-250, -151), (-248, -153), (-243, -156), (-238, -151), (-135, -152), (-73, -152), (-73, -128), (-204, -128),
+             (-204, -40), (-233, -37), (-331, 43), (-383, 97), (-468, -68), (-489, -104)],
+            [(-73, -152), (72, -152), (72, -128), (-73, -128)],  # behind the tank farm
+            [(-112, -62), (-70, -62), (-66, -36), (-112, -36)],
+            [(-177, -10), (-158, -9), (-158, -1), (-134, 3), (-134, 11), (-165, 11), (-177, 4)],  # cars, west lot
+            [(-152, -16), (-139, -16), (-139, -7), (-152, -7)],
+            [(-125, -5), (-112, -5), (-112, 6), (-125, 6)],
+            [(-222, -60), (-165, -60), (-165, -41), (-222, -40)],
+        ],
+        gone=[
+            [(-470, -118), (-452, -122), (-452, -103), (-470, -101)],  # containers along the wall
+            [(-452, -122), (-412, -133), (-412, -124), (-450, -114)],
+            [(-438, -107), (-420, -107), (-420, -101), (-438, -101)],
+            [(-416, -124), (-389, -124), (-389, -88), (-416, -88)],
+            [(-404, -141), (-374, -143), (-374, -133), (-404, -133)],
+            [(-485, -104), (-476, -104), (-440, -66), (-446, -58), (-466, -58)],
+            [(-364, -100), (-340, -100), (-340, -58), (-402, -58), (-402, -76), (-364, -76)],
+            [(-342, -144), (-294, -144), (-294, -126), (-342, -126)],
+            [(-282, -147), (-249, -147), (-249, -128), (-282, -128)],
+            [(-182, -147), (-131, -147), (-131, -131), (-182, -131)],
+            [(-229, -149), (-200, -149), (-200, -139), (-229, -139)],
+        ],
+    ),
+    dict(  # the highway itself
+        lum=(150, 212), sat=32, edge=4.5,
+        lines=[([(-470, -122), (-461, -122)], 6), ([(-492, -118), (-484, -118)], 6), ([(-136, -153.5), (-122, -153.5)], 5),
+               ([(-627, 2), (-619, -6)], 6), ([(-249, -155), (-242, -151)], 6),
+               ([(197, -155), (207, -155)], 5), ([(213, -154.2), (216, -154.2)], 4), ([(247, -155.2), (250, -155.2)], 4),
+               ([(-29.5, -168), (-29.5, -165)], 6), ([(-7.5, -167.5), (-7.5, -164.5)], 6), ([(77, -146.5), (80, -146.5)], 7),
+               ([(341, -172), (343, -169)], 7)],
+        gone=[[(194, -158), (209, -158), (209, -152), (194, -152)], [(-250, -157), (-240, -157), (-240, -148), (-250, -148)]],
+    ),
+    dict(  # bare soil beside the highway bend, where visitors park
+        lum=(128, 187), sat=44, edge=4.5,
+        areas=[[(-568, -88), (-560, -88), (-560, -79), (-570, -79)],
+               [(-509, -127), (-497, -133), (-489, -141), (-483, -141), (-481, -126), (-492, -120.5), (-509, -118)]],
+        lines=[([(-606, -31), (-590, -46), (-572, -66), (-555, -85), (-530, -103), (-505, -120), (-478, -130)], 12)],
+    ),
+    dict(  # paler soil along the straight; the road is no source for it
+        lum=(128, 203), sat=44, edge=4.5,
+        areas=[[(-276, -184), (-251, -184), (-251, -173), (-276, -173)],
+               [(-219, -184), (-208, -184), (-208, -174), (-219, -174)],
+               [(-146, -186), (-124, -186), (-124, -160.5), (-150, -160.5)],
+               [(-363, -181), (-340, -181), (-340, -170), (-363, -170)],
+               [(-390, -175), (-380, -175), (-380, -163), (-390, -163)]],
+        lines=[([(-358, -166), (-200, -166)], 11), ([(-202, -166), (-182, -166)], 11)],
+        gone=[[(-400, -159.5), (60, -159.5), (60, -146), (-400, -146)], [(-372, -180), (-360, -180), (-360, -159), (-372, -159)]],
+    ),
+    dict(  # Starhopper's lot: pale concrete, with the vehicle lying flat across it
+        lum=(178, 224), sat=26, edge=3.0,
+        areas=[[(-392, -213), (-388, -221), (-361, -228.5), (-354, -227), (-346, -207), (-341.5, -184.5), (-383, -181.5), (-391, -199)]],
+        gone=[[(-393, -222), (-377, -224), (-376, -208), (-376, -187), (-386, -187), (-393, -205)],
+              [(-368, -207), (-344, -209), (-342, -184), (-362, -184), (-368, -196)]],
+    ),
 ]
 
 
-def clear_yards(img, x0, z0, res):
-    m = np.zeros(img.shape[:2], np.uint8)
-    for poly in YARDS:
-        cv2.fillPoly(m, [np.int32([((x - x0) / res, (z - z0) / res) for x, z in poly])], 255)
+def outline_mask(shape, x0, z0, res, areas=(), lines=()):
+    m = np.zeros(shape, np.uint8)
+    px = lambda pts: np.int32([((x - x0) / res, (z - z0) / res) for x, z in pts])
+    for poly in areas:
+        cv2.fillPoly(m, [px(poly)], 255)
+    for pts, width in lines:
+        cv2.polylines(m, [px(pts)], False, 255, round(width / res))
+    return m
+
+
+def clear_ground(img, x0, z0, res):
+    for group in CLEAR:
+        img = clear_group(img, x0, z0, res, group)
+    return img
+
+
+def clear_group(img, x0, z0, res, group):
+    m = outline_mask(img.shape[:2], x0, z0, res, group.get("areas", ()), group.get("lines", ()))
+    gone = outline_mask(img.shape[:2], x0, z0, res, group.get("gone", ()))
     ys, xs = np.nonzero(m)
-    y0, y1, a0, a1 = ys.min() - 200, ys.max() + 200, xs.min() - 200, xs.max() + 200
+    y0, y1, a0, a1 = max(ys.min() - 200, 0), ys.max() + 200, max(xs.min() - 200, 0), xs.max() + 200
     f = img[y0:y1, a0:a1].astype(np.float32)
-    m = m[y0:y1, a0:a1]
+    m, gone = m[y0:y1, a0:a1], gone[y0:y1, a0:a1]
     lum = f.mean(2)
     sat = f.max(2) - f.min(2)
     edge = cv2.GaussianBlur(np.abs(lum - cv2.GaussianBlur(lum, (0, 0), 3)), (0, 0), 3)
-    # paving here is light, nearly grey and smooth; tanks are lighter still
-    good = (lum > 150) & (lum < 208) & (sat < 42) & (edge < 3.2)
+    # bare ground is evenly lit, nearly grey and smooth; tanks are lighter still
+    good = (lum > group["lum"][0]) & (lum < group["lum"][1]) & (sat < group["sat"]) & (edge < group["edge"])
     good = cv2.erode(good.astype(np.uint8), np.ones((7, 7)))
-    good = cv2.morphologyEx(good, cv2.MORPH_OPEN, np.ones((15, 15))).astype(np.float32)
+    good = cv2.morphologyEx(good, cv2.MORPH_OPEN, np.ones((15, 15)))
+    good[gone > 0] = 0
+    good = good.astype(np.float32)
     fill, weight = np.zeros_like(f), np.zeros_like(lum)
-    for sigma in (10, 40, 150):  # nearest paving first, wider only where there is none
+    for sigma in (10, 40, 150):  # nearest ground first, wider only where there is none
         w = cv2.GaussianBlur(good, (0, 0), sigma)
         c = cv2.GaussianBlur(f * good[..., None], (0, 0), sigma) / np.maximum(w, 1e-4)[..., None]
         t = np.clip(w / 0.12, 0, 1) * (1 - weight)
@@ -196,7 +275,7 @@ def build(name):
     if ok.mean() < 0.999:
         img = fill_gaps(img, ok, name)
     if name == "near":
-        img = clear_yards(retouch(img, x0, z0, size / px), x0, z0, size / px)
+        img = clear_ground(retouch(img, x0, z0, size / px), x0, z0, size / px)
     cv2.imwrite(str(OUT / f"{name}.jpg"), img[..., ::-1], [cv2.IMWRITE_JPEG_QUALITY, 84, cv2.IMWRITE_JPEG_PROGRESSIVE, 1])
     h = save_heights(name)
     if name == "near":

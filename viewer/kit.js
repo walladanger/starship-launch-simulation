@@ -250,6 +250,7 @@ export function kitMaterials() {
     blue: std({ color: 0x27518c, metalness: 0.2, roughness: 0.5 }),
     green: std({ color: 0x2d5a3c, metalness: 0.2, roughness: 0.55 }),
     cable: std({ color: 0x17181a, roughness: 0.8 }),
+    screen: std({ color: 0x4b524f, roughness: 0.95 }), // windscreen cloth on the road fence
     rubber: std({ color: 0x1d1c1b, roughness: 0.95 }),
     grating: std({ map: texture(grate, true, 7), metalness: 0.4, roughness: 0.6 }),
     sheetWhite: sheet('#d3d2cc'),

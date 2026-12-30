@@ -28,7 +28,9 @@
     {"note": "pad 2 power bay", "x": -318, "z": -117, "w": 38, "d": 9, "h": 5, "yaw": -8, "mat": "grey"},
     {"note": "shed by the road", "x": -265, "z": -140, "w": 26, "d": 14, "h": 6, "mat": "grey"},
     {"note": "pad 2 skid", "x": -326.5, "z": -98, "w": 14, "d": 7, "h": 4, "mat": "white"},
-    {"note": "pad 2 skid", "x": -278, "z": -97.5, "w": 15, "d": 6, "h": 4, "mat": "white"}
+    {"note": "pad 2 skid", "x": -278, "z": -97.5, "w": 15, "d": 6, "h": 4, "mat": "white"},
+    {"note": "Starhopper lot, building (est)", "x": -384.5, "z": -201.5, "w": 9, "d": 14, "h": 4, "yaw": 17, "mat": "grey"},
+    {"note": "Starhopper lot, trailer (est)", "x": -383.5, "z": -219.5, "w": 10.5, "d": 3.4, "h": 3, "yaw": 13, "mat": "white"}
   ],
   "racks": [
     {"x": -25, "z": -131.5, "len": 130},
@@ -37,6 +39,7 @@
   ],
   "berm": {"note": "blast berm, profile (z, height) from lidar, bench face added by 2025", "x0": -38, "x1": 42, "bench": [-30, 40], "wing": [-46.5, -66], "profile": [[-62.6, -1], [-61.8, 1.2], [-60.2, 4.8], [-58.6, 7.0], [-57.6, 8.6], [-57.2, 8.6], [-56, 5.9], [-53, 3.3], [-49, 0.2], [-48.6, -1]]},
   "walls": [
+    {"note": "highway wall along pad 2, traced from its shadow in the photo", "kind": "wall", "h": 3.2, "pts": [[-470, -114], [-441, -125], [-411, -134.5], [-380, -141], [-358, -142.8], [-290, -144.8]]},
     {"note": "highway screen fence, dark panels as in the photo", "kind": "screen", "h": 2.6, "pts": [[-262, -150], [-222, -150]]},
     {"note": "highway screen fence", "kind": "screen", "h": 2.6, "pts": [[-213, -150], [-112, -150]]},
     {"note": "highway wall", "kind": "wall", "h": 3.2, "pts": [[-112, -150], [-28, -150]]},
