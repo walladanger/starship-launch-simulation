@@ -1,0 +1,47 @@
+.fxm { position: fixed; top: 58px; right: 14px; bottom: 150px; min-height: 170px; width: min(348px, calc(100vw - 28px)); z-index: 68; display: flex; flex-direction: column; background: rgba(8, 10, 14, .86); border-radius: 4px; font: 12px/1.45 "Segoe UI", system-ui, sans-serif; color: #e9edf2; letter-spacing: 0; }
+.fxm[hidden], .fxm [hidden] { display: none !important; }
+.fxm, .fxm * { box-sizing: border-box; }
+.fxm header { display: flex; align-items: center; gap: 6px; padding: 8px 8px 6px 12px; }
+.fxm header b { font-size: 14px; font-weight: 600; flex: 1; }
+.fxm button, .fxm select, .fxm input:not([type=range]):not([type=checkbox]), .fxm textarea { font: inherit; color: inherit; background: rgba(255, 255, 255, .08); border: 0; border-radius: 4px; padding: 5px 8px; min-width: 0; }
+.fxm button { cursor: pointer; }
+.fxm button:hover:not(:disabled) { background: rgba(255, 255, 255, .18); }
+.fxm button:disabled { opacity: .4; cursor: default; }
+.fxm button.on { background: rgba(255, 90, 60, .85); }
+.fxm option { background: #14181e; }
+.fxm :focus-visible { outline: 2px solid #ff8a5c; outline-offset: 1px; }
+.fxm-search { margin: 0 8px 6px; }
+.fxm-body { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .25) transparent; }
+.fxm details { border-top: 1px solid rgba(255, 255, 255, .1); }
+.fxm summary { display: flex; align-items: center; gap: 8px; padding: 8px 12px; cursor: pointer; list-style: none; font-size: 13px; font-weight: 600; }
+.fxm summary::before { content: ""; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1.6px 1.6px 0; transform: rotate(-45deg); flex: none; opacity: .7; }
+.fxm details[open] > summary::before { transform: rotate(45deg); }
+.fxm summary:hover { background: rgba(255, 255, 255, .06); }
+.fxm summary > span:first-of-type { flex: 1; }
+.fxm-count { font-weight: 400; color: #ffb09c; }
+.fxm-in { padding: 0 12px 12px; }
+.fxm p { margin: 0; color: #a9b4c0; }
+.fxm-moment { display: flex; gap: 4px; margin: 8px 0 2px; }
+.fxm-moment button { flex: 1; }
+.fxm-row { padding: 9px 0 0; }
+.fxm-line { display: flex; align-items: center; gap: 6px; min-height: 26px; }
+.fxm-line label { flex: 1; font-weight: 600; }
+.fxm-row.changed label { color: #ffb09c; }
+.fxm-line input[type=number] { width: 62px; text-align: right; appearance: textfield; -moz-appearance: textfield; font-variant-numeric: tabular-nums; }
+.fxm-line input::-webkit-inner-spin-button { display: none; }
+.fxm-unit { width: 12px; color: #a9b4c0; }
+.fxm-line select { max-width: 150px; }
+.fxm-line input[type=color] { width: 44px; height: 26px; padding: 2px; }
+.fxm-row input[type=range] { width: 100%; margin: 2px 0; accent-color: #ff5a3c; height: 18px; }
+.fxm input[type=checkbox] { appearance: none; width: 30px; height: 16px; margin: 0; border-radius: 8px; background: rgba(255, 255, 255, .2); position: relative; cursor: pointer; flex: none; }
+.fxm input[type=checkbox]::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; }
+.fxm input[type=checkbox]:checked { background: #ff5a3c; }
+.fxm input[type=checkbox]:checked::after { left: 16px; }
+.fxm button.fxm-undo { padding: 3px 6px; visibility: hidden; }
+.fxm-row.changed .fxm-undo { visibility: visible; }
+.fxm footer { border-top: 1px solid rgba(255, 255, 255, .1); padding: 8px 8px; display: flex; flex-direction: column; gap: 5px; }
+.fxm footer div { display: flex; gap: 4px; }
+.fxm footer select, .fxm footer input { flex: 1; }
+.fxm textarea { width: 100%; height: 80px; resize: vertical; font-family: Consolas, monospace; font-size: 11px; }
+.fxm-say { min-height: 17px; color: #ffb09c; }
+@media (max-height: 760px) { .fxm { bottom: 14px; } }

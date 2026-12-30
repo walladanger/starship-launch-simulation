@@ -30,6 +30,7 @@ export const FLIGHT15 = {
   /* [show time, mission time]. Between points the clock speeds up and slows
    * down smoothly. The coast lasts 22 hours; the two engine burns in it show. */
   warp: [
+    [-52, -7200], [-23, -2400], [-16, -200], [-14, -14], // stacking and loading, fast-forwarded
     [-12, -12], [506, 506], [508, 508], [516, 1568], [524, 1592], [534, 77754], [541, 77770], [549, ENTRY - 20],
     [600, ENTRY + 600], [640, ENTRY + 1130], [664, ENTRY + 1254], [678, ENTRY + 1284], [680, ENTRY + 1286], [730, ENTRY + 1336],
   ],
@@ -75,11 +76,11 @@ export const FLIGHT15 = {
   /* heat of re-entry, 0 to 1, by seconds after entry interface */
   heat: [[20, 0], [150, 0.45], [330, 1], [620, 1], [800, 0.55], [950, 0.12], [1040, 0]],
 
-  boosterTanks: [[0, 1], [138, 0.14], [149, 0.13], [184, 0.03], [371, 0.03], [395, 0.005]],
-  shipTanks: [[143, 1], [200, 0.83], [300, 0.56], [400, 0.27], [489, 0.04], [LAND - 18, 0.035], [LAND, 0.005]],
+  boosterTanks: [[-2400, 0], [-170, 1], [0, 1], [138, 0.14], [149, 0.13], [184, 0.03], [371, 0.03], [395, 0.005]],
+  shipTanks: [[-2400, 0], [-200, 1], [143, 1], [200, 0.83], [300, 0.56], [400, 0.27], [489, 0.04], [LAND - 18, 0.035], [LAND, 0.005]],
 
   /* [mission time, whose story it is]: the main picture and the camera */
-  focus: [[-200, 'booster'], [187, 'ship'], [340, 'booster'], [400, 'ship']],
+  focus: [[-7200, 'booster'], [187, 'ship'], [340, 'booster'], [400, 'ship']],
 
   /* The other ending: Pad 2's tower catches the ship while Tower 1 catches the
    * booster. Everything not listed here stays as above. */
@@ -92,9 +93,11 @@ export const FLIGHT15 = {
     // the booster has a clock of its own, [show time, booster's time]: it drifts
     // through the top of its arc while the ship goes round the Earth
     boosterClock: [
+      [-52, -7200], [-23, -2400], [-16, -200], [-14, -14],
       [-12, -12], [250, 250], [262, 262], [630, 312], [641, 325], [642, 326], [711, 395], [745, 429],
     ],
     warp: [
+      [-52, -7200], [-23, -2400], [-16, -200], [-14, -14], // stacking and loading, fast-forwarded
       [-12, -12], [506, 506], [508, 508], [516, 1568], [524, 1592], [534, 77754], [541, 77770], [549, ENTRY - 20],
       [600, ENTRY + 600], [640, ENTRY + 1130], [664, ENTRY + 1254], [678, ENTRY + 1284], [680, ENTRY + 1286], [745, ENTRY + 1351],
     ],
@@ -110,8 +113,8 @@ export const FLIGHT15 = {
       [ENTRY + 1306, 1, 0, 0.6],
       [CAUGHT + 0.9, 0, 0, 0], // off once the arms carry the weight
     ],
-    shipTanks: [[143, 1], [200, 0.83], [300, 0.56], [400, 0.27], [489, 0.04], [LAND - 18, 0.035], [CAUGHT, 0.004]],
-    focus: [[-200, 'booster'], [187, 'ship']],
+    shipTanks: [[-2400, 0], [-200, 1], [143, 1], [200, 0.83], [300, 0.56], [400, 0.27], [489, 0.04], [LAND - 18, 0.035], [CAUGHT, 0.004]],
+    focus: [[-7200, 'booster'], [187, 'ship']],
     /* metres above the catch height, by seconds after entry interface: it brakes
      * to a hover above the arms' grip, then lets itself down into them */
     hover: [
