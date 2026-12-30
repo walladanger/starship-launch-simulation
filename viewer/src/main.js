@@ -4,7 +4,7 @@
  * Walk mode:     ?walk=1[&wx=&wz=&wyaw=&wpitch=&walkfly=1&walkfov=]  (V toggles)
  * Automation:    window.BRAIN.{ready, error, setCam, setSun, option, stats,
  *                walk, walkTo, walkState, life}
- * Fly it:        ?anim=1&pilot=launch|catch|barge|arms   (Y takes over from the film)
+ * Fly it:        ?anim=1&pilot=launch|catch|barge|arms|hop|flip|orbit   (Y takes over from the film)
  * Birds, drones: B follows one after another; ?life=0 leaves them out; BRAIN.life
  */
 import { installNotes } from '../annotate/index.js'; // stays first: it records where things are made

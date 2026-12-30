@@ -123,3 +123,17 @@ Append-only. Newest entries at the bottom. Never overwrite another agent's entri
 - **Verification:** unit tests 50/50, fxtest (new mist checks), flytest, lifetest, notes test and all seven smoke scenes pass.
 - **Not explained:** one round with two smoke runs, flytest and lifetest all at once ended with both app windows closed ("Target page has been closed"). Windows logged no crash, and the same scenes passed when at most two smoke runs shared the machine.
 - **Not changed:** the Blender film (`tools/render-kit`) has no mist.
+
+---
+
+### ARS-20261230-001 — Seventeen ships, a start screen with a page for each, and a frameless window (0.10.0)
+
+- **Agent:** Claude Code (worktree, branch `claude/ship-hangar`, based on `fix/windows-ci-notes-test` 7d6b035), role: designer/implementer/QA
+- **Date:** 2026-12-30
+- **Added (user request):** `viewer/ships/catalogue.js` holds 17 ships (V3/V2/V1, eight flown prototypes, five designs that were never built, and the invented Heliotrope). Each can be watched, flown by hand and looked over, and has a page in `desktop/home/`. Design and plan: `docs/superpowers/specs/2026-12-30-ship-hangar-design.md`, `docs/superpowers/plans/2026-12-30-ship-hangar.md`.
+- **How ships fly:** two-stage ships share the launch film. A ship without a booster has a plan of its own, `SOLO` in `viewer/flight.js`, from `flights/hop.js` or `flights/helio.js`. Both give the same fields, so the film, cameras, effects and hand-flying treat them alike.
+- **Window:** `titleBarStyle: 'hidden'` with `titleBarOverlay`; Windows still draws its three buttons. The pages must keep that corner free (`FRAME` in `desktop/preload.cjs`).
+- **Scenes:** `desktop/scenes.cjs` (what a button opens) and `desktop/home/play.js` (which buttons a ship has); `viewer/play.test.mjs` checks them against the flights.
+- **Traps:** `desktop/start.html` is a build product like `starship-viewer.html`: run `node desktop/home/build.mjs` after changing `desktop/home/` or the catalogue. `tools/walktest.mjs` opens a debug bundle by default; pass `--url` for the normal one. Its three eye-height checks fail, and did so before this work: they expect ground at 0, and it is at -1.65.
+- **Numbers:** ones nobody published are marked "estimate" on the pages. Fandom refuses automated reading, so it was not used. Prototypes fly from today's Starbase, not the site of their time.
+- **Verification:** unit tests 159/159, fxtest, flytest, lifetest, notes, home, and smoke for launch, tower, fly, restart, pilotHop, safe, pilotOrbit, pilotFlip and pilotCatch pass from source. The packaged 0.10.0 app passes home and smoke for launch, pilotLaunch, pilotHop, pilotOrbit, walk and look. `npm run render-kit:test` cannot run on this machine (no `zip` program), so the render kit is not tested with the new catalogue.

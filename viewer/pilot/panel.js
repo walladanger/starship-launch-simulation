@@ -34,7 +34,8 @@ const KEYS = [
 const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
 const far = (m) => (Math.abs(m) >= 9950 ? `${(m / 1000).toFixed(0)} km` : Math.abs(m) >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${m.toFixed(Math.abs(m) < 20 ? 1 : 0)} m`);
 
-export function createPanel(parent, NAMES) {
+/** alone: a ship without a booster has nothing to let go of. */
+export function createPanel(parent, NAMES, alone = false) {
   const style = document.createElement('style');
   style.textContent = CSS;
   document.head.appendChild(style);
@@ -56,7 +57,7 @@ export function createPanel(parent, NAMES) {
   parent.appendChild(root);
   const $ = (q) => root.querySelector(q);
   const ui = { name: $('.dials h2'), ring: $('.ring'), lever: $('.lever'), want: $('.want'), list: $('dl'), say: $('.say'), keys: $('.keys'), card: $('.card') };
-  ui.keys.append(...KEYS.map(([k, what]) => {
+  ui.keys.append(...KEYS.filter(([k]) => !(alone && k === 'Space')).map(([k, what]) => {
     const row = document.createElement('div');
     const b = document.createElement('b');
     b.textContent = k;

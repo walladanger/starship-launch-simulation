@@ -341,7 +341,7 @@ export function createLaunchAnim(ctx) {
     hud.scrub.style.cssText = 'position:absolute;bottom:0;left:0;right:0;height:16px;pointer-events:auto;cursor:pointer';
     hud.scrub.addEventListener('pointerdown', (e) => scrubTo(e.clientX));
     root.appendChild(hud.scrub);
-    hud.panel = createPanel(root, { stack: `${nameOf('ship')} and ${nameOf('booster')}`, booster: nameOf('booster'), ship: nameOf('ship') });
+    hud.panel = createPanel(root, { stack: `${nameOf('ship')} and ${nameOf('booster')}`, booster: nameOf('booster'), ship: nameOf('ship') }, !!SOLO);
     document.body.appendChild(root);
     hud.root = root;
     showCamera();

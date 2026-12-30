@@ -13,7 +13,8 @@ const { chromium } = createRequire(path.join(root, 'desktop/package.json'))('pla
 const shots = process.argv[2];
 const b = await chromium.launch({
   executablePath: process.env.CHROME_PATH || '/opt/pw-browsers/chromium',
-  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-gpu-watchdog', '--no-sandbox'],
+  // GPU=1 draws on the graphics card, which is much quicker
+  args: process.env.GPU ? ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-gpu-watchdog', '--no-sandbox'],
 });
 try {
   await Promise.all(['', 'walk=1', 'anim=1'].map(async (mode) => {

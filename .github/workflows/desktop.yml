@@ -43,6 +43,8 @@ jobs:
           $setup = Get-Item dist/Starship-Setup-*.exe
           $target = "$env:RUNNER_TEMP\StarshipApp"
           Start-Process $setup.FullName -ArgumentList '/S', "/D=$target" -Wait
+          node test/home.mjs "$target\Starship.exe"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node test/smoke.mjs "$target\Starship.exe"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node test/notes.mjs "$target\Starship.exe"

@@ -28,6 +28,31 @@ Open `starship-viewer.html` in Chrome (double-click works — it runs from
 | `V` while walking | exit walkthrough |
 | `B` / **BIRDS & DRONES** | follow the next bird or drone, `Esc` leaves |
 
+| `?ship=starhopper` | another ship, in any of the above |
+
+## The ships (`viewer/ships/`)
+
+Seventeen ships can be looked at, watched and flown. Pick one on the start screen
+of the desktop app, where each has a page with its facts, missions and history, or
+with `?ship=<id>`:
+
+- **Full Starship:** `v3` (the default), `v2`, `v1`.
+- **Prototypes:** `starhopper`, `sn5`, `sn6`, `sn8`, `sn9`, `sn10`, `sn11`, `sn15`.
+  Each flies its own real flight and ends the way it really did. The four that were
+  lost also have a good ending: `?landing=safe`.
+- **Never built:** `its2016`, `bfr2017`, `bfr2018`, `starship2019`, `starship2`.
+- **Fantasy:** `heliotrope`, invented for this app. It flies to orbit on one stage,
+  opens four radiators, and comes home behind a magnetic shield.
+
+`catalogue.js` holds every number and its source; numbers nobody published carry an
+"estimate" mark on the page. Real flights: `viewer/flights/hop.js`. Heliotrope:
+`viewer/ships/heliotrope.js` (physics) and `viewer/flights/helio.js` (flight). Its
+climb, re-entry, radiator glow, flame colour and shield distance are worked out
+from thrust, mass, air and heat. The reactor is the invented part.
+
+To add a ship: an entry in `catalogue.js` (numbers, words and sources), a model
+in `viewer/vehicle/`, and a picture from `tools/ships/portraits.mjs`.
+
 ## The flight cycle (`viewer/anim.js`)
 
 The flight follows SpaceX's Flight 15 (13 Nov 2026). `viewer/flight.js` gives
@@ -64,9 +89,9 @@ wide, chase, on the booster, on the ship, engines, ship landing.
 
 ## Fly it yourself (`viewer/pilot/`)
 
-Four flights: launch to orbit, bring the booster home, land the ship on the
+Every ship can be flown. The full Starships have four flights: launch to orbit, bring the booster home, land the ship on the
 barge, land it in the tower's arms. Start one from the desktop menu, from the
-joystick icon, with `?anim=1&pilot=launch|catch|barge|arms`, or press `Y` during
+joystick icon, with `?anim=1&pilot=launch|catch|barge|arms` (`hop`, `flip` and `orbit` for ships that fly alone), or press `Y` during
 the launch to take over from the film at that moment.
 
 | key | gamepad | |
