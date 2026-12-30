@@ -14,8 +14,9 @@ import { ACTIVE, eventsFor } from './timeline.js';
 import { createWebcast } from './webcast.js';
 import { chaseCam, otherVehicle, pairedAt, pictureRects } from './director.js';
 import { createIconBar } from './icons.js';
-import { FLIGHT, LANDINGS, landing, setLanding, T_START, T_END, boosterAt, shipAt, flightAt, clockAt, showTimeOf, smooth, MISSIONS, flown, startFlying, stopFlying, canTakeOver } from './flight.js';
+import { FLIGHT, BODY, SCALE, landings, landing, setLanding, T_START, T_END, boosterAt, shipAt, flightAt, clockAt, showTimeOf, smooth, missions, flown, startFlying, stopFlying, canTakeOver } from './flight.js';
 import { VIEWS } from './cameras.js';
+import { SHIP } from './ships/active.js';
 import { setTowerArms, setTowerCarriage, setTowerQD } from './tower.js';
 import { armsAt, stackingAt, ARM_TRAVEL } from './arms.js';
 import { setCatchBurn } from './fx/launchState.js';
@@ -141,6 +142,15 @@ export const cutsNow = () => film().filter(([, c]) => c.cut).map(([t]) => t);
 
 const lerp = (a, b, u) => a + (b - a) * u;
 
+/** The events on the arc. A booster that returns to a stand is not caught. */
+const eventsNow = () => eventsFor(ACTIVE, landing).map((e) => (!BODY?.stand || e.label !== 'BOOSTER CATCH' ? e : { ...e, label: 'BOOSTER LANDING', stage: 'BOOSTER ON ITS STAND' }));
+
+/** What a stage is called on screen. */
+const nameOf = (who) => (SHIP.group === 'stack' ? { ship: 'Starship', booster: 'Super Heavy' }[who] : who === 'ship' ? SHIP.name : 'Booster');
+
+/** How much taller a stage is than the ones the cameras were set up for. */
+const tallness = (who) => (BODY ? Math.max(BODY[who].height / (who === 'ship' ? 52.1 : 72.3), 1) : 1);
+
 /** Where the camera is while someone flies. */
 function flownCam(t) {
   const s = flown.stateAt(t);
@@ -152,9 +162,18 @@ const landingSpot = (s) => {
   return p.goal === 'land' ? p.target : null;
 };
 
-/** Where the film's camera is at show-time t. */
+/** Where the film's camera is at show-time t. A taller vehicle than the ones
+ *  the film was made for is seen from as much further away. */
 export function camAt(t) {
   if (flown && t >= flown.t0) return flownCam(t);
+  const c = filmCam(t);
+  if (SCALE > 1 && c.dist < 2500) {
+    c.dist *= SCALE;
+    if (t < 20) c.look *= SCALE;
+  }
+  return c;
+}
+function filmCam(t) {
   const CAMS = film();
   let i = 1;
   while (i < CAMS.length - 1 && CAMS[i][0] <= t) i++;
@@ -215,7 +234,7 @@ export function broadcastFrame(t) {
   if (!f.separated) Object.assign(ship, { kmh: booster.kmh, altKm: booster.altKm, pitch: booster.pitch });
   // how much faster than real time the clock is running
   const pace = (clockAt(t + 0.5) - clockAt(t - 0.5)) / Math.max(Math.min(t + 0.5, T_END) - Math.max(t - 0.5, T_START), 1e-6);
-  return { clock: f.clock, focus: f.focus, separated: f.separated, pace: pace < 1.5 ? 1 : pace, booster, ship, note: flown ? 'YOU ARE FLYING · THE TIMELINE SHOWS THE FILM' : null, stage: flown?.stageAt(t) };
+  return { clock: f.clock, focus: f.focus, separated: f.separated, pace: pace < 1.5 ? 1 : pace, booster, ship, note: flown ? 'YOU ARE FLYING · THE TIMELINE SHOWS THE FILM' : SHIP.group === 'paper' && pace < 1.5 ? 'NEVER BUILT · IMAGINED FLIGHT' : null, stage: flown?.stageAt(t) };
 }
 
 export function createLaunchAnim(ctx) {
@@ -245,7 +264,7 @@ export function createLaunchAnim(ctx) {
       root.appendChild(d);
       return d;
     };
-    hud.webcast = createWebcast(root, eventsFor(ACTIVE, landing));
+    hud.webcast = createWebcast(root, eventsNow(), { stages: SHIP.group === 'stack' ? null : BODY, names: { booster: nameOf('booster').toUpperCase(), ship: nameOf('ship').toUpperCase() } });
     hud.bar = document.createElement('div');
     hud.bar.style.cssText = 'position:absolute;bottom:0;left:0;height:3px;width:0;background:#ff5a3c';
     root.appendChild(hud.bar);
@@ -285,7 +304,7 @@ export function createLaunchAnim(ctx) {
       hide: b('screen', 'hide', 'hide', 'Hide graphics', 'H', () => api.showGraphics(false)),
     };
     bar.addMenu({ id: 'views', group: 'camera', icon: 'views', label: 'Camera views (1 to 0)', items: () => api.views, current: () => S.view, onPick: setView });
-    bar.addMenu({ id: 'landing', group: 'camera', icon: 'landing', label: 'Choose the landing', items: () => LANDINGS, current: () => landing, onPick: chooseLanding });
+    bar.addMenu({ id: 'landing', group: 'camera', icon: 'landing', label: 'Choose the landing', items: landings, current: () => landing, onPick: chooseLanding });
     bar.addMenu({ id: 'pilot', group: 'camera', icon: 'stick', label: 'Fly the rocket yourself (Y)', items: pilotItems, current: () => null, onPick: pickMission });
     if (quality) bar.addMenu({ id: 'quality', group: 'screen', icon: 'quality', label: 'Picture quality', key: 'F4', items: () => quality.levels, current: quality.current, onPick: quality.pick });
     // end-of-mission overlay
@@ -298,7 +317,7 @@ export function createLaunchAnim(ctx) {
     hud.scrub.style.cssText = 'position:absolute;bottom:0;left:0;right:0;height:16px;pointer-events:auto;cursor:pointer';
     hud.scrub.addEventListener('pointerdown', (e) => scrubTo(e.clientX));
     root.appendChild(hud.scrub);
-    hud.panel = createPanel(root);
+    hud.panel = createPanel(root, { stack: `${nameOf('ship')} and ${nameOf('booster')}`, booster: nameOf('booster'), ship: nameOf('ship') });
     document.body.appendChild(root);
     hud.root = root;
     showCamera();
@@ -370,7 +389,7 @@ export function createLaunchAnim(ctx) {
     else if (second) {
       // the film camera is free when the viewer pinned the other vehicle
       const film = S.layout === 'pip' && !S.fly && !S.free && S.view === 'film' && directed() === second;
-      p.view = film ? camAt(S.t) : chaseCam(second, at(second), S.t);
+      p.view = film ? camAt(S.t) : chaseCam(second, at(second), S.t, false, tallness(second));
     }
     drawFrames(p, main, !!from);
     return p;
@@ -390,7 +409,7 @@ export function createLaunchAnim(ctx) {
       f.style.display = on ? 'block' : 'none';
       if (!on) return;
       Object.assign(f.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
-      const text = side && r === p.second ? 'FROM THE SIDE' : who === 'ship' ? 'STARSHIP' : 'SUPER HEAVY';
+      const text = side && r === p.second ? 'FROM THE SIDE' : nameOf(who).toUpperCase();
       if (name.textContent !== text) name.textContent = text;
     };
     const split = p.layout === 'split';
@@ -419,7 +438,7 @@ export function createLaunchAnim(ctx) {
     if (id !== landing && !setLanding(id)) return;
     S.dur = T_END;
     setCatchBurn(boosterCatch() - 11);
-    hud.webcast.setEvents(eventsFor(ACTIVE, landing));
+    hud.webcast.setEvents(eventsNow());
     seekTo(S.t > 640 ? 640 : S.t);
   }
 
@@ -505,7 +524,7 @@ export function createLaunchAnim(ctx) {
   /** Jump to the event after (or before) this moment. */
   function skip(dir) {
     if (flown) return dir < 0 ? (S.flying ? rewind() : seekTo(S.t - 10)) : S.flying ? null : seekTo(S.t + 10);
-    const times = eventsFor(ACTIVE, landing).map((e) => e.time).filter((x) => x > clockAt(T_START));
+    const times = eventsNow().map((e) => e.time).filter((x) => x > clockAt(T_START));
     // land a little early, so the event is seen happening
     const next = dir > 0 ? times.find((x) => showTimeOf(x) - 3 > S.t + 0.5) : times.filter((x) => showTimeOf(x) - 3 < S.t - 2).pop();
     seekTo(next === undefined ? (dir > 0 ? S.dur : T_START) : showTimeOf(next) - 3);
@@ -529,6 +548,10 @@ export function createLaunchAnim(ctx) {
 
   /** Arms of both towers. */
   function placeArms(t, b) {
+    if (BODY?.stand) { // swung well clear of a vehicle that has no use for them
+      for (const tw of [tower, tower2]) { setTowerCarriage(tw, 0); setTowerArms(tw, 1.25); }
+      return;
+    }
     const k = stackingAt(t);
     if (k) {
       setTowerCarriage(tower, k.down);
@@ -585,7 +608,7 @@ export function createLaunchAnim(ctx) {
 
     placeArms(t, b);
     // quick-disconnect arm lets go in the last seconds and is clear by liftoff
-    setTowerQD(tower, stackingAt(t)?.qd ?? smooth(Math.min(Math.max((t + 5) / 5, 0), 1)));
+    setTowerQD(tower, BODY?.stand ? 1 : stackingAt(t)?.qd ?? smooth(Math.min(Math.max((t + 5) / 5, 0), 1)));
     setOLMRelease(olm, smooth(Math.min(Math.max((t + 0.8) / 0.8, 0), 1)));
 
     booster.position.set(b.east, b.alt, b.z || 0);
@@ -629,7 +652,7 @@ export function createLaunchAnim(ctx) {
       // vehicle that the film is not following
       const split = S.layout === 'split' && pairedNow() > 0.01;
       const film = main === directed() ? camAt(t) : null;
-      const c = film && !split ? film : chaseCam(main, main === 'ship' ? s : b, t, !split);
+      const c = film && !split ? film : chaseCam(main, main === 'ship' ? s : b, t, !split, tallness(main));
       if (film && split) Object.assign(c, { az: film.az, el: film.el }); // same angle, closer
       Object.assign(view, c);
       applyCam();
@@ -692,7 +715,7 @@ export function createLaunchAnim(ctx) {
   const controls = createControls({ active: () => !!flown && hud.root?.style.display !== 'none', onOnce: once });
 
   function pilotItems() {
-    const items = MISSIONS.map(({ id, name }) => ({ id, name }));
+    const items = missions().map(({ id, name }) => ({ id, name }));
     if (flown) return [{ id: 'stop', name: 'Stop flying' }, ...items];
     return canTakeOver(S.t) ? [{ id: 'now', name: 'Take the controls now' }, ...items] : items;
   }
@@ -703,7 +726,7 @@ export function createLaunchAnim(ctx) {
   }
 
   function startMission(id) {
-    const m = MISSIONS.find((x) => x.id === id);
+    const m = missions().find((x) => x.id === id);
     if (!m) return;
     if (flown) leaveFlight();
     if (landing !== m.landing) chooseLanding(m.landing);
@@ -892,7 +915,7 @@ export function createLaunchAnim(ctx) {
     /** the film is over but the sea is not: keep the ship riding the deck */
     resettle: () => placeShip(shipAt(S.t), S.t),
     /** Flying it yourself: see viewer/pilot. */
-    missions: MISSIONS.map(({ id, name }) => ({ id, name })),
+    missions: missions().map(({ id, name }) => ({ id, name })),
     fly: startMission,
     takeControls,
     leaveFlight,
@@ -916,7 +939,7 @@ export function createLaunchAnim(ctx) {
     get cuts() {
       return cutsNow();
     },
-    landings: LANDINGS,
+    get landings() { return landings(); },
     get landing() {
       return landing;
     },

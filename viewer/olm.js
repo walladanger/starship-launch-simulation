@@ -92,7 +92,7 @@ export function paint(rng, base, { scorch = 0.25, metalness = 0.15, roughness = 
 /* -------------------------------------------------------------- geometry */
 
 /** Project UVs along each face's main axis, one texture tile every 7 m. */
-function metreUV(g) {
+export function metreUV(g) {
   const p = g.attributes.position;
   const n = g.attributes.normal;
   const uv = new Float32Array(p.count * 2);

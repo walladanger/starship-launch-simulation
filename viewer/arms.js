@@ -66,8 +66,11 @@ fitArms(GRIP, SEAT);
 
 /** { x, z, base, turn: of the ship; left, right, down, qd: of the tower } at
  *  show time t, or null once the countdown has begun. */
+let inUse = true;
+/** false for a vehicle that is not stacked or caught by the arms. */
+export function setArms(on) { inUse = on; }
 export function stackingAt(t) {
-  if (t >= STACK_END) return null;
+  if (t >= STACK_END || !inUse) return null;
   const base = moves(HEIGHT, t);
   const turn = moves(ASIDE, t);
   const open = moves(LET_GO, t);

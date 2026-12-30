@@ -7,13 +7,19 @@
  * (metres from its base, nose along +Y) into a point in the scene.
  * A view with `vehicle` is always about that one; with `rides`, it moves along.
  */
-import { FLIGHT, landing } from './flight.js';
+import { FLIGHT, landing, BODY, SCALE } from './flight.js';
 
 const D2R = Math.PI / 180;
 const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
 const smooth = (u) => u * u * (3 - 2 * u);
 const mix = (a, b, u) => a.map((v, i) => v + (b[i] - v) * u);
-const MIDDLE = { stack: 60, booster: 36, ship: 25 };
+/* Middle of each vehicle, metres above its base. */
+const MIDDLE = {
+  get stack() { return BODY ? 0.49 * (BODY.booster.height + BODY.ship.height) : 60; },
+  get booster() { return BODY ? 0.5 * BODY.booster.height : 36; },
+  get ship() { return BODY ? 0.5 * BODY.ship.height : 25; },
+};
+const wide = () => (BODY ? BODY.dia / 9 : 1);
 const TOWER = [-10, 80, -4];
 
 /** Middle of whatever is flying near the pad, and how much we look at it: all
@@ -28,8 +34,11 @@ function overPad(f, frame, reach = 24000) {
 const zoom = (pos, target, size, min, max) =>
   clamp((2 * Math.atan(size / 2 / Math.hypot(...pos.map((v, i) => v - target[i])))) / D2R, min, max);
 
-const fixed = (pos, size, min, max, reach) => (f, frame) => {
+const fixed = (pos, size0, min, max0, reach) => (f, frame) => {
+  let [size, max] = [size0, max0];
   const { aim, near } = overPad(f, frame, reach);
+  size *= SCALE;
+  max = Math.max(max, Math.min(max * SCALE, 40));
   const fov = max + (zoom(pos, aim, size, min, max) - max) * near;
   // aim a little low, which lifts the vehicle clear of the graphics
   const drop = Math.hypot(...pos.map((v, i) => v - aim[i])) * Math.tan((fov * D2R) / 2) * 0.3;
@@ -56,18 +65,18 @@ export const VIEWS = [
     const who = f.focus;
     const mid = who === 'ship' ? MIDDLE.ship : f.separated ? MIDDLE.booster : MIDDLE.stack;
     const target = frame(who, [0, mid, 0]);
-    const d = who === 'ship' && f.separated ? 125 : f.separated ? 165 : 270;
+    const d = (who === 'ship' && f.separated ? 125 : f.separated ? 165 : 270) * SCALE;
     // high up it looks down a little, so the Earth is behind the vehicle
     const rise = 0.16 + 0.34 * smooth(clamp((target[1] - 20000) / 40000, 0, 1));
     const pos = [target[0] - d * 0.72, target[1] + d * rise, target[2] + d * 0.68];
     pos[1] = Math.max(pos[1], 6);
     return { pos, target, up: [0, 1, 0], fov: 38 };
   } },
-  { id: 'booster', name: 'On the booster', vehicle: 'booster', rides: true, place: onboard('booster', [0, 61, -6.4], [0, 0, -8.5], [0, 0, -1], 72) },
-  { id: 'ship', name: 'On the ship', vehicle: 'ship', rides: true, place: onboard('ship', [2.6, 33, -5.6], [6.2, 6, -1.2], [0, 0, -1], 72) },
+  { id: 'booster', name: 'On the booster', vehicle: 'booster', rides: true, place: (f, frame) => onboard('booster', [0, BODY ? BODY.booster.height - 10 : 61, -1.9 - 4.5 * wide()], [0, 0, -4 - 4.5 * wide()], [0, 0, -1], 72)(f, frame) },
+  { id: 'ship', name: 'On the ship', vehicle: 'ship', rides: true, place: (f, frame) => { const w = wide(); return onboard('ship', [2.6 * w, BODY ? 0.65 * BODY.ship.height : 33, -5.6 * w], [6.2 * w, 6, -1.2 * w], [0, 0, -1], 72)(f, frame); } },
   { id: 'engines', name: 'Engines', rides: true, place: (f, frame) => {
     const who = f.focus;
-    const k = who === 'ship' ? 0.9 : 1;
+    const k = (who === 'ship' ? 0.9 : 1) * wide();
     return onboard(who, [3.4 * k, -10 * k, 12.6 * k], [0, 1.5, 0], [0, 1, 0], 50)(f, frame);
   } },
   { id: 'landing', name: 'Ship landing', vehicle: 'ship', place: (f, frame) => {

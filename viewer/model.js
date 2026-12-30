@@ -15,6 +15,7 @@ import { createDetail } from './vehicle/detail.js';
 import { mulberry32 } from './materials.js';
 import { SHIP, boosterH } from './ships/active.js';
 import { FLIGHT } from './flight.js';
+import { buildBigStand } from './bigstand.js';
 
 export const OLM_TOP = 18.0; // booster base, on the clamps inside the mount (deck: 21.2)
 
@@ -33,6 +34,10 @@ export function buildWorld(MAT, rng, opts = {}) {
   const olm = buildOLM(MAT);
   if (opts.catch || opts.launch) setOLMRelease(olm, 1);
   root.add(olm);
+  if (SHIP.body.stand) {
+    olm.visible = false;
+    root.add(buildBigStand(SHIP.body.dia / 2, OLM_TOP + 0.2));
+  }
 
   // own random stream, so vehicle changes never reshuffle the site or the sky
   const vrng = mulberry32(7331);

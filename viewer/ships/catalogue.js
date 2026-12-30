@@ -5,6 +5,8 @@
  * est: true marks a number worked out here because nobody has published one.
  * body: metres and kilograms. engines: [count, ring radius, start angle, type,
  * steers], from the middle outwards, at most three rings per stage.
+ * stand: it starts from, and its booster returns to, a stand instead of the tower.
+ * push: thrust of one sea-level engine at the ground, newtons, if not that of the Raptor in pilot/physics.js.
  * nose: height at which the ship's hull starts to taper, if not 1.4 diameters below the tip.
  * pins, grip: height of the points the tower arms hold the booster and the ship by.
  * can: what the app offers for this ship today: 'look' | 'watch' | 'fly'.
@@ -284,7 +286,7 @@ export const SHIPS = [
     ],
     sources: [DESIGN, { name: 'SpaceX: Making Humans a Multiplanetary Species (2016)', url: 'https://www.spacex.com/media/making_life_multiplanetary_2016.pdf' }],
     body: {
-      dia: 12, look: 'its',
+      dia: 12, look: 'its', stand: true, nose: 19.5, push: 3.05e6,
       booster: { height: 77.5, dry: 275e3, prop: 6700e3, engines: [[7, 1.6, 0, 'sea', true], [14, 3.4, 0.1, 'sea', false], [21, 5.2, 0, 'sea', false]] },
       ship: { height: 44.5, dry: 150e3, prop: 1950e3, engines: [[3, 1.3, A, 'sea', true], [6, 3.9, 0, 'vac', false]] },
     },
@@ -308,7 +310,7 @@ export const SHIPS = [
     ],
     sources: [DESIGN, { name: 'SpaceX: Making Life Multiplanetary (2017)', url: 'https://www.spacex.com/media/making_life_multiplanetary_transcript_2017.pdf' }],
     body: {
-      dia: 9, look: 'bfr2017',
+      dia: 9, look: 'bfr2017', stand: true, nose: 27, push: 1.7e6,
       booster: { height: 58, dry: 200e3, prop: 2865e3, engines: R31 },
       ship: { height: 48, dry: 85e3, prop: 1100e3, engines: [[3, 1.1, A, 'sea', true], [4, 2.9, Math.PI / 4, 'vac', false]] },
     },
@@ -332,7 +334,7 @@ export const SHIPS = [
     ],
     sources: [DESIGN, { name: 'Space.com: How SpaceX\'s giant rocket has changed', url: 'https://www.space.com/41901-spacex-bfr-mars-spaceship-rocket-design-changes.html' }],
     body: {
-      dia: 9, look: 'bfr2018',
+      dia: 9, look: 'bfr2018', stand: true, nose: 32, push: 1.7e6,
       booster: { height: 63, dry: 220e3, prop: 3000e3, engines: R31 },
       ship: { height: 55, dry: 85e3, prop: 1100e3, engines: [[1, 0, 0, 'sea', true], [6, 1.9, 0, 'sea', true]] },
     },
@@ -356,7 +358,7 @@ export const SHIPS = [
     ],
     sources: [DESIGN, VEHICLES, { name: 'NASASpaceflight: Musk\'s Starship update, September 2019', url: 'https://www.nasaspaceflight.com/2019/09/spacex-musk-update-starship-program/' }],
     body: {
-      dia: 9, look: 's2019',
+      dia: 9, look: 's2019', stand: true, nose: 34.5, push: 2e6,
       booster: { height: 68, dry: 230e3, prop: 3300e3, engines: [[7, 1.5, 0, 'sea', true], [12, 2.65, 0, 'sea', false], [18, 3.7, 0, 'sea', false]] },
       ship: { height: 50, dry: 120e3, prop: 1200e3, engines: R6 },
     },
@@ -380,7 +382,7 @@ export const SHIPS = [
     ],
     sources: [DESIGN],
     body: {
-      dia: 18, look: 'big',
+      dia: 18, look: 'big', stand: true, push: 2.45e6,
       booster: { height: 140, dry: 1300e3, prop: 14600e3, engines: [[18, 2.6, 0, 'sea', true], [36, 5.2, 0, 'sea', false], [54, 7.9, 0, 'sea', false]] },
       ship: { height: 100, dry: 500e3, prop: 5000e3, engines: [[6, 2.4, 0, 'sea', true], [12, 6.3, 0, 'vac', false]] },
     },

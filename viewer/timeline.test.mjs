@@ -7,10 +7,10 @@ import esbuild from 'esbuild';
 import { ACTIVE, EVENTS, arcPosition, eventsFor, formatClock, stageAt } from './timeline.js';
 
 const { outputFiles } = await esbuild.build({
-  stdin: { contents: "export * from './anim.js'; export * as F from './flight.js'; export * from './arms.js';", resolveDir: fileURLToPath(new URL('.', import.meta.url)) },
+  stdin: { contents: "export * from './anim.js'; export * as F from './flight.js'; export * from './arms.js'; export { SHIP } from './ships/active.js';", resolveDir: fileURLToPath(new URL('.', import.meta.url)) },
   bundle: true, format: 'esm', target: 'node20', write: false, logLevel: 'error', loader: { '.woff2': 'empty', '.jpg': 'empty', '.png': 'empty', '.bin': 'binary' },
 });
-const { broadcastFrame, cutsNow, filmOf, F, armsAt, stackingAt, STACK_SET, OPEN } = await import(
+const { broadcastFrame, cutsNow, filmOf, F, armsAt, stackingAt, STACK_SET, OPEN, SHIP } = await import(
   `data:text/javascript;base64,${Buffer.from(outputFiles[0].text).toString('base64')}`
 );
 
@@ -208,6 +208,7 @@ test('the tower film never watches an empty pad while the vehicles are away', ()
 
 /* --------------------------------------------- the arms stack the ship */
 test('the arms bring the ship to the booster without touching it, and leave all ready for the count', () => {
+  const HANG = 94.2 - SHIP.body.grip;
   const SEAT = 18.2 + F.STACK; // the top of the booster
   const beside = stackingAt(F.T_START);
   assert.ok(beside.base < 10 && Math.hypot(beside.x, beside.z) > 17, 'it starts low, beside the mount');
@@ -217,7 +218,7 @@ test('the arms bring the ship to the booster without touching it, and leave all 
     assert.ok(k.base >= SEAT - 1e-6 || gap > 15, `the ship is inside the booster at ${t.toFixed(2)}`);
     assert.ok(k.base > SEAT + 2 || gap < 0.01 || gap > 15, `the ship scrapes over the booster at ${t.toFixed(2)}`);
     assert.deepEqual([s.east, s.alt, s.z], [k.x, k.base, k.z]);
-    if (t < STACK_SET) assert.ok(Math.abs(k.base + k.down - 59.6) < 1e-6, `the arms leave the ship at ${t.toFixed(2)}`);
+    if (t < STACK_SET) assert.ok(Math.abs(k.base + k.down - HANG) < 1e-6, `the arms leave the ship at ${t.toFixed(2)}`);
     else assert.ok(Math.abs(k.base - SEAT) < 1e-6 && gap < 0.01, 'it stands on the booster');
     const n = stackingAt(t + 0.02);
     if (n) for (const [key, lim] of [['down', 0.3], ['left', 0.02], ['right', 0.02], ['x', 0.2], ['z', 0.2]]) assert.ok(Math.abs(n[key] - k[key]) < lim, `${key} snaps at ${t.toFixed(2)}`);

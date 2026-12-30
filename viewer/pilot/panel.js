@@ -27,7 +27,6 @@ const CSS = `
 .pilot button:first-child{background:#e2492c}.pilot button:first-child:hover{background:#f0593b}
 .pilot button:focus-visible{outline:2px solid #fff;outline-offset:2px}`;
 
-const NAMES = { stack: 'Starship and Super Heavy', booster: 'Super Heavy', ship: 'Starship' };
 const KEYS = [
   ['Arrows, W A S D', 'steer the nose'], ['E / Q', 'more / less throttle'], ['Space', 'let the ship go'], ['C', 'engines on / off'],
   ['F', 'landing help on / off'], ['O', 'autopilot'], ['Backspace', 'go back 10 seconds'], ['Enter', 'start again'], ['P', 'pause'], ['Y', 'stop flying'],
@@ -35,7 +34,7 @@ const KEYS = [
 const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
 const far = (m) => (Math.abs(m) >= 9950 ? `${(m / 1000).toFixed(0)} km` : Math.abs(m) >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${m.toFixed(Math.abs(m) < 20 ? 1 : 0)} m`);
 
-export function createPanel(parent) {
+export function createPanel(parent, NAMES) {
   const style = document.createElement('style');
   style.textContent = CSS;
   document.head.appendChild(style);

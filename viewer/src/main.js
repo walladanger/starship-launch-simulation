@@ -544,7 +544,7 @@ function init() {
     };
     const away = () => landing !== 'barge';
     SEA = createOcean({
-      renderer, scene, sunDir, sky: SKY, rng: mulberry32(71), away, touchdown: showTimeOf(FLIGHT.touchdown),
+      renderer, scene, sunDir, sky: SKY, rng: mulberry32(71), away, radius: world.ship.radius, foot: world.ship.foot, touchdown: showTimeOf(FLIGHT.touchdown),
       shipAt: (t) => (away() ? { alt: 1e6, thr: 0, east: 0 } : shipAt(t)),
     });
     setLanding(P.get('landing') || 'barge'); // barge | tower

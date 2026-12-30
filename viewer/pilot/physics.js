@@ -18,7 +18,7 @@ export const G0 = 9.80665;
 export const EARTH_R = 6371000;
 const MU = 3.986e14;
 const SPIN = 405; // m/s the ground itself moves along the launch heading
-const FRONT = Math.PI * 4.5 * 4.5; // m2 seen from the end
+let FRONT = Math.PI * 4.5 * 4.5; // m2 seen from the end
 
 const clamp = (v, a = 0, b = 1) => Math.min(Math.max(v, a), b);
 const lerp = (a, b, u) => a + (b - a) * u;
@@ -35,14 +35,27 @@ export const BOOSTER = { dry: 280e3, prop: 3650e3 };
 export const SHIP = { dry: 165e3, prop: 1600e3 };
 export let STACK_GAP = 71; // the ship's base above the booster's
 /** Fly another vehicle: stages as in ships/catalogue.js. */
-export function fitBodies(booster, ship) {
+export function fitBodies({ booster, ship, dia, push: each = SEA_NOW }) {
   Object.assign(BOOSTER, { dry: booster.dry, prop: booster.prop });
   Object.assign(SHIP, { dry: ship.dry, prop: ship.prop });
   STACK_GAP = booster.height;
   BODY.booster.length = booster.height;
   BODY.ship.length = ship.height;
   BODY.stack.length = booster.height + ship.height;
+  for (const [k, cg, area] of [['booster', 32 / 71, 420 / 639], ['ship', 22 / 50, 400 / 450], ['stack', 45 / 121, 900 / 1089]]) {
+    BODY[k].cg = cg * BODY[k].length;
+    BODY[k].side = area * BODY[k].length * dia;
+  }
+  FRONT = (Math.PI * dia * dia) / 4;
+  push = each / SEA_NOW;
+  const of = (stage, kind) => stage.engines.filter((r) => r[3] === kind).map((r) => r[0]);
+  RINGS = { booster: of(booster, 'sea'), sea: of(ship, 'sea'), vac: sum(of(ship, 'vac')) };
+  // engines a ship may land on: three, or more if it takes more to stop it
+  RINGS.land = Math.max(3, Math.ceil((2.2 * G0 * (ship.dry + 0.055 * ship.prop)) / each));
 }
+const SEA_NOW = 2.25e6;
+let push = 1; // thrust of one engine against the Raptor below
+let RINGS = { booster: [3, 10, 20], sea: [3], vac: 3, land: 3 };
 const SEA_ENGINE = { sl: 2.25e6, vac: 2.45e6, flow: 2.45e6 / (350 * G0) };
 const VAC_ENGINE = { sl: 1.6e6, vac: 2.75e6, flow: 2.75e6 / (380 * G0) };
 const PUSH_LIMIT = { stack: 2.15, ship: 3 }; // g; the engines ease off as the tanks empty
@@ -58,23 +71,33 @@ export function massOf(s) {
   return s.body === 'stack' ? ship + booster : s.body === 'ship' ? ship : booster;
 }
 
+const sum = (list) => list.reduce((n, c) => n + c, 0);
+/** Lit share of each ring with n engines burning, from the middle outwards. */
+const filled = (rings, n) => rings.map((c, k) => clamp((n - sum(rings.slice(0, k))) / c));
+
 /** Which engines burn, and how hard, for a throttle lever at 0..1.
  *  The lever covers everything from one or three engines at their lowest to all
  *  of them, and the engine count follows it.
  *  { lit: share of each ring, thr, n, sea, vac: engines of each kind } */
 export function enginesFor(body, lever, y) {
-  if (body === 'stack') return { lit: [1, 1, 1], thr: lerp(LOWEST, 1, clamp(lever)), sea: 33, vac: 0, n: 33 };
+  const { booster, sea, vac } = RINGS;
+  const all = sum(booster);
+  if (body === 'stack') return { lit: booster.map(() => 1), thr: lerp(LOWEST, 1, clamp(lever)), sea: all, vac: 0, n: all };
   if (body === 'ship') {
-    if (y > 40000) return { lit: [1, 1], thr: lerp(LOWEST, 1, clamp(lever)), sea: 3, vac: 3, n: 6 };
-    const want = LOWEST * (3 / LOWEST) ** clamp(lever);
-    const n = want <= 1 ? 1 : want <= 2 ? 2 : 3;
-    return { lit: [n / 3, 0], thr: clamp(want / n, LOWEST, 1), sea: n, vac: 0, n };
+    const most = sum(sea);
+    if (y > 40000) return { lit: vac ? [...sea.map(() => 1), 1] : sea.map(() => 1), thr: lerp(LOWEST, 1, clamp(lever)), sea: most, vac, n: most + vac };
+    const want = LOWEST * (Math.min(most, RINGS.land) / LOWEST) ** clamp(lever);
+    const n = Math.max(Math.ceil(want - 1e-9), 1);
+    return { lit: vac ? [...filled(sea, n), 0] : filled(sea, n), thr: clamp(want / n, LOWEST, 1), sea: n, vac: 0, n };
   }
-  const most = y > 40000 ? 33 : 13;
-  const low = 3 * LOWEST;
+  // three, twice as many until the middle ring burns, a few more, all that steer, or everything
+  const [a, b] = booster;
+  const most = y > 40000 ? all : a + b;
+  const steps = [3, 6, 12].filter((k) => k < a).concat(a, a + Math.round(0.2 * b), a + b);
+  const low = Math.min(a, 3) * LOWEST;
   const want = low * (most / low) ** clamp(lever);
-  const n = want <= 3 ? 3 : want <= 5 ? 5 : want <= 13 ? 13 : 33;
-  return { lit: [1, n === 3 ? 0 : n === 5 ? 0.2 : 1, n === 33 ? 1 : 0], thr: clamp(want / n, LOWEST, 1), sea: n, vac: 0, n };
+  const n = steps.find((k) => want <= k) ?? all;
+  return { lit: filled(booster, n), thr: clamp(want / n, LOWEST, 1), sea: n, vac: 0, n };
 }
 
 /** The engines of a vehicle in flight: as above, eased off to spare the hull. */
@@ -98,7 +121,7 @@ export function leverFor(body, thrust, y) {
 }
 export function thrustOf(e, y) {
   const air = airShare(y);
-  return e.thr * (e.sea * lerp(SEA_ENGINE.vac, SEA_ENGINE.sl, air) + e.vac * lerp(VAC_ENGINE.vac, VAC_ENGINE.sl, air));
+  return push * e.thr * (e.sea * lerp(SEA_ENGINE.vac, SEA_ENGINE.sl, air) + e.vac * lerp(VAC_ENGINE.vac, VAC_ENGINE.sl, air));
 }
 
 /** Direction of the nose. */
@@ -149,7 +172,7 @@ export function turnPower(s) {
   let a = b.rcs + (b.fins * airOn(s).q) / 1000;
   if (s.lit) {
     const e = enginesOf(s);
-    const steering = thrustOf({ ...e, sea: Math.min(e.sea, 13), vac: 0 }, s.y);
+    const steering = thrustOf({ ...e, sea: Math.min(e.sea, s.body === 'ship' ? e.sea : RINGS.booster[0] + RINGS.booster[1]), vac: 0 }, s.y);
     a += (steering * Math.sin(GIMBAL) * b.cg) / ((massOf(s) * b.length ** 2) / 12) / D2R;
   }
   return Math.min(a, 60);
@@ -201,7 +224,7 @@ export function step(s, cmd, dt) {
   n.q = air.q;
   n.load = air.load;
   n.gforce = Math.hypot(F * nose[0] + air.force[0], F * nose[1] + air.force[1], F * nose[2] + air.force[2]) / m / G0;
-  const flow = n.spool * e.thr * (e.sea * SEA_ENGINE.flow + e.vac * VAC_ENGINE.flow);
+  const flow = push * n.spool * e.thr * (e.sea * SEA_ENGINE.flow + e.vac * VAC_ENGINE.flow);
   n[tank] = Math.max(n[tank] - (flow * dt) / (s.body === 'ship' ? SHIP.prop : BOOSTER.prop), 0);
   return n;
 }

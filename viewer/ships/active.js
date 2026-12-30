@@ -6,7 +6,7 @@ import { fitFlight } from '../flight.js';
 export let SHIP;
 export function setShip(id) {
   SHIP = shipById(id);
-  if (SHIP.group === 'stack') fitFlight(SHIP.body);
+  if (SHIP.body.booster) fitFlight(SHIP.body);
   return SHIP;
 }
 setShip('v3');

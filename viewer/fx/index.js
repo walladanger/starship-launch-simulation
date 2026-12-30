@@ -11,7 +11,7 @@ import { buildWater, waterRows } from './water.js';
 
 const NOZZLE = { sea: 0.62, vac: 1.15 }; // exit radius, metres
 /** Engine rings as the catalogue has them -> [count, ring radius, start angle, nozzle exit radius] */
-const plumeRings = (stage) => stage.engines.map(([n, r, a, kind]) => [n, r, a, NOZZLE[kind]]);
+const plumeRings = (stage) => stage.engines.map(([n, r, a, kind, steers]) => Object.assign([n, r, a, NOZZLE[kind]], { steers }));
 
 /** Outline of the ship for the air that streams round it: hull, and the pair of
  *  flaps at each end as [x, y, half width, half height] in the ship's own frame. */
@@ -75,8 +75,7 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
     rings.forEach((r, k) => {
       const a = r[0] * r[3] * r[3] * lit[k];
       area += a;
-      const steers = k === 0 || (k === 1 && rings.length === 3); // inner engines gimbal
-      if (steers) { gx += a * gim[0]; gz += a * gim[1]; }
+      if (r.steers) { gx += a * gim[0]; gz += a * gim[1]; }
       if (lit[k] > 0.05) reach = Math.max(reach, r[1] + r[3]);
       P.ring[k].set(...r);
       P.lit.setComponent(k, lit[k]);
@@ -98,6 +97,7 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
     const cellBig = jet.cell * deq * 0.62; // merged jet is part-mixed, so shorter than ideal
     const lit3 = rings.reduce((a, r, k) => a + r[0] * lit[k], 0);
     P.c.x = Math.min(Math.max((8 - lit3) / 4, 0), 1) * (rings.length === 3 || air > 0.5 ? 1 : 0.4);
+    P.c.y = rings[1]?.steers ? 1 : 0;
     P.lit.w = Math.min(1, 0.25 + 0.75 * share) * Math.min(1, share * 4);
     P.a.set(len, thr, jet.expansion, air);
     const bound = reach * jet.expansion * 1.25 + 0.12 * len + Math.hypot(gx, gz) * len + 2 + 0.55 * len * Math.pow(1 - air, 6);

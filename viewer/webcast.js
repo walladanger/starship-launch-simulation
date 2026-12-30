@@ -31,6 +31,12 @@ const RINGS = {
   booster: [[3, 9, 5.6, 90], [10, 27, 5.6, 90], [20, 46, 5.6, 81]],
   ship: [[3, 14, 9, 90], [3, 38, 14, 30]],
 };
+/** The same for any other layout: true to scale, in a circle of radius 60. */
+function dotsOf(stage) {
+  const size = (r) => (r[3] === 'vac' ? 1.15 : 0.62);
+  const k = 54 / Math.max(...stage.engines.map((r) => r[1] + size(r)));
+  return stage.engines.map((r) => [r[0], r[1] * k, Math.max(size(r) * k, 2.4), 90 - (r[2] * 180) / Math.PI]);
+}
 
 const clamp01 = (v) => Math.min(Math.max(v, 0), 1);
 
@@ -57,7 +63,8 @@ function text(parent, x, y, size, opts = {}) {
 
 const altText = (km) => (km < 9.95 ? Math.max(km, 0).toFixed(1) : String(Math.round(km)));
 
-export function createWebcast(parent, events) {
+/** stages: { booster, ship } of a vehicle with other engines than Starship's. */
+export function createWebcast(parent, events, { stages = null, names = {} } = {}) {
   if (!document.getElementById('webcastFont')) {
     const style = document.createElement('style');
     style.id = 'webcastFont';
@@ -85,14 +92,14 @@ export function createWebcast(parent, events) {
     const vx = mirrored ? -22 : 524;
 
     el('circle', { cx, cy: 248, r: 60, fill: '#fff', 'fill-opacity': 0.05, stroke: '#fff', 'stroke-opacity': 0.4, 'stroke-width': 1.5 }, g);
-    for (const [n, r, size, start] of RINGS[kind]) {
+    for (const [n, r, size, start] of stages?.[kind] ? dotsOf(stages[kind]) : RINGS[kind]) {
       for (let i = 0; i < n; i++) {
         const a = ((start + (i * 360) / n) * Math.PI) / 180;
         p.dots.push(el('circle', { cx: cx + r * Math.cos(a), cy: 248 - r * Math.sin(a), r: size - 1.3, stroke: '#fff', 'stroke-width': 1.2 }, g));
       }
     }
 
-    text(g, tx, 204, 15, { bold: true, track: 2.4, text: kind === 'ship' ? 'STARSHIP' : 'SUPER HEAVY' });
+    text(g, tx, 204, 15, { bold: true, track: 2.4, text: names[kind] || (kind === 'ship' ? 'STARSHIP' : 'SUPER HEAVY') });
     p.engines = text(g, tx + 298, 204, 14, { anchor: 'end', track: 1, dim: 0.7 });
     text(g, tx, 243, 14, { track: 1.6, dim: 0.7, text: 'SPEED' });
     p.speed = text(g, tx + 143, 245, 30, { bold: true, anchor: 'end' });

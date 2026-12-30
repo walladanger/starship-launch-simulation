@@ -222,7 +222,7 @@ vec3 plumeField(Plume P, vec3 p, out float sigma) {
     for (int k = 0; k < 3; k++) {
       if (P.lit[k] < 0.01 || P.ring[k].x < 0.5) continue;
       float d = 1e3, power = P.lit[k];
-      if (k == 0) {
+      if (k == 0 && P.ring[0].x > 2.5 && P.ring[0].x < 3.5) {
         // the middle engines steer separately: the nearest jet counts
         for (int i = 0; i < 3; i++) {
           float at = P.ring[0].z + TAU / 3.0 * float(i);
@@ -230,9 +230,14 @@ vec3 plumeField(Plume P, vec3 p, out float sigma) {
           if (P.eng[i].z > 0.01 && di < d) { d = di; power = P.eng[i].z; }
         }
       } else {
-        vec2 q = p.xz - (k == 1 && P.ring[2].x > 0.5 ? P.gim.xy : P.gim.zw * 0.4) * s - sway;
+        vec2 q = p.xz - (k == 0 || (k == 1 && P.c.y > 0.5) ? P.gim.xy : P.gim.zw * 0.4) * s - sway;
         float sec = TAU / P.ring[k].x;
-        float a = mod(atan(q.x, q.y) - P.ring[k].z + 0.5 * sec, sec) - 0.5 * sec;
+        float turn = atan(q.x, q.y) - P.ring[k].z + 0.5 * sec;
+        float a = mod(turn, sec) - 0.5 * sec;
+        // with a share of the ring burning, those engines are spread evenly round it
+        float i = floor(mod(turn, TAU) / sec + 0.001), some = P.lit[k];
+        if (some < 0.99) power = floor((i + 1.0) * some + 0.01) > floor(i * some + 0.01) ? 1.0 : 0.0;
+        if (power < 0.01) continue;
         float r = length(q);
         d = length(vec2(r * cos(a) - P.ring[k].y, r * sin(a)));
       }

@@ -7,27 +7,28 @@
  */
 import { FLIGHT15 } from './flights/flight15.js';
 import { boosterEngines as startUp } from './fx/launchState.js';
-import { takeOver, MISSIONS } from './pilot/pilot.js';
+import { takeOver, MISSIONS, STAND_MISSIONS } from './pilot/pilot.js';
 import { fitBodies } from './pilot/physics.js';
-import { stackingAt, fitArms } from './arms.js';
+import { stackingAt, fitArms, setArms, STACK_END } from './arms.js';
 import { BARGE } from './ocean/seastate.js';
 
 /** The two endings: the ship on the barge, or both vehicles in the towers' arms. */
-export const LANDINGS = [
+const LANDINGS = [
   { id: 'barge', name: 'Barge landing' },
   { id: 'tower', name: 'Double tower catch' },
 ];
 const PERCH = 27; // the booster's base when it hangs from the arms
+export const landings = () => (BODY?.stand ? LANDINGS.slice(0, 1) : LANDINGS);
 const PLANS = { barge: { ...FLIGHT15, perch: PERCH }, tower: { ...FLIGHT15, ...FLIGHT15.tower, perch: PERCH } };
 // these change with the ending; importers always see the current value
 export let landing = 'barge';
 export let FLIGHT = PLANS.barge;
 export let T_END = lastOf(FLIGHT.warp);
-export const T_START = FLIGHT.warp[0][0];
+export let T_START = FLIGHT.warp[0][0];
 function lastOf(table) { return table[table.length - 1][0]; }
 /** Pick the ending. Returns false when it is not one we know. */
 export function setLanding(id) {
-  if (!Object.hasOwn(PLANS, id)) return false;
+  if (!Object.hasOwn(PLANS, id) || (BODY?.stand && id === 'tower')) return false;
   landing = id;
   FLIGHT = PLANS[id];
   T_END = lastOf(FLIGHT.warp);
@@ -39,14 +40,28 @@ export let STACK = 71; // the ship's base above the booster's
  * little higher or lower. */
 const HANG = FLIGHT15.tower.hang;
 let boosterRise = 0;
-export function fitFlight({ booster, ship, pins, grip }) {
+/** Take off and land as this vehicle: `body` as in ships/catalogue.js. */
+export let BODY = null;
+/** The three known versions are all about this tall; the cameras stand back by as much as another is taller. */
+export let SCALE = 1;
+let midBooster = 32;
+let midShip = 22;
+export function fitFlight(body) {
+  const { booster, ship, pins, grip = 34.6, stand } = body;
+  BODY = body;
   STACK = booster.height;
-  boosterRise = 67.4 - pins;
+  SCALE = Math.max((booster.height + ship.height) / 124.4, 1);
+  midBooster = 0.45 * booster.height;
+  midShip = 0.44 * ship.height;
+  boosterRise = stand ? D.booster.alt[0] - PERCH : 67.4 - pins; // back on its stand, or by its pins in the arms
+  if (stand) setLanding('barge');
+  T_START = stand ? STACK_END : PLANS.barge.warp[0][0]; // no arms to stack it with
+  setArms(!stand);
   const hang = HANG + 34.6 - grip;
   PLANS.tower.hang = hang;
   for (const p of Object.values(PLANS)) p.perch = PERCH + boosterRise;
   fitArms(hang, D.booster.alt[0] + STACK);
-  fitBodies(booster, ship);
+  fitBodies(body);
 }
 
 const D2R = Math.PI / 180;
@@ -122,6 +137,9 @@ function aboutMiddle(x, alt, mid, pitch, ref) {
  *  so that both vehicles come home together. */
 const boosterClock = (t) => (FLIGHT.boosterClock && t > T_START ? curve(FLIGHT.boosterClock, t) : showClock(t));
 
+/** Engines burning, from the lit share of each ring. */
+const running = (stage, lit, counts) => Math.round((stage ? stage.engines.map((r) => r[0]) : counts).reduce((n, c, k) => n + c * (lit[k] || 0), 0));
+
 function showBooster(t) {
   const c = boosterClock(t);
   let x = c < 0 ? 0 : series(D.booster.x, c);
@@ -131,7 +149,7 @@ function showBooster(t) {
   else {
     const p0 = D.climbPitch[SEP];
     pitch = curve([[SEP, p0], ...FLIGHT.boosterPitch], c);
-    [x, alt] = aboutMiddle(x, alt, 32, pitch, p0 * (1 - smooth(clamp((c - SEP) / 40))));
+    [x, alt] = aboutMiddle(x, alt, midBooster, pitch, p0 * (1 - smooth(clamp((c - SEP) / 40))));
   }
   alt += boosterRise * smooth(clamp((c - 300) / 60));
   const e = step(FLIGHT.boosterEngines, c);
@@ -140,7 +158,7 @@ function showBooster(t) {
   return {
     east: x, alt, pitch, thr, lit, mt: c, down: x,
     kmh: c <= 0 || c >= FLIGHT.catch ? 0 : Math.max(series(D.booster.kmh, c), 0),
-    engines: thr ? Math.round(3 * lit[0] + 10 * lit[1] + 20 * lit[2]) : 0,
+    engines: thr ? running(BODY?.booster, lit, [3, 10, 20]) : 0,
     tank: curve(FLIGHT.boosterTanks, c),
     hover: thr ? smooth(clamp((c - 382) / 6)) : 0, // how much its engines trim one by one
   };
@@ -197,7 +215,7 @@ function showShip(t) {
   const e = step(FLIGHT.shipEngines, c);
   const lit = e ? e.slice(1, 3) : [0, 0];
   const thr = e ? e[3] : 0;
-  const out = { thr, lit, mt: c, engines: thr ? Math.round(3 * lit[0] + 3 * lit[1]) : 0, tank: curve(FLIGHT.shipTanks, c), heat: 0, hover: 0, z: 0, lean: 0 };
+  const out = { thr, lit, mt: c, engines: thr ? running(BODY?.ship, lit, [3, 3]) : 0, tank: curve(FLIGHT.shipTanks, c), heat: 0, hover: 0, z: 0, lean: 0 };
   if (c <= SEP) {
     // rides the booster's nose
     const b = showBooster(t);
@@ -251,7 +269,7 @@ function showShip(t) {
       pitch += px;
       lean = pz;
       // off the pad's axis only while it is high enough for nobody to see it move
-      across = (FLIGHT.across + dz) * smooth(clamp((s - 400) / 600)) - 22 * Math.sin(lean * D2R);
+      across = (FLIGHT.across + dz) * smooth(clamp((s - 400) / 600)) - midShip * Math.sin(lean * D2R);
       if (s > FLIGHT.hover[0][0]) {
         const v = [approach(s + 0.1), approach(s - 0.1)];
         kmh = 18 * Math.hypot(v[0][0] - v[1][0], v[0][1] - v[1][1], heightOver(s + 0.1, table) - heightOver(s - 0.1, table));
@@ -260,7 +278,7 @@ function showShip(t) {
     }
     alt += FLIGHT.hang * smooth(clamp(s / 600));
   }
-  const [x, y] = aboutMiddle(squeeze(down + slide), alt, 22, pitch, 0);
+  const [x, y] = aboutMiddle(squeeze(down + slide), alt, midShip, pitch, 0);
   return Object.assign(out, {
     east: x, down: down + ROUND, alt: Math.max(y, 0), pitch, kmh: Math.max(kmh, 0), heat: curve(FLIGHT.heat, s), landed: c >= FLIGHT.touchdown,
     z: across, lean, // metres south of the pad's axis, and the tilt that way
@@ -269,13 +287,13 @@ function showShip(t) {
 
 /* ------------------------------------------------------ flying it yourself
  * While someone flies, their log answers instead of the film: see viewer/pilot. */
-export { MISSIONS };
+export const missions = () => (BODY?.stand ? STAND_MISSIONS : MISSIONS);
 export let flown = null;
 /** from: { t, keep, who }. Returns the flight in progress (pilot/pilot.js). */
 export function startFlying(from) {
   flown = null;
   flown = takeOver({
-    FLIGHT, clockAt: showClock, boosterAt: showBooster, shipAt: showShip, squeeze,
+    FLIGHT, stand: BODY?.stand, clockAt: showClock, boosterAt: showBooster, shipAt: showShip, squeeze,
     deck: [BARGE.halfL - 4, BARGE.halfB - 4],
     towers: [[-30.5, 9.5], [-376.3, -18]], // the two towers' columns (viewer/assets/site/structures.json)
   }, { ...from, home: landing === 'tower' ? 'arms' : 'barge' });

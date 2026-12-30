@@ -24,7 +24,10 @@ const ss = (a, b, x) => { const u = clamp01((x - a) / (b - a)); return u * u * (
 const HIGH = [8000, 13000]; // camera heights where the sea hands over to the planet
 const NOWHERE = { alt: 1e6, thr: 0, east: 0 };
 
-export function createOcean({ renderer, scene, sunDir, rng, sky = null, shipAt = () => NOWHERE, touchdown = Infinity, away = () => false }) {
+export function createOcean({ renderer, scene, sunDir, rng, sky = null, shipAt = () => NOWHERE, touchdown = Infinity, away = () => false, radius = 4.5, foot = 0 }) {
+  // a ship without legs of its own gets a set in its own size
+  const wide = radius / 4.5;
+  const leg = foot || LEG * wide;
   const group = new THREE.Group();
   group.name = 'Ocean';
   scene.add(group);
@@ -83,12 +86,13 @@ export function createOcean({ renderer, scene, sunDir, rng, sky = null, shipAt =
    *  s is the flight's own state: alt runs down to 0 at touchdown. */
   function land(ship, s, t) {
     if (!legs.group.parent) ship.add(legs.group);
-    legs.group.visible = !away();
-    if (away()) return;
+    legs.group.scale.setScalar(wide);
+    if (away()) { legs.group.visible = false; return; }
     // someone flying it lands when and where they land: no help onto the middle
     legs.set(s.flown ? ss(520, 260, s.alt) : ss(touchdown - 11, touchdown - 7.5, t));
     if ((!s.flown && t < touchdown - 60) || s.alt > 60) return;
-    const p = deckPoint(bargePose(clock(t)), LEG);
+    if (foot) legs.group.visible = false;
+    const p = deckPoint(bargePose(clock(t)), leg);
     const u = 1 - ss(0, 60, s.alt);
     if (!s.flown) {
       ship.position.x += (p.x - ship.position.x) * u;

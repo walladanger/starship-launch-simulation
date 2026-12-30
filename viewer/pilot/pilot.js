@@ -26,6 +26,9 @@ export const MISSIONS = [
   { id: 'arms', name: 'Fly the ship into the arms', t: 678, landing: 'tower', goal: 'Flip the ship upright and stop it between the arms.' },
 ];
 
+/** The same for a vehicle that uses a stand instead of the tower. */
+export const STAND_MISSIONS = MISSIONS.filter((m) => m.id !== 'arms').map((m) => (m.id !== 'catch' ? m : { ...m, name: 'Fly the booster back to its stand', goal: 'Bring the booster down on the stand it left from.' }));
+
 /** Limits for a good landing: metres off to the side, m/s, degrees. */
 export const LIMITS = { catch: { off: 4.5, fall: 4.5, drift: 3, lean: 6 }, deck: { fall: 7, drift: 4, lean: 9 } };
 
@@ -99,8 +102,8 @@ export function takeOver(show, { t: t0, keep = 'ship', who = null, home = 'barge
         if (y <= ty - 4 && Math.abs(x - tx) < 3000) return lost('Missed the barge');
       } else if (s.vy <= 0 && y <= ty && y > ty - 6) {
         const L = LIMITS.catch;
-        if (off <= L.off && -s.vy <= L.fall && drift <= L.drift && lean <= L.lean) return { kind: 'caught', text: 'Caught by the tower', off, fall: -s.vy };
-      } else if (y <= ty - 6 && y > 8 && off < 16) return lost(off > LIMITS.catch.off ? 'Missed the arms' : 'Too fast for the arms');
+        if (off <= L.off && -s.vy <= L.fall && drift <= L.drift && lean <= L.lean) return { kind: 'caught', text: show.stand ? 'Back on its stand' : 'Caught by the tower', off, fall: -s.vy };
+      } else if (y <= ty - 6 && y > 8 && off < 16) return lost(show.stand ? (off > LIMITS.catch.off ? 'Missed the stand' : 'Too fast for the stand') : off > LIMITS.catch.off ? 'Missed the arms' : 'Too fast for the arms');
     }
     // the ground, and whichever end of the vehicle reaches it first
     const top = y + BODY[s.body].length * Math.cos(s.pitch * D2R) * Math.cos(s.side * D2R);
