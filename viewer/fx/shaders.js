@@ -96,9 +96,14 @@ float cloudShape(vec3 p, out float rr) {
   float prof = mix(1.0 - 0.45 * rr * rr, 0.12 + 0.98 * out1 * sqrt(out1), bowl);
   float tprof = mix((1.0 - 0.55 * rr) * smoothstep(0.02, 0.24, rr), 0.60 * out1 * out1, bowl);
   float mid = max(uCloudB.w, 0.0) * exp(-rr * rr * 9.0);
+  // At the flame diverter the jet keeps the smoke down on the deck, so the fire
+  // running out both ways stays in sight between the walls. In metres, because
+  // the opening belongs to the pad and does not grow with the cloud.
+  float reach = min(uCloud.x * 0.40, 95.0);
+  float keep = mix(1.0, 0.05 + 0.95 * smoothstep(0.22, 1.0, r / reach) * mix(0.22, 1.0, way), bowl);
   // open air above anything the cloud can reach here: skip the costly part.
   // The offset of 10 marks this answer as a safe distance for the march.
-  float Hm = uCloud.y * (0.88 * prof + 1.15 * tprof + 1.2 * mid + 0.20);
+  float Hm = uCloud.y * keep * (0.88 * prof + 1.15 * tprof + 1.2 * mid + 0.20);
   float over = max((p.y - Hm) / 26.0, (rr - 1.15) * R / 34.0);
   wayOff = over;
   if (over > 0.5) return -10.0 - over;
@@ -113,7 +118,7 @@ float cloudShape(vec3 p, out float rr) {
   float boil = texture(uNoise, vec3(tq / 470.0, 0.21 + uTime * 0.004)).b * 0.8
              + texture(uNoise, vec3(tq / 210.0, 0.63 + uTime * 0.007)).b * 0.2;
   float tower = smoothstep(0.44, 0.74, boil);
-  float H = uCloud.y * ((0.46 + 0.42 * boil) * prof + 1.15 * tower * tprof + mid * (0.80 + 0.4 * boil)
+  float H = uCloud.y * keep * ((0.46 + 0.42 * boil) * prof + 1.15 * tower * tprof + mid * (0.80 + 0.4 * boil)
           + 0.20 * exp(-pow((rr - 0.76) / 0.16, 2.0)));
   float side = (1.0 - rr) * min(R, 150.0) / 34.0;
   float top = (1.0 - p.y / H) * H / 26.0;
@@ -683,7 +688,7 @@ void main() {
       float heat, f = blastFire(p, heat);
       if (f > 0.0) {
         // dense enough to hide what is behind it, so its folds stay visible
-        src += mix(mix(uEdge, uAfter, sat(heat * 1.9)), uCore, sat(heat * 1.3 - 0.45)) * f * 0.34 * uTuneD.x;
+        src += mix(mix(uEdge, uAfter, sat(heat * 1.5)), uCore, sat(heat * 1.3 - 0.62)) * f * 0.34 * uTuneD.x;
         sig += f * 0.07;
       }
       srcHeld = src - em; sigHeld = sig - sigFlame;
