@@ -314,24 +314,26 @@ uniform mat3 uQRot;  // world -> ship
 uniform vec3 uQCam;  // camera in the ship frame
 uniform vec3 uQDir;  // where the air is going, ship frame
 uniform vec4 uQ;     // heat, seconds, wake length, flow speed
+uniform vec3 uHull;  // radius, height where the nose begins, height of the tip
+uniform vec4 uFlapA, uFlapF; // flaps aft and forward: middle x, y, half width, half height
 
-float hullR(float y) { float k = max(y - 35.0, 0.0) / 15.4; return 4.5 * sqrt(max(1.0 - pow(k, 1.75), 0.0)); }
+float hullR(float y) { float k = max(y - uHull.y, 0.0) / (uHull.z - uHull.y); return uHull.x * sqrt(max(1.0 - pow(k, 1.75), 0.0)); }
 float box2(vec2 p, vec2 b) { vec2 d = abs(p) - b; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }
 float smin(float a, float b, float k) { float h = max(k - abs(a - b), 0.0) / k; return min(a, b) - h * h * k * 0.25; }
 // outline of the ship as the oncoming air sees it
 float outline(vec2 q) {
   float x = abs(q.x);
-  float h = max(x - hullR(q.y), max(-q.y, q.y - 50.3));
-  float f = min(box2(vec2(x - 6.4, q.y - 7.2), vec2(2.0, 2.7)), box2(vec2(x - 6.1, q.y - 36.6), vec2(1.7, 2.1)));
+  float h = max(x - hullR(q.y), max(-q.y, q.y - uHull.z));
+  float f = min(box2(vec2(x, q.y) - uFlapA.xy, uFlapA.zw), box2(vec2(x, q.y) - uFlapF.xy, uFlapF.zw));
   return smin(h, f, 1.2);
 }
 // distance to the hull and flaps themselves
 float shipDist(vec3 p) {
-  float y = clamp(p.y, 0.0, 50.2);
+  float y = clamp(p.y, 0.0, uHull.z - 0.1);
   float h = length(vec2(max(length(p.xz) - hullR(y), 0.0), p.y - y));
   vec3 a = vec3(abs(p.x), p.y, p.z);
-  vec3 f1 = max(abs(a - vec3(6.4, 7.2, 0.0)) - vec3(2.1, 2.7, 0.15), 0.0);
-  vec3 f2 = max(abs(a - vec3(6.1, 36.6, 0.0)) - vec3(1.8, 2.1, 0.15), 0.0);
+  vec3 f1 = max(abs(a - vec3(uFlapA.xy, 0.0)) - vec3(uFlapA.zw, 0.15), 0.0);
+  vec3 f2 = max(abs(a - vec3(uFlapF.xy, 0.0)) - vec3(uFlapF.zw, 0.15), 0.0);
   return smin(h, min(length(f1), length(f2)), 1.0);
 }
 vec3 hotColor(float k) { // 1 = just shocked, 0 = nearly gone
@@ -348,7 +350,7 @@ vec3 plasmaField(vec3 p) {
   vec3 em = vec3(0.0);
 
   // squeezed layer on everything facing the wind, thinnest at the middle
-  float y = clamp(p.y, 0.0, 50.0);
+  float y = clamp(p.y, 0.0, uHull.z - 0.3);
   float face = smoothstep(-0.30, 0.75, p.z / max(length(vec2(p.xz)), 0.5));
   float thick = 0.55 + 0.9 * (1.0 - face);
   float curl = texture(uNoise, vec3(q / 11.0, sec * 0.9)).b;

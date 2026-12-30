@@ -43,19 +43,26 @@ export const armsAt = (t) => ({ lift: moves(LIFT, t), left: moves(LEFT, t), righ
  * as the launch expects it. */
 const TOWER = [-30.5, 9.5]; // Tower 1, which faces the pad at 0, 0
 const HINGE = [5.5282, 10.2452]; // of the arms, in the tower's own axes (tower.bin)
-const GRIP = 59.6; // the ship's base when it hangs in arms at catch height
-const SEAT = 89; // and when it stands on the booster
+let GRIP = 59.6; // the ship's base when it hangs in arms at catch height
+let SEAT = 89.2; // and when it stands on the booster
 const FACES = Math.atan2(-TOWER[0], -TOWER[1]);
 const REACH = Math.hypot(...TOWER) - HINGE[1]; // hinges to the middle of the vehicle
 
 export const STACK_FROM = -52; // show time
 export const STACK_SET = -23; // the ship stands on the booster
 export const STACK_END = -12;
-const HEIGHT = [[STACK_FROM, 6], [-50.5, 6], [-34, 94], [-28, 94], [STACK_SET, SEAT]];
+let HEIGHT;
 const ASIDE = [[-34, 0.9], [-28, 0]]; // radians the ship is swung away from the pad
 const LET_GO = [[STACK_SET + 0.5, 0], [-20, 0.3]];
-const DOWN = [[-19.8, GRIP - SEAT], [-13.5, 0]]; // metres below catch height
+let DOWN; // metres below catch height
 const PLUG = [[-17, 1], [-12.8, 0]]; // the quick-disconnect arm comes in last
+/** Work with another vehicle: where the ship's base hangs, and where it stands. */
+export function fitArms(grip, seat) {
+  [GRIP, SEAT] = [grip, seat];
+  HEIGHT = [[STACK_FROM, 6], [-50.5, 6], [-34, SEAT + 5], [-28, SEAT + 5], [STACK_SET, SEAT]];
+  DOWN = [[-19.8, GRIP - SEAT], [-13.5, 0]];
+}
+fitArms(GRIP, SEAT);
 
 /** { x, z, base, turn: of the ship; left, right, down, qd: of the tower } at
  *  show time t, or null once the countdown has begun. */

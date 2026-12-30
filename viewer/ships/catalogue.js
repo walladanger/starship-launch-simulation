@@ -5,6 +5,8 @@
  * est: true marks a number worked out here because nobody has published one.
  * body: metres and kilograms. engines: [count, ring radius, start angle, type,
  * steers], from the middle outwards, at most three rings per stage.
+ * nose: height at which the ship's hull starts to taper, if not 1.4 diameters below the tip.
+ * pins, grip: height of the points the tower arms hold the booster and the ship by.
  * can: what the app offers for this ship today: 'look' | 'watch' | 'fly'.
  */
 const A = Math.PI / 2;
@@ -80,7 +82,7 @@ export const SHIPS = [
       'It also carries what earlier ships could not use: docking ports and pipes for refuelling in orbit, which flights to the Moon and Mars depend on.',
     ],
     sources: [SPACEX, LAUNCHES, BOOSTER, CRAFT],
-    body: { dia: 9, look: 'v3', booster: { height: 72.3, dry: 280e3, prop: 3650e3, engines: R33 }, ship: { height: 52.1, dry: 165e3, prop: 1600e3, engines: R6 } },
+    body: { dia: 9, look: 'v3', pins: 67, grip: 38.2, booster: { height: 72.3, dry: 280e3, prop: 3650e3, engines: R33 }, ship: { height: 52.1, dry: 165e3, prop: 1600e3, engines: R6 } },
   },
   {
     id: 'v2', name: 'Starship V2', group: 'stack', tag: 'Retired', status: 'Flew in 2025', can: ['look', 'watch', 'fly'],
@@ -108,7 +110,7 @@ export const SHIPS = [
       'Sources disagree about its height. This page adds the published lengths of the two stages.',
     ],
     sources: [LAUNCHES, CRAFT, BOOSTER],
-    body: { dia: 9, look: 'v2', booster: { height: 71, dry: 275e3, prop: 3400e3, engines: R33 }, ship: { height: 52.1, dry: 85e3, prop: 1500e3, engines: R6 } },
+    body: { dia: 9, look: 'v2', pins: 67.4, grip: 38.2, booster: { height: 71, dry: 275e3, prop: 3400e3, engines: R33 }, ship: { height: 52.1, dry: 85e3, prop: 1500e3, engines: R6 } },
   },
   {
     id: 'v1', name: 'Starship V1', group: 'stack', tag: 'Retired', status: 'Flew from 2023 to 2024', can: ['look', 'watch', 'fly'],
@@ -136,7 +138,7 @@ export const SHIPS = [
       'After Flight 1 a steel plate that sprays water upwards was put under the pad. It has protected every launch since.',
     ],
     sources: [LAUNCHES, CRAFT, BOOSTER, FAA],
-    body: { dia: 9, look: 'v1', booster: { height: 71, dry: 275e3, prop: 3400e3, engines: R33 }, ship: { height: 50.3, dry: 100e3, prop: 1200e3, engines: R6 } },
+    body: { dia: 9, look: 'v1', nose: 35.7, pins: 67.4, grip: 34.6, booster: { height: 71, dry: 275e3, prop: 3400e3, engines: R33 }, ship: { height: 50.3, dry: 100e3, prop: 1200e3, engines: R6 } },
   },
   {
     id: 'starhopper', name: 'Starhopper', group: 'proto', tag: 'The first hopper', status: 'Flew in 2019, now a monument', can: [],

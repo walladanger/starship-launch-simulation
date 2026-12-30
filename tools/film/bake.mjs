@@ -13,7 +13,7 @@ const PIECE = 48 * 1024 * 1024; // a multiple of 3, so the pieces join up
 const film = async (v) => { await v.go; await v.ready(); await v.page.evaluate(() => { BRAIN.anim.play(); BRAIN.anim.pause(); BRAIN.anim.showGraphics(false); }); };
 
 export async function exportScene(html, file, { software }) {
-  const v = await openViewer(html, 'export=glb', { width: 320, height: 240, software });
+  const v = await openViewer(html, 'export=glb&ship=v1', { width: 320, height: 240, software });
   try {
     const saved = await v.page.waitForEvent('download', { timeout: 600000 });
     await saved.saveAs(`${file}.part`);

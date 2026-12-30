@@ -77,6 +77,7 @@ export class VolumetricPass extends Pass {
     this.u = share || {
       ...field,
       uFrame: { value: 0 },
+      uHull: { value: new THREE.Vector3(4.5, 35.7, 50.3) }, uFlapA: { value: v4() }, uFlapF: { value: v4() },
       uQ: { value: v4() }, uQRot: { value: new THREE.Matrix3() }, uQDir: { value: new THREE.Vector3(0, 0, -1) }, uQCam: { value: new THREE.Vector3() },
       tDepth: { value: null }, uCam: { value: new THREE.Vector3() },
       uCx: { value: new THREE.Vector3() }, uCy: { value: new THREE.Vector3() }, uCz: { value: new THREE.Vector3() },

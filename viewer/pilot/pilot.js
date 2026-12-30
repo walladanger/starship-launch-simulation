@@ -60,7 +60,7 @@ export function takeOver(show, { t: t0, keep = 'ship', who = null, home = 'barge
   let log = [begin()];
   let burst = null;
   const last = () => log[log.length - 1];
-  const T = { barge: [FLIGHT.downrange, 0, 0], arms: [FLIGHT.downrange, FLIGHT.hang || 0, FLIGHT.across || 0], catch: [0, 27, 0] };
+  const T = { barge: [FLIGHT.downrange, 0, 0], arms: [FLIGHT.downrange, FLIGHT.hang || 0, FLIGHT.across || 0], catch: [0, FLIGHT.perch, 0] };
   const siteOf = (b) => (b === 'booster' ? 'catch' : home);
   const REF = show.boosterAt;
   const plan = (s) => (s.body === 'stack'

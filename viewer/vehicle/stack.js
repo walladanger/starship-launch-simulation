@@ -25,6 +25,7 @@ export function buildVehicle(MAT, rng, { id, body }) {
   const { booster = null, ship } = LOOKS[body.look](MAT, rng, body, id);
   ship.height = body.ship.height;
   ship.radius = body.dia / 2;
+  ship.nose = body.nose || body.ship.height - 1.4 * body.dia; // where the hull starts to taper
   ship.foot = ship.foot || 0;
   ship.group.name = 'Ship';
   if (booster) booster.group.name = 'Booster'; // Blender finds the stages by name

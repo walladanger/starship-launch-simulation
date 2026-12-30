@@ -9,11 +9,33 @@ import { bakeFields } from './bake.js';
 import { buildDebris } from './debris.js';
 import { buildWater, waterRows } from './water.js';
 
-/* [engine count, ring radius, start angle, nozzle exit radius] — matches model.js */
-const BOOSTER_RINGS = [[3, 0.98, Math.PI / 2, 0.62], [10, 2.36, 0.12, 0.62], [20, 3.44, 0.12, 0.62]];
-const SHIP_RINGS = [[3, 1.45, Math.PI / 2, 0.62], [3, 2.55, -Math.PI / 2, 1.15]];
+const NOZZLE = { sea: 0.62, vac: 1.15 }; // exit radius, metres
+/** Engine rings as the catalogue has them -> [count, ring radius, start angle, nozzle exit radius] */
+const plumeRings = (stage) => stage.engines.map(([n, r, a, kind]) => [n, r, a, NOZZLE[kind]]);
 
-export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, ship, scale, steps, propellant }) {
+/** Outline of the ship for the air that streams round it: hull, and the pair of
+ *  flaps at each end as [x, y, half width, half height] in the ship's own frame. */
+function outlineOf(ship) {
+  ship.group.updateMatrixWorld(true);
+  const inv = ship.group.matrixWorld.clone().invert();
+  const flap = (name) => {
+    const o = ship.group.getObjectByName(name);
+    if (!o) return [0, 0, 0, 0];
+    const box = new THREE.Box3();
+    const m = new THREE.Matrix4();
+    o.traverse((c) => {
+      if (!c.isMesh) return;
+      c.geometry.computeBoundingBox();
+      box.union(c.geometry.boundingBox.clone().applyMatrix4(m.multiplyMatrices(inv, c.matrixWorld)));
+    });
+    return [(box.min.x + box.max.x) / 2, (box.min.y + box.max.y) / 2, (box.max.x - box.min.x) / 2, (box.max.y - box.min.y) / 2].map((v, i) => (i ? v : Math.abs(v)));
+  };
+  return { hull: [ship.radius, ship.nose, ship.height], aft: flap('FlapAftA'), fwd: flap('FlapFwdA') };
+}
+
+export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, ship, body, scale, steps, propellant }) {
+  const BOOSTER_RINGS = plumeRings(body.booster);
+  const SHIP_RINGS = plumeRings(body.ship);
   const prop = PROPELLANTS[propellant] || PROPELLANTS.methalox;
   const field = makeFieldUniforms(makeNoise(renderer));
   const pass = new VolumetricPass(camera, field, { scale, steps });
@@ -23,6 +45,11 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
     U[u].value.setRGB(...prop[k]);
   }
   U.uProp.value.set(prop.soot, prop.afterburn, prop.diamonds, 0.15);
+
+  const o = outlineOf(ship);
+  U.uHull.value.set(...o.hull);
+  U.uFlapA.value.set(...o.aft);
+  U.uFlapF.value.set(...o.fwd);
 
   const debris = buildDebris(rng);
   scene.add(debris.group);

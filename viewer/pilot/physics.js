@@ -33,7 +33,16 @@ export const BODY = {
 };
 export const BOOSTER = { dry: 280e3, prop: 3650e3 };
 export const SHIP = { dry: 165e3, prop: 1600e3 };
-export const STACK_GAP = 71; // the ship's base above the booster's
+export let STACK_GAP = 71; // the ship's base above the booster's
+/** Fly another vehicle: stages as in ships/catalogue.js. */
+export function fitBodies(booster, ship) {
+  Object.assign(BOOSTER, { dry: booster.dry, prop: booster.prop });
+  Object.assign(SHIP, { dry: ship.dry, prop: ship.prop });
+  STACK_GAP = booster.height;
+  BODY.booster.length = booster.height;
+  BODY.ship.length = ship.height;
+  BODY.stack.length = booster.height + ship.height;
+}
 const SEA_ENGINE = { sl: 2.25e6, vac: 2.45e6, flow: 2.45e6 / (350 * G0) };
 const VAC_ENGINE = { sl: 1.6e6, vac: 2.75e6, flow: 2.75e6 / (380 * G0) };
 const PUSH_LIMIT = { stack: 2.15, ship: 3 }; // g; the engines ease off as the tanks empty

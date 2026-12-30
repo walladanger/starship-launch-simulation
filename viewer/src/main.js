@@ -17,7 +17,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 import { mulberry32, makeMaterials } from '../materials.js';
 import { buildSky, SKIES, DEFAULT_SKY } from '../sky/index.js';
-import { buildWorld, STACK_TOP, SHIP_BASE, OLM_TOP, BOOSTER_H, SHIP_H } from '../model.js';
+import { buildWorld } from '../model.js';
+import { SHIP, setShip } from '../ships/active.js';
 import { createLaunchAnim } from '../anim.js';
 import { createFireball } from '../pilot/fireball.js';
 import { groundY, setGroundCurve } from '../terrain.js';
@@ -182,6 +183,17 @@ function rideAlong() {
   if (!walk.ride) return;
   walk.pos.add(walk.ride.position).sub(walk.rideAt);
   walk.rideAt.copy(walk.ride.position);
+}
+
+/** The corner panel: name and numbers of the ship on show. */
+function shipPanel() {
+  document.querySelector('#ui h1').textContent = SHIP.name.toUpperCase();
+  document.querySelector('#ui .sub').textContent = SHIP.status;
+  document.querySelector('#ui dl').replaceChildren(...SHIP.spec.slice(0, 5).flatMap(({ label, value }) => ['dt', 'dd'].map((tag, i) => {
+    const e = document.createElement(tag);
+    e.textContent = i ? value : label;
+    return e;
+  })));
 }
 
 function showFlyHelp() {
@@ -478,6 +490,8 @@ function init() {
   scene.add(bounce);
 
   // ---------------- world
+  setShip(P.get('ship') || 'v3'); // viewer/ships/catalogue.js
+  shipPanel();
   const world = buildWorld(MAT, rng, {
     catch: P.get('catch') === '1',
     launch: P.get('launch') === '1',
@@ -494,7 +508,8 @@ function init() {
       renderer, scene, camera, sunDir,
       rng: mulberry32(33),
       booster: { group: world.booster, gimbals: world.booster.userData.gimbals },
-      ship: { group: world.ship.group, gimbals: world.ship.gimbals },
+      ship: world.ship,
+      body: SHIP.body,
       scale: Q.smoke, // share of screen resolution: 1 = sharpest
       steps: Q.smokeSteps,
       propellant: P.get('prop') || 'methalox', // methalox | kerolox | hydrolox

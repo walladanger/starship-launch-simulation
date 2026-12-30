@@ -8,7 +8,8 @@
 import { FLIGHT15 } from './flights/flight15.js';
 import { boosterEngines as startUp } from './fx/launchState.js';
 import { takeOver, MISSIONS } from './pilot/pilot.js';
-import { stackingAt } from './arms.js';
+import { fitBodies } from './pilot/physics.js';
+import { stackingAt, fitArms } from './arms.js';
 import { BARGE } from './ocean/seastate.js';
 
 /** The two endings: the ship on the barge, or both vehicles in the towers' arms. */
@@ -16,7 +17,8 @@ export const LANDINGS = [
   { id: 'barge', name: 'Barge landing' },
   { id: 'tower', name: 'Double tower catch' },
 ];
-const PLANS = { barge: FLIGHT15, tower: { ...FLIGHT15, ...FLIGHT15.tower } };
+const PERCH = 27; // the booster's base when it hangs from the arms
+const PLANS = { barge: { ...FLIGHT15, perch: PERCH }, tower: { ...FLIGHT15, ...FLIGHT15.tower, perch: PERCH } };
 // these change with the ending; importers always see the current value
 export let landing = 'barge';
 export let FLIGHT = PLANS.barge;
@@ -31,7 +33,21 @@ export function setLanding(id) {
   T_END = lastOf(FLIGHT.warp);
   return true;
 }
-export const STACK = 71; // the ship's base above the booster's
+export let STACK = 71; // the ship's base above the booster's
+/* The tracks were worked out for a 71 m booster held 67.4 m up and a ship held
+ * 34.6 m up. Another vehicle hangs from the same arms, so its base ends up a
+ * little higher or lower. */
+const HANG = FLIGHT15.tower.hang;
+let boosterRise = 0;
+export function fitFlight({ booster, ship, pins, grip }) {
+  STACK = booster.height;
+  boosterRise = 67.4 - pins;
+  const hang = HANG + 34.6 - grip;
+  PLANS.tower.hang = hang;
+  for (const p of Object.values(PLANS)) p.perch = PERCH + boosterRise;
+  fitArms(hang, D.booster.alt[0] + STACK);
+  fitBodies(booster, ship);
+}
 
 const D2R = Math.PI / 180;
 const clamp = (v, a = 0, b = 1) => Math.min(Math.max(v, a), b);
@@ -117,6 +133,7 @@ function showBooster(t) {
     pitch = curve([[SEP, p0], ...FLIGHT.boosterPitch], c);
     [x, alt] = aboutMiddle(x, alt, 32, pitch, p0 * (1 - smooth(clamp((c - SEP) / 40))));
   }
+  alt += boosterRise * smooth(clamp((c - 300) / 60));
   const e = step(FLIGHT.boosterEngines, c);
   const lit = !e ? [0, 0, 0] : c < 60 ? startUp(c) : e.slice(1, 4);
   const thr = e ? e[4] : 0;

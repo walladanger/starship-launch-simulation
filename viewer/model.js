@@ -9,22 +9,14 @@ import { buildOLM, setOLMRelease } from './olm.js';
 import { setTowerArms, setTowerQD } from './tower.js';
 import { buildPlume, buildPadSmoke, buildBoiloff } from './launchfx.js';
 import { buildEarth } from './earth.js';
-import { hullBarrel, film, makeSkin, SKIN_H } from './vehicle/skin.js';
-import { makeRaptor } from './vehicle/engines.js';
-import { TileField } from './vehicle/shield.js';
-import { gridFin, chine, flap, hingeCover, merge } from './vehicle/parts.js';
+import { makeSkin } from './vehicle/skin.js';
+import { buildVehicle } from './vehicle/stack.js';
 import { createDetail } from './vehicle/detail.js';
 import { mulberry32 } from './materials.js';
+import { SHIP, boosterH } from './ships/active.js';
+import { FLIGHT } from './flight.js';
 
-export const R = 4.5; // vehicle radius (9 m diameter)
 export const OLM_TOP = 18.0; // booster base, on the clamps inside the mount (deck: 21.2)
-export const BOOSTER_H = 71.0; // Super Heavy, base to top of hot-stage ring
-export const SHIP_H = 50.3; // Ship, engine skirt to nose tip
-export const SHIP_BASE = OLM_TOP + BOOSTER_H; // 89.0
-export const STACK_TOP = SHIP_BASE + SHIP_H; // 139.3
-
-const TAU = Math.PI * 2;
-const D2R = Math.PI / 180;
 
 /* ------------------------------------------------------------------- world */
 
@@ -45,25 +37,22 @@ export function buildWorld(MAT, rng, opts = {}) {
   // own random stream, so vehicle changes never reshuffle the site or the sky
   const vrng = mulberry32(7331);
   const VMAT = { ...MAT, ...makeSkin(vrng) };
-  const boosterParts = buildBooster(VMAT);
+  const { booster: boosterParts, ship } = buildVehicle(VMAT, vrng, SHIP);
   const booster = boosterParts.group;
   if (opts.catch) {
     // booster hangs in the chopstick cradle: arms at 96 m sit just under the
-    // hot-stage ring (booster spans 27.5..98.5 m); the ship stays off-stage
-    booster.position.y = 27.5;
+    // hot-stage ring; the ship stays off-stage
+    booster.position.y = FLIGHT.perch + 0.5;
   } else if (opts.launch) {
     // just cleared the mount: flame column down into the deluge steam
     booster.position.y = OLM_TOP + 70;
   } else {
     booster.position.y = OLM_TOP;
   }
-  booster.name = 'Booster'; // Blender finds and moves the stages by name
   root.add(booster);
 
-  const ship = buildShip(VMAT, vrng);
-  ship.group.name = 'Ship';
   if (!opts.catch) {
-    ship.group.position.y = SHIP_BASE + (opts.launch ? 70 : 0);
+    ship.group.position.y = OLM_TOP + boosterH() + (opts.launch ? 70 : 0);
     root.add(ship.group);
   }
 
@@ -108,7 +97,7 @@ export function buildWorld(MAT, rng, opts = {}) {
   }
 
   return {
-    root, tiles: ship.tiles, detail: createDetail(boosterParts, ship),
+    root, tiles: ship.tiles, detail: createDetail(boosterParts, ship, boosterH() + 0.5),
     booster, ship, plumeB, plumeS, smoke, boiloff, earth, tower, olm,
   };
 }
