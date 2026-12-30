@@ -163,6 +163,11 @@ const tallness = (who) => (BODY ? Math.max(BODY[who].height / (who === 'ship' ? 
 function flownCam(t) {
   const s = flown.stateAt(t);
   const v = s.body === 'ship' ? shipAt(t) : boosterAt(t);
+  const to = landingSpot(s);
+  if (SOLO && !to) { // on its own to orbit: closer by than the full stack
+    const far = smooth(Math.min(Math.max(s.y / 4000, 0), 1));
+    return { az: 340, el: lerp(3, 14, smooth(Math.min(s.y / 80000, 1))), dist: lerp(240, 330, far), fov: 34, tx: v.east, tz: v.z, look: Math.max(s.y - 12, 26) };
+  }
   return pilotCam(s, landingSpot(s), v.east + (s.x - v.down));
 }
 const landingSpot = (s) => {
@@ -283,7 +288,7 @@ export function createLaunchAnim(ctx) {
       root.appendChild(d);
       return d;
     };
-    hud.webcast = createWebcast(root, eventsNow(), { solo: SOLO?.note, stages: SHIP.group === 'stack' ? null : BODY, names: { booster: nameOf('booster').toUpperCase(), ship: nameOf('ship').toUpperCase() } });
+    hud.webcast = createWebcast(root, eventsNow(), { solo: SOLO?.note, fuel: SOLO?.fuel, stages: SHIP.group === 'stack' ? null : BODY, names: { booster: nameOf('booster').toUpperCase(), ship: nameOf('ship').toUpperCase() } });
     hud.bar = document.createElement('div');
     hud.bar.style.cssText = 'position:absolute;bottom:0;left:0;height:3px;width:0;background:#ff5a3c';
     root.appendChild(hud.bar);
@@ -632,7 +637,7 @@ export function createLaunchAnim(ctx) {
     if (s.side) point(ship.group, s, rollAt(t));
     if (s.lean) ship.group.quaternion.premultiply(tilt.setFromAxisAngle(EAST, s.lean * D2R));
     if (sea && !SOLO) sea.land(ship.group, s, t);
-    ship.pose?.(s);
+    ship.pose?.({ open: s.open, heat: s.heatOut, rings: s.rings, legsDown: s.legsDown });
     if (flaps) for (const [pivot, side, aft] of flaps) pivot.rotation.y = side * flapAngle(s, t, aft);
   }
 
@@ -662,7 +667,7 @@ export function createLaunchAnim(ctx) {
       fx.update({
         t,
         booster: { alt: b.alt, thr: b.thr, lit: b.lit, hover: b.hover, gim: b.gim, pitchAt: (x) => boosterAt(x).pitch * D2R },
-        ship: { alt: s.alt, thr: s.thr, lit: s.lit, heat: s.heat, hover: s.hover, gim: s.gim, trim: s.trim, yaw: rollAt(t), tint: s.tint || (s.green ? { rgb: [0.28, 1, 0.34], share: s.green } : null), lamp: landing === 'tower' || !!s.flown,
+        ship: { alt: s.alt, thr: s.thr, lit: s.lit, heat: s.heat, shock: s.shock, wind: s.wind, hover: s.hover, gim: s.gim, trim: s.trim, yaw: rollAt(t), tint: s.tint || (s.green ? { rgb: [0.28, 1, 0.34], share: s.green } : null), lamp: !SOLO && (landing === 'tower' || !!s.flown),
           pitchAt: (x) => shipAt(x).pitch * D2R, leanAt: s.hover ? (x) => shipAt(x).lean * D2R : null,
         },
         altAt: (x) => boosterAt(x).alt,
@@ -790,7 +795,7 @@ export function createLaunchAnim(ctx) {
     S.view = 'film';
     mission = m;
     // the vehicle on screen is the one you get; before separation, the ship
-    startFlying({ t, who, keep: 'ship' });
+    startFlying({ t, who, keep: 'ship', goal: m.aim });
     burned = null;
     S.flying = true;
     S.auto = false;

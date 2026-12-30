@@ -52,7 +52,7 @@ export function makeFieldUniforms(noise) {
     uLayA: { value: [v4(), v4()] }, uLayB: { value: [v4(), v4()] },
     uP: { value: [plume(), plume()] },
     uNozzle: c(), uCore: c(), uAfter: c(), uEdge: c(), uHigh: c(), uGlow: c(),
-    uProp: { value: v4() },
+    uProp: { value: v4() }, uTint: { value: v4() }, uShock: { value: v4() },
   };
 }
 

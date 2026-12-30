@@ -11,8 +11,9 @@ import { takeOver, MISSIONS, STAND_MISSIONS } from './pilot/pilot.js';
 import { fitBodies } from './pilot/physics.js';
 import { stackingAt, fitArms, setArms, STACK_END } from './arms.js';
 import { BARGE } from './ocean/seastate.js';
-import { clamp, lerp, smooth, curve, series } from './flights/curve.js';
-import { hopPlan, endingsOf } from './flights/hop.js';
+import { clamp, lerp, smooth, curve, series, squeeze } from './flights/curve.js';
+import { hopPlan, endingsOf, hasHop } from './flights/hop.js';
+import { heliPlan } from './flights/helio.js';
 
 export { smooth };
 
@@ -66,7 +67,9 @@ export function fitSolo(ship) {
   setArms(false);
   fitBodies(ship.body);
   const foot = ship.body.foot || 0;
-  SOLO = { endings: endingsOf(ship.id), make: (ending) => hopPlan(ship, ending, foot) };
+  SOLO = hasHop(ship.id)
+    ? { endings: endingsOf(ship.id), make: (ending) => hopPlan(ship, ending, foot) }
+    : { endings: [{ id: 'real', name: 'To orbit and back' }], make: () => heliPlan(ship, foot) };
   setLanding(SOLO.endings[0].id);
 }
 export function fitFlight(body) {
@@ -157,12 +160,6 @@ function showBooster(t) {
   };
 }
 
-/* World x of something this far down range. Beyond 110 km the scene stops
- * stretching: the globe turns underneath instead (see `down`), which keeps the
- * numbers small enough to draw without jitter. */
-const NEAR = 110000;
-const FAR = 40000;
-const squeeze = (d) => (Math.abs(d) <= NEAR ? d : Math.sign(d) * (NEAR + FAR * Math.tanh((Math.abs(d) - NEAR) / FAR)));
 const ROUND = 40030000; // once round the Earth
 
 const T_COAST = FLIGHT.launchEnd;
@@ -281,13 +278,13 @@ function showShip(t) {
 
 /* ------------------------------------------------------ flying it yourself
  * While someone flies, their log answers instead of the film: see viewer/pilot. */
-export const missions = () => (BODY?.stand ? STAND_MISSIONS : MISSIONS);
+export const missions = () => (SOLO ? SOLO.missions : BODY?.stand ? STAND_MISSIONS : MISSIONS);
 export let flown = null;
 /** from: { t, keep, who }. Returns the flight in progress (pilot/pilot.js). */
 export function startFlying(from) {
   flown = null;
   flown = takeOver({
-    FLIGHT, stand: BODY?.stand, clockAt: showClock, boosterAt: showBooster, shipAt: showShip, squeeze,
+    FLIGHT, solo: SOLO, stand: BODY?.stand, clockAt: showClock, boosterAt: showBooster, shipAt: showShip, squeeze,
     deck: [BARGE.halfL - 4, BARGE.halfB - 4],
     towers: [[-30.5, 9.5], [-376.3, -18]], // the two towers' columns (viewer/assets/site/structures.json)
   }, { ...from, home: landing === 'tower' ? 'arms' : 'barge' });
@@ -295,7 +292,7 @@ export function startFlying(from) {
 }
 export function stopFlying() { flown = null; }
 /** The clock runs in real time here, so a pilot can take over. */
-export const canTakeOver = (t) => (SOLO ? t >= T_START && t <= SOLO.takeControlsUntil : t >= -12 && t <= 500) || (!SOLO && t >= 678 && t < T_END - 40);
+export const canTakeOver = (t) => (SOLO ? t >= T_START && SOLO.takeOverAt.some(([a, b]) => t >= a && t <= b) : t >= -12 && t <= 500) || (!SOLO && t >= 678 && t < T_END - 40);
 
 export const boosterAt = (t) => flown?.track.vehicleAt('booster', t) ?? showBooster(t);
 export const shipAt = (t) => flown?.track.vehicleAt('ship', t) ?? showShip(t);

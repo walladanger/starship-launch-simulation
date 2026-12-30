@@ -130,7 +130,33 @@ function land(s, plan) {
   };
 }
 
+/** A ship on its own: up to the height of the flight, and over to the pad. */
+function hop(s, { hop: { peak, up, tall }, target }) {
+  const y = baseOf(s)[1];
+  const left = peak - y;
+  const m = massOf(s);
+  const rise = clamp(left * 0.3, 1.5, up);
+  const ay = G0 + clamp((rise - s.vy) * 0.7, -5, 9);
+  const go = !tall && left < peak * 0.55 ? clamp((target[0] - s.x) * 0.15, -6, 6) : 0;
+  const lean = Math.tan(8 * D2R) * ay;
+  const [ax, az] = [clamp((go - s.vx) * 0.6, -lean, lean), clamp((clamp((target[2] - s.z) * 0.15, -4, 4) - s.vz) * 0.6, -lean, lean)];
+  const F = m * Math.hypot(ax, ay, az);
+  return {
+    phase: 'climb', aim: [Math.atan2(ax, ay) / D2R, Math.asin((m * az) / F) / D2R], lever: leverFor('ship', F, s.y), lit: true,
+    top: left < 4, say: left > peak * 0.6 ? 'Straight up' : tall ? 'Slow down towards the top' : 'Slow down and move over to the pad',
+  };
+}
+
+/** One stage all the way: out of the thick air first, then sideways. */
+function alone(s, plan) {
+  if (s.y > 60000) return toOrbit(s, plan);
+  const h = s.y - plan.ref.alt(s.t);
+  return { phase: 'climb', aim: [Math.max(plan.ref.pitch(s.t) + clamp(h * 0.0035, -7, 7), 0), clamp(-0.004 * (s.z - plan.home[2]) - 0.12 * s.vz, -4, 4)], lever: 1, lit: true, say: s.t < 12 ? 'Straight up' : 'Lean over slowly, follow the ring' };
+}
+
 export function guide(s, plan) {
+  if (plan.hop && !s.topped) return hop(s, plan);
+  if (plan.home && plan.goal === 'orbit') return alone(s, plan);
   if (s.body === 'stack') return climb(s, plan);
   return plan.goal === 'orbit' ? toOrbit(s, plan) : land(s, plan);
 }

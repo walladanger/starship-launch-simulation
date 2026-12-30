@@ -47,19 +47,24 @@ export function fitBodies({ booster, ship, dia, push: each = SEA_NOW }) {
     BODY[k].side = area * BODY[k].length * dia;
   }
   FRONT = (Math.PI * dia * dia) / 4;
-  push = each / SEA_NOW;
-  const of = (stage, kind) => stage.engines.filter((r) => r[3] === kind).map((r) => r[0]);
+  // a ship with a jet of its own instead of rocket engines
+  const { jet } = ship;
+  SEA_ENGINE = jet ? { sl: jet.thrust, vac: jet.thrust, flow: jet.thrust / jet.ve } : RAPTOR;
+  LOWEST = jet ? 0.08 : 0.4;
+  push = jet ? 1 : each / SEA_NOW;
+  const of = (stage, kind) => stage.engines.filter((r) => (r[3] === 'vac') === (kind === 'vac')).map((r) => r[0]);
   RINGS = { booster: booster ? of(booster, 'sea') : [3, 10, 20], sea: of(ship, 'sea'), vac: sum(of(ship, 'vac')) };
   // engines a ship may land on: three, or more if it takes more to stop it
-  RINGS.land = Math.max(3, Math.ceil((2.2 * G0 * (ship.dry + 0.055 * ship.prop)) / each));
+  RINGS.land = jet ? 1 : Math.max(3, Math.ceil((2.2 * G0 * (ship.dry + 0.055 * ship.prop)) / each));
 }
 const SEA_NOW = 2.25e6;
 let push = 1; // thrust of one engine against the Raptor below
 let RINGS = { booster: [3, 10, 20], sea: [3], vac: 3, land: 3 };
-const SEA_ENGINE = { sl: 2.25e6, vac: 2.45e6, flow: 2.45e6 / (350 * G0) };
+const RAPTOR = { sl: 2.25e6, vac: 2.45e6, flow: 2.45e6 / (350 * G0) };
+let SEA_ENGINE = RAPTOR;
 const VAC_ENGINE = { sl: 1.6e6, vac: 2.75e6, flow: 2.75e6 / (380 * G0) };
 const PUSH_LIMIT = { stack: 2.15, ship: 3 }; // g; the engines ease off as the tanks empty
-const LOWEST = 0.4; // an engine cannot run below this
+let LOWEST = 0.4; // an engine cannot run below this
 const GIMBAL = 9 * D2R;
 
 export const airDensity = (y) => 1.225 * Math.exp(-Math.max(y, 0) / 7600);

@@ -155,7 +155,7 @@ export function heliotrope(MAT, H) {
     for (const p of petals) p.rotation.z = -open * 1.92; // 110 degrees, well clear of the flame
     const [r, gr, b] = blackbody(petalTemp(heat, open));
     hot.emissive.setRGB(r, gr, b);
-    hot.emissiveIntensity = heat > 0 ? 0.42 : 0;
+    hot.emissiveIntensity = heat > 0 ? 0.95 : 0;
     ringGlow.color.setRGB(0.10, 0.75, 0.90).multiplyScalar(0.15 + rings * 0.85);
     seam.color.setRGB(0.10, 0.75, 0.90).multiplyScalar(0.08 + rings * 0.4);
     for (const l of legs) {

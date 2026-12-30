@@ -33,3 +33,10 @@ export function series(a, i) {
   const m = (j) => (a[Math.min(j + 1, n)] - a[Math.max(j - 1, 0)]) / (Math.min(j + 1, n) - Math.max(j - 1, 0));
   return lerp(a[k], a[k + 1], smooth(u)) + u * (1 - u) * ((1 - u) * m(k) - u * m(k + 1));
 }
+
+/* World x of something this far down range. Beyond 110 km the scene stops
+ * stretching: the globe turns underneath instead (see `down`), which keeps the
+ * numbers small enough to draw without jitter. */
+const NEAR = 110000;
+const FAR = 40000;
+export const squeeze = (d) => (Math.abs(d) <= NEAR ? d : Math.sign(d) * (NEAR + FAR * Math.tanh((Math.abs(d) - NEAR) / FAR)));

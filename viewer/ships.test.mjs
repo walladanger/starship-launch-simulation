@@ -38,7 +38,7 @@ test('every ship has a full page', () => {
 test('engine counts match the published designs', () => {
   const want = {
     v3: [33, 6], v2: [33, 6], v1: [33, 6], starhopper: [0, 1], sn5: [0, 1], sn6: [0, 1], sn8: [0, 3], sn15: [0, 3],
-    its2016: [42, 9], bfr2017: [31, 7], bfr2018: [31, 7], starship2019: [37, 6], heliotrope: [0, 0],
+    its2016: [42, 9], bfr2017: [31, 7], bfr2018: [31, 7], starship2019: [37, 6], heliotrope: [0, 1],
   };
   for (const [id, [b, s]] of Object.entries(want)) {
     const { booster, ship } = shipById(id).body;

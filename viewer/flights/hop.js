@@ -170,6 +170,7 @@ export function hopPlan({ id, body }, ending, foot = 0) {
   }
 
   // SN10 stood for eight minutes; the show runs through them
+  const roll = h.crooked ? Math.PI / 2 - engines[0][2] : tall ? Math.PI / 2 : 0;
   const waits = real.burst > 60;
   const warp = [[T + 7, T + 7], [T + 17, burstClock - 4]];
   const lateBurst = waits ? T + 21 : burstClock;
@@ -192,7 +193,7 @@ export function hopPlan({ id, body }, ending, foot = 0) {
     const lost = c >= burstClock;
     const vx = c > 0 && c < T ? (across(c + 0.05) - across(c - 0.05)) / 0.1 : 0;
     return {
-      east: x - half * s, down: x - half * s, alt: base, z: SITE.z, pitch, lean: 0, roll: h.crooked ? Math.PI / 2 - engines[0][2] : tall ? Math.PI / 2 : 0,
+      east: x - half * s, down: x - half * s, alt: base, z: SITE.z, pitch, lean: 0, roll,
       kmh: c <= 0 || c >= T || lost ? 0 : 3.6 * Math.hypot(rise(c), vx), rise: c > 0 && c < T ? rise(c) : 0,
       thr: lost ? 0 : thr, engines: thr > 0.02 ? n : 0, lit: [n / count], tank: series(tanks, i), trim: Math.tan(crooked(c) * D2R),
       heat: 0, hover: 0, mt: c, flat: tall ? ramp(h.cuts[2] + 2, h.cuts[2] + 10, c) * (1 - ramp(T - h.flip * 0.5, T, c)) : 0,
@@ -215,7 +216,12 @@ export function hopPlan({ id, body }, ending, foot = 0) {
   const top = tall ? h.cuts[2] : T * 0.5;
   return {
     id, ending, start: -12, end, touchdown: T, top, turn, clockAt, shipAt, pitchOf, events, site: SITE, tall,
-    takeControlsUntil: T - 6, burst: crash ? { t: lateBurst, size: 0.55 } : null,
+    takeOverAt: [[-12, h.lost ? h.lost - 6 : T - 6]],
+    missions: [
+      { id: 'hop', name: tall ? 'Fly the high flight' : 'Fly the hop', t: -12, goal: tall ? `Climb to ${h.peak / 1000} km, fall on your belly, then flip and land on the pad.` : 'Go up 150 metres, across, and down on the other pad.' },
+      ...(tall ? [{ id: 'flip', name: 'Flip and land', t: turn - 14, goal: 'You are falling on your belly. Flip upright and set it down on the pad.' }] : []),
+    ],
+    pilot: { hop: { peak: start + h.peak, up: tall ? 95 : 11, tall }, goalAt: () => 'land', upAt: top, pads: foot ? [[SITE.pad, SITE.z]] : [[SITE.pad, SITE.z], [SITE.stand, SITE.z]], ground: foot, dress: () => ({ roll }) }, burst: crash ? { t: lateBurst, size: 0.55 } : null,
     // when dust is blown up: at the start, and as the flame gets near the pad
     dust: { from: [SITE.stand, SITE.z], to: [SITE.pad, SITE.z], lands: crash && real.burst < 0 ? Infinity : T - (tall ? 3.2 : 7), size: count > 1 ? 0.62 : 0.42 },
     note: { starhopper: 'STARHOPPER 150 M HOP' }[id] || (tall ? 'HIGH-ALTITUDE TEST FLIGHT' : '150 M HOP'),

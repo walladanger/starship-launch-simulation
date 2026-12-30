@@ -7,6 +7,7 @@
  * steers], from the middle outwards, at most three rings per stage.
  * stand: it starts from, and its booster returns to, a stand instead of the tower.
  * foot: how far a ship's own legs reach below its hull.
+ * jet: thrust (N) and exhaust speed (m/s) of a ship without rocket engines.
  * push: thrust of one sea-level engine at the ground, newtons, if not that of the Raptor in pilot/physics.js.
  * nose: height at which the ship's hull starts to taper, if not 1.4 diameters below the tip.
  * pins, grip: height of the points the tower arms hold the booster and the ship by.
@@ -412,7 +413,7 @@ export const SHIPS = [
       { name: 'ESA: Magnetohydrodynamic flow control during re-entry', url: 'https://www.esa.int/gsp/ACT/projects/mhd_reentry/' },
       { name: 'CORDIS: A world-first magnetic shield for spacecraft re-entry', url: 'https://cordis.europa.eu/article/id/456306-a-world-first-magnetic-shield-for-spacecraft-re-entry' },
     ],
-    body: { dia: 12, look: 'heliotrope', booster: null, ship: { height: 62, dry: 520e3, prop: 1060e3, engines: [] } },
+    body: { dia: 12, look: 'heliotrope', foot: 2.4, booster: null, ship: { height: 62, dry: 520e3, prop: 1060e3, engines: [[1, 0, 0, 'mag', true]], jet: { thrust: 21.7e6, ve: 9000 } } },
   },
 ];
 

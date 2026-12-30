@@ -64,7 +64,7 @@ function text(parent, x, y, size, opts = {}) {
 const altText = (km) => (km < 9.95 ? Math.max(km, 0).toFixed(1) : String(Math.round(km)));
 
 /** stages: { booster, ship } of a vehicle with other engines than Starship's. */
-export function createWebcast(parent, events, { stages = null, names = {}, solo = null } = {}) {
+export function createWebcast(parent, events, { stages = null, names = {}, solo = null, fuel = null } = {}) {
   if (!document.getElementById('webcastFont')) {
     const style = document.createElement('style');
     style.id = 'webcastFont';
@@ -113,8 +113,8 @@ export function createWebcast(parent, events, { stages = null, names = {}, solo 
       el('rect', { x: tx + 42, y, width: 256, height: 6, rx: 3, fill: '#fff', 'fill-opacity': 0.2 }, g);
       return el('rect', { x: tx + 42, y, height: 6, rx: 3, fill: '#fff' }, g);
     };
-    p.lox = bar('LOX', 268);
-    p.ch4 = bar('CH4', 290);
+    if (!fuel) p.lox = bar('LOX', 268);
+    p.ch4 = bar(fuel ? 'FUEL' : 'CH4', 290);
 
     // attitude: the vehicle's outline, tilted the way it is flying
     p.attitude = el('g', {}, g);
@@ -180,7 +180,7 @@ export function createWebcast(parent, events, { stages = null, names = {}, solo 
       d.setAttribute('fill', lit ? '#fff' : 'none');
       d.setAttribute('stroke-opacity', lit ? 1 : 0.4);
     });
-    p.lox.setAttribute('width', 256 * clamp01(v.lox));
+    p.lox?.setAttribute('width', 256 * clamp01(v.lox));
     p.ch4.setAttribute('width', 256 * clamp01(v.ch4));
     p.attitude.setAttribute('transform', `translate(${p.vx} 248) rotate(${v.pitch.toFixed(2)}) translate(0 ${stacked ? 20 : 0})`);
     const show = (n, on) => n.setAttribute('display', on ? 'inline' : 'none');

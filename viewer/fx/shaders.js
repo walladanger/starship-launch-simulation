@@ -193,6 +193,7 @@ struct Plume {
 };
 uniform Plume uP[2];
 uniform vec3 uNozzle, uCore, uAfter, uEdge, uHigh, uGlow;
+uniform vec4 uTint; // colour of the whole flame, and how much of it
 uniform vec4 uProp; // soot, afterburn, diamonds, brightness
 
 vec3 plumeField(Plume P, vec3 p, out float sigma) {
@@ -305,6 +306,7 @@ vec3 plumeField(Plume P, vec3 p, out float sigma) {
   }
 
   sigma = on * body * (uProp.x + 0.02) * 0.5 * air / max(ex, 1.0);
+  em = mix(em, dot(em, vec3(0.30, 0.55, 0.15)) * uTint.rgb * 1.5, uTint.a);
   return em * thr * uProp.w / (P.b.y * grow * 0.55);
 }
 `;
@@ -345,6 +347,45 @@ vec3 hotColor(float k) { // 1 = just shocked, 0 = nearly gone
   vec3 c = mix(vec3(0.24, 0.12, 0.58), vec3(0.92, 0.22, 0.33), smoothstep(0.04, 0.34, k));
   c = mix(c, vec3(1.0, 0.36, 0.13), smoothstep(0.30, 0.62, k));
   return mix(c, vec3(1.0, 0.80, 0.60), smoothstep(0.62, 1.0, k));
+}
+uniform vec4 uShock; // how far off the magnets hold the shock (0: no magnets), metres; ends of the hull
+/* The same air, but a magnet field in the ship keeps it away. The gas is
+ * conducting, so it piles up in a curved front where its pressure and the
+ * field's are equal, and glows in curtains along the field lines, as an aurora
+ * does: green where it is thickest, violet and red where it thins. */
+float shockDist(vec3 p) {
+  vec3 up = -uQDir;
+  float along = dot(p - vec3(0.0, clamp(p.y, uShock.y, uShock.z), 0.0), up); // metres upstream of the axis
+  vec3 c = p - up * dot(p, up);
+  float y = c.y - (uShock.y + uShock.z) * 0.5 * (1.0 - up.y * up.y);
+  float off = length(vec2(c.x, max(abs(y) - (uShock.z - uShock.y) * 0.42, 0.0)));
+  float D = uShock.x;
+  return (along - D + off * off / (2.3 * D)) / sqrt(1.0 + pow(off / (1.15 * D), 2.0));
+}
+vec3 auroraField(vec3 p) {
+  float D = uShock.x, sec = uQ.y, heat = uQ.x;
+  float f = shockDist(p);
+  vec3 up = -uQDir;
+  float s = -dot(p, up);                          // metres downstream
+  float sp = max(s + D, 0.0);
+  // field lines run from the nose round to the tail: curtains across them
+  float a = atan(p.x, dot(p, normalize(up - vec3(0.0, up.y, 0.0) + 1e-4)));
+  float n1 = texture(uNoise, vec3(a * 1.1 + 0.5, p.y / 190.0, sec * 0.10)).b;
+  float n2 = texture(uNoise, vec3(a * 3.4, p.y / 120.0 + sec * 0.05, sp / 150.0 - sec * 0.7)).b;
+  float n3 = texture(uNoise, vec3(a * 9.0, p.y / 90.0, sp / 260.0 - sec * 1.2)).b;
+  float rays = smoothstep(0.34, 0.74, 0.55 * n2 + 0.45 * n3);
+  float fold = (n1 - 0.5) * (3.0 + 0.16 * sp);
+  float thick = 0.8 + 0.035 * sp;
+  float front = exp(-sp / (D * 1.1));
+  float sheet = exp(-pow((f + fold) / thick, 2.0));
+  float veil = exp(-pow((f + fold + thick * 2.6) / (thick * 2.6), 2.0)); // just inside, dimmer
+  float fade = exp(-sp / (uQ.z * 0.9));
+  vec3 green = vec3(0.10, 1.0, 0.52), violet = vec3(0.52, 0.20, 1.0), rose = vec3(1.0, 0.18, 0.55);
+  vec3 col = mix(violet, green, clamp(front * 1.25 + 0.55 * (n1 - 0.4) + 0.20, 0.0, 1.0));
+  vec3 em = col * sheet * (0.10 + 2.6 * rays * rays) * fade * (0.7 + 0.9 * front);
+  em += mix(rose, violet, 0.35 + 0.5 * n2) * veil * (0.12 + 0.75 * rays) * fade * 0.42;
+  em += vec3(0.80, 1.0, 0.95) * sheet * pow(front, 4.0) * rays * rays * 0.5;
+  return em * heat * 0.17;
 }
 vec3 plasmaField(vec3 p) {
   float back = max(-uQDir.z, 0.35);
@@ -489,17 +530,21 @@ void main() {
   if (uQ.x > 0.002) {
     // re-entry: nothing else is burning, so the plasma gets the pass to itself
     vec3 pd = uQRot * rd, g = vec3(0.0);
-    vec2 B = boxHit(uQCam, 1.0 / (pd + vec3(1e-7)), vec3(-30.0, -48.0, -uQ.z * 3.2), vec3(30.0, 64.0, 9.0));
+    bool held = uShock.x > 0.0;
+    float wide = 3.6 * uShock.x + 24.0;
+    vec2 B = held ? boxHit(uQCam, 1.0 / (pd + vec3(1e-7)), vec3(-wide, -wide * 1.6, -uQ.z * 3.0), vec3(wide, uShock.z + wide, uShock.x + 10.0))
+      : boxHit(uQCam, 1.0 / (pd + vec3(1e-7)), vec3(-30.0, -48.0, -uQ.z * 3.2), vec3(30.0, 64.0, 9.0));
     B.y = min(B.y, tScene);
     float s = B.x, far = 0.0, w = 1e-5, grain = 1.0 + 0.0012 * B.x;
     for (int i = 0; i < 220 && s < B.y; i++) {
       vec3 p = uQCam + pd * s;
       float dn = max(-p.z, 0.0);
       // fine beside the hull, coarser down the wake and in empty air
-      float dt = min(grain * clamp(0.30 * shipDist(p), 0.14, 0.45 + 0.030 * dn), B.y - s + 1e-3);
+      float dt = min(held ? grain * clamp(0.35 * abs(shockDist(p)) - 0.06 * dn, 0.55 + 0.012 * dn, 4.5)
+        : grain * clamp(0.30 * shipDist(p), 0.14, 0.45 + 0.030 * dn), B.y - s + 1e-3);
       if (i == 0) dt *= jit;
-      vec3 e = plasmaField(p + pd * dt * (jit - 0.5));
-      g += e * dt; float k = e.r * dt; far += s * k; w += k;
+      vec3 e = held ? auroraField(p + pd * dt * (jit - 0.5)) : plasmaField(p + pd * dt * (jit - 0.5));
+      g += e * dt; float k = (held ? e.g + e.b : e.r) * dt; far += s * k; w += k;
       s += dt;
     }
     outColor = vec4(g * 0.26, 1.0);

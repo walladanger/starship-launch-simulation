@@ -9,7 +9,8 @@ import { bakeFields } from './bake.js';
 import { buildDebris } from './debris.js';
 import { buildWater, waterRows } from './water.js';
 
-const NOZZLE = { sea: 0.62, vac: 1.15 }; // exit radius, metres
+const NOZZLE = { sea: 0.62, vac: 1.15, mag: 2.5 }; // exit radius, metres; mag: a flame held by magnet rings
+const GLOW = { heat: [1, 0.42, 0.24], held: [0.25, 1, 0.62] };
 /** Engine rings as the catalogue has them -> [count, ring radius, start angle, nozzle exit radius] */
 const plumeRings = (stage) => stage.engines.map(([n, r, a, kind, steers]) => Object.assign([n, r, a, NOZZLE[kind]], { steers }));
 
@@ -139,12 +140,14 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
     U.uQRot.value.setFromMatrix4(pass.toShip);
     dir.set(...(s.wind || [-1, 0.03, 0])).applyMatrix3(U.uQRot.value).normalize();
     U.uQDir.value.copy(dir);
+    U.uShock.value.set(s.shock || 0, 4, ship.height || 50, 0);
     return heat;
   }
 
   /** Colour the flame: { rgb, share }, share 0 = its own colours. */
   function tintFlame(tint) {
     const k = tint?.share || 0;
+    U.uTint.value.set(...(tint?.rgb || [1, 1, 1]), k);
     if (!k && !tinted) return;
     tinted = k > 0;
     for (const [u, name, bright] of [['uNozzle', 'nozzle', 1], ['uCore', 'core', 1.15], ['uAfter', 'after', 1], ['uEdge', 'edge', 0.55], ['uHigh', 'high', 1], ['uGlow', 'glow', 1]]) {
@@ -199,7 +202,7 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
     const heat = plasma(s.ship, t);
     const near = low.on && e[13] < 3000;
     lamp.position.set(e[12], Math.max(e[13] - (solo ? 12 : 26), solo ? 4 : 7), e[14] + 0.01);
-    lamp.intensity = near ? (solo ? 1100 * body.ship.engines[0][0] : 26000) * low.thr * low.share * (1 + 0.06 * Math.sin(t * 37) + 0.04 * Math.sin(t * 53)) : 0;
+    lamp.intensity = near ? (solo ? (body.ship.jet ? 9000 : 1100 * body.ship.engines[0][0]) : 26000) * low.thr * low.share * (1 + 0.06 * Math.sin(t * 37) + 0.04 * Math.sin(t * 53)) : 0;
 
     const over = ship.group.matrixWorld.elements;
     lampShip.position.set(over[12], Math.max(over[13] - 14, 7), over[14]);
@@ -207,10 +210,12 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
 
     if (heat > 0) {
       // the glow under the belly lights the hull and flaps
-      lamp.position.set(0, 26, 15).applyMatrix4(ship.group.matrixWorld);
+      lamp.position.set(0, 26, s.ship.shock || 15).applyMatrix4(ship.group.matrixWorld);
       lamp.intensity = 34 * heat * heat * (1 + 0.10 * Math.sin(t * 19) + 0.07 * Math.sin(t * 31));
     }
-    lamp.color.setRGB(...(heat > 0 ? [1, 0.42, 0.24] : prop.glow));
+    if (heat > 0 && s.ship.shock) lamp.intensity *= 5; // brighter and further off than hot belly gas
+    const tint = s.ship.tint?.share ? s.ship.tint.rgb.map((v, i) => prop.glow[i] + (v - prop.glow[i]) * s.ship.tint.share) : prop.glow;
+    lamp.color.setRGB(...(heat > 0 ? (s.ship.shock ? GLOW.held : GLOW.heat) : tint));
 
     debris.update(solo ? 1e4 : t, s.altAt);
     water.update(solo ? 1e4 : t, near && !solo ? Math.min(hit * b.thr, 1) * 0.5 : 0);
