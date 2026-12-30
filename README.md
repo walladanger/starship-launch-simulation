@@ -83,10 +83,13 @@ the launch to take over from the film at that moment.
 - `physics.js`: thrust, weight, drag, propellant, engine steering, thrusters and
   fins. Masses, steering strength and air push are estimates, set so that a
   flight along the real path stays close to the Flight 15 chart.
-- `guide.js`: the ring, the hints and the autopilot. `pilot.js` keeps a log of the
+- `guide.js`: the ring and the hints. `keys.js` turns them into key presses, and the
+  autopilot flies with those keys only. `lanes.js` shows them: a bar falls towards
+  each key to press, up to 3 seconds ahead. `pilot.js` keeps a log of the
   flight, and `flight.js` answers from that log instead of the film, so cameras,
   flame, sea and graphics work the same and a flight can be watched again.
-- `viewer/pilot.test.mjs` flies all four on the autopilot.
+- `viewer/pilot.test.mjs` flies all four on the autopilot, and again as someone who
+  presses the keys the guide shows 0.2 s late.
 
 ## Picture quality (`viewer/quality.js`)
 
