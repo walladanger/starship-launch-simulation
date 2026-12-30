@@ -1,0 +1,256 @@
+/* Every effect setting that can be changed while the launch runs.
+ *
+ * SECTIONS describes them (the F6 menu is drawn from it), TUNE holds the live
+ * values that the effects read each frame: TUNE.flame.length and so on.
+ * Defaults are the normal look: a scale of 1, or null for "as the fuel" or "as
+ * the sky". No browser needed, so the tests can check it. */
+
+const item = (id, name, about, o) => ({ id, name, about, ...o });
+/** Names of the skies in sky/index.js. */
+const SKIES = { morning: 'Morning', sunrise: 'Sunrise', golden: 'Golden hour', midday: 'Midday', hazy: 'Gulf haze', broken: 'Broken cloud', clear: 'Clear', sunset: 'Sunset' };
+/** A multiplier: 1 is the normal look. */
+const scale = (id, name, about, max = 2, min = 0) => item(id, name, about, { kind: 'range', min, max, step: 0.05, def: 1, unit: '×' });
+const range = (id, name, about, min, max, step, def, unit = '', more = {}) => item(id, name, about, { kind: 'range', min, max, step, def, unit, ...more });
+const toggle = (id, name, about, def = true) => item(id, name, about, { kind: 'toggle', def });
+const color = (id, name, about) => item(id, name, about, { kind: 'color', def: null });
+const pick = (id, name, about, options, def) => item(id, name, about, { kind: 'select', options, def });
+
+export const SECTIONS = [
+  { id: 'flame', name: 'Flames', about: 'Engine exhaust of booster and ship, and the light it throws.', items: [
+    toggle('on', 'Show flames', 'Draw the exhaust and its light.'),
+    pick('fuel', 'Fuel', 'Changes colour, soot and shock pattern together. Starship burns methane.', [['methalox', 'Methane'], ['kerolox', 'Kerosene'], ['hydrolox', 'Hydrogen']], null),
+    scale('length', 'Length', 'How far the flame reaches below the engines.', 2.5, 0.2),
+    scale('width', 'Width', 'How far the exhaust spreads sideways.', 2.5, 0.4),
+    scale('bright', 'Brightness', 'Glow of the whole flame.', 3),
+    scale('fire', 'Orange fire', 'Burning of leftover fuel in the air: the orange outer flame.', 3),
+    scale('diamonds', 'Shock diamonds', 'Strength of the bright beads in the jet.', 3),
+    scale('spacing', 'Diamond spacing', 'Distance from one bead to the next.', 2.5, 0.4),
+    scale('soot', 'Soot', 'Dark smoke inside the flame.', 12),
+    scale('speed', 'Flow speed', 'How fast streaks run down the flame.', 3),
+    scale('ragged', 'Raggedness', 'How torn the edges and the tail are.', 2.5),
+    scale('pad', 'Fire on the pad', 'Fire driven out of both sides of the launch mount at liftoff.', 3),
+    scale('glowSmoke', 'Light on smoke', 'How strongly the flame lights smoke and fog.', 3),
+    scale('glowGround', 'Light on surroundings', 'How strongly the flame lights tower and ground.', 4),
+    scale('flicker', 'Flicker', 'Unsteadiness of that light.', 6),
+    color('core', 'Colour: core', 'Hottest middle of the flame.'),
+    color('after', 'Colour: fire', 'Main body of the flame.'),
+    color('edge', 'Colour: edge', 'Cool outer edge.'),
+    color('nozzle', 'Colour: at the engines', 'First metres out of the bells.'),
+    color('high', 'Colour: thin air', 'Wide plume high up.'),
+  ] },
+  { id: 'waves', name: 'Shockwaves', about: 'Pressure waves running outward from the exhaust, as arcs in the air and bands over smoke and ground.', items: [
+    toggle('on', 'Show shockwaves', 'Draw the pressure waves.'),
+    scale('strength', 'Strength', 'How clearly they show. Drawn stronger than a camera at normal speed would catch them; 0.3 is closer to that.', 3),
+    scale('smoke', 'On smoke and ground', 'Bright and dark bands as a wave passes over a surface.', 4),
+    scale('mist', 'Mist behind them', 'White fog that flashes up in the low pressure behind each wave.', 4),
+    scale('start', 'Ignition thumps', 'The first strong waves as the engines light.', 4),
+    scale('spacing', 'Distance between them', 'Normal is about 20 m from crest to crest.', 4, 0.4),
+    scale('speed', 'Speed', 'Normal is the speed of sound, 350 m a second. Slow them down to watch them.', 2, 0.05),
+  ] },
+  { id: 'smoke', name: 'Launch smoke', about: 'Steam and dust thrown out by the engines at liftoff and at the catch.', items: [
+    toggle('on', 'Show smoke', 'Draw the ground cloud.'),
+    scale('radius', 'Spread', 'How far out the cloud reaches. Normal is about 320 m, as the FAA reported.', 2, 0.2),
+    scale('height', 'Height', 'How high the walls of smoke stand.', 2.5, 0.2),
+    scale('density', 'Thickness', 'How solid the cloud looks.', 2.5),
+    scale('dirt', 'Dirt', 'Brown dust mixed into the white steam.', 2.5),
+    scale('billow', 'Billow depth', 'How deeply the surface is folded.', 2.5),
+    scale('billowSize', 'Billow size', 'Size of the puffs.', 3, 0.35),
+    scale('churn', 'Churning', 'How much the billows roll and curl.', 3),
+    scale('drift', 'Wind drift', 'How far the wind carries it.', 5),
+    scale('shade', 'Shading', 'Darkness of the side away from the sun.', 3),
+    scale('shadow', 'Shadow on the ground', 'Shadow the cloud lays on things behind it.', 1.6),
+  ] },
+  { id: 'fog', name: 'Cold fog', about: 'White vapour from the cold tanks before launch.', items: [
+    toggle('on', 'Show fog', 'Draw the cold vapour.'),
+    scale('pad', 'Round the rocket', 'Fog rolling over the launch pad.', 2),
+    scale('farm', 'Tank farm', 'Fog between the storage tanks.', 2),
+    scale('hull', 'On the hull', 'Vapour sliding down the cold sides.', 3),
+    scale('vents', 'Vents', 'Plumes from the vents and the fuelling arm.', 3),
+    scale('reach', 'Reach', 'How far out the fog spreads over the ground.', 2.5, 0.2),
+    scale('height', 'Height', 'How deep the blanket is.', 3, 0.2),
+    scale('roll', 'Rolling speed', 'How fast it pours outward.', 4),
+    scale('fall', 'Falling speed', 'How fast vapour sinks along the hull.', 4),
+    scale('pull', 'Engine suction', 'How hard the starting engines drag the vapour down the rocket. 0 leaves it hanging.', 1),
+    scale('billow', 'Billow depth', 'How deeply its surface is folded.', 2.5),
+    scale('billowSize', 'Billow size', 'Size of the puffs.', 3, 0.35),
+    range('start', 'Starts', 'Time before liftoff at which it begins to form.', -50, -12, 1, -22, 's'),
+  ] },
+  { id: 'water', name: 'Water', about: 'Sound-suppression water thrown off the launch mount.', items: [
+    toggle('on', 'Show water', 'Draw the water jets.'),
+    scale('spray', 'Spray', 'Thickness of the white fans of fine spray.', 3),
+    scale('amount', 'Drops', 'Number of single drops. More is slower.', 2),
+    scale('height', 'Jet height', 'How high the jets climb.', 3, 0.2),
+    scale('size', 'Drop size', 'Size of drops and ropes of water.', 3, 0.3),
+    scale('reach', 'Thrown outward', 'How far the fans reach and the exhaust flings it.', 2.5, 0.2),
+    range('start', 'Starts', 'Time from liftoff. The FAA papers put it 5 s before ignition.', -20, -4, 0.5, -8, 's'),
+    range('stop', 'Stops', 'Time after liftoff.', 2, 40, 1, 22, 's'),
+    toggle('atCatch', 'Water at the catch', 'Run it again when the booster comes back.'),
+  ] },
+  { id: 'debris', name: 'Debris and ice', about: 'Grit blown off the pad and ice shaken off the tanks.', items: [
+    toggle('on', 'Show debris and ice', 'Draw flying pieces.'),
+    scale('grit', 'Grit amount', 'Number of stones and concrete pieces.', 4),
+    scale('gritSize', 'Grit size', 'Size of each piece.', 4, 0.2),
+    scale('throw', 'Grit speed', 'How hard it is thrown.', 2.5, 0.2),
+    scale('ice', 'Ice amount', 'Number of falling flakes.', 4),
+    scale('iceSize', 'Ice size', 'Size of each flake.', 4, 0.2),
+  ] },
+  { id: 'entry', name: 'Re-entry glow', about: 'Hot gas round the ship as it comes back.', items: [
+    toggle('on', 'Show the glow', 'Draw the plasma.'),
+    scale('bright', 'Brightness', 'Glow of the hot gas.', 3),
+    scale('heat', 'Heat', 'Turns up colour and thickness together.', 2),
+    scale('wake', 'Trail length', 'How far the glowing trail stretches.', 3, 0.2),
+    scale('speed', 'Flow speed', 'How fast it streams past.', 3),
+    scale('hull', 'Light on the hull', 'Glow thrown back on the ship.', 4),
+  ] },
+  { id: 'sea', name: 'Sea landing', about: 'Spray and fire as the ship lands on the barge.', items: [
+    toggle('on', 'Show spray and steam', 'Draw drops, mist and steam.'),
+    range('amount', 'Amount', 'Share of drops and puffs that are drawn.', 0, 1, 0.05, 1, '×'),
+    scale('drops', 'Drop size', 'Size of single drops.', 4, 0.3),
+    scale('clouds', 'Mist and steam size', 'Size of the soft puffs.', 3, 0.3),
+    scale('solid', 'Mist and steam thickness', 'How solid the puffs look.', 2),
+    scale('fire', 'Fire on the deck', 'Flame spreading over the deck.', 2),
+    scale('light', 'Light on the barge', 'Glow the landing flame throws.', 4),
+  ] },
+  { id: 'sky', name: 'Light, sky and haze', about: 'Sun, clouds, air and how the camera sees them.', items: [
+    pick('preset', 'Sky', 'Time of day and weather. K steps through them too.', Object.entries(SKIES).map(([k, v]) => [k, v]), null),
+    range('az', 'Sun direction', 'Where the sun stands, all the way round.', 0, 360, 1, null, '°'),
+    range('el', 'Sun height', 'Height of the sun above the horizon.', 1, 85, 0.5, null, '°'),
+    range('haze', 'Haze', 'More haze hides the distance sooner.', 0.005, 0.3, 0.005, null),
+    range('cloud', 'Clouds', 'Share of the sky they cover.', 0, 0.9, 0.02, null),
+    range('cirrus', 'High thin cloud', 'Streaks far up.', 0, 1, 0.05, null),
+    range('exposure', 'Exposure', 'Brightness of the whole picture.', 0.3, 3, 0.05, 1, '×'),
+    range('bloom', 'Glow round bright things', 'Soft light spilling from flames and sun.', 0, 1.2, 0.02, 0.2),
+    scale('glare', 'Sun glare', 'Lens flare and veil when the sun is in view.', 3),
+    scale('shake', 'Camera shake', 'Rumble at liftoff, re-entry and catch.', 4),
+  ] },
+  { id: 'life', name: 'Site and ground', about: 'People, vehicles, birds and the land round the pads.', items: [
+    toggle('clear', 'Clear the site', 'Launch-day look: no workers, vehicles or loose equipment.', false),
+    toggle('parked', 'Parked vehicles', 'Cars and trucks standing in the yards.'),
+    range('traffic', 'Traffic', 'Share of moving vehicles.', 0, 1, 0.05, 1, '×'),
+    range('people', 'People', 'Share of the workers.', 0, 1, 0.05, 1, '×'),
+    scale('dust', 'Dust', 'Dust raised by the trucks.', 3),
+    toggle('beacons', 'Beacons', 'Blinking lights on machines.'),
+    scale('speed', 'Working speed', 'How fast people and vehicles move.', 3),
+    toggle('birds', 'Birds and drones', 'Everything flying round the site.'),
+    toggle('brush', 'Bushes on the ridges', 'Bushes the laser scan found west of the pads.'),
+    range('ridges', 'Ridge height', 'Height of the beach ridges west of the pads. 1 is as surveyed, about 0.5 to 1.5 m.', 1, 6, 0.1, 2.2, '×', { slow: true }),
+  ] },
+  { id: 'sound', name: 'Sound', about: 'Made here from filtered noise, following distance and engines. M turns it on and off.', items: [
+    toggle('on', 'Play sound', 'Turn all sound on or off.'),
+    scale('volume', 'Volume', 'Loudness of everything.', 1.5),
+    scale('engines', 'Engines', 'Rumble and roar of booster and ship.', 2),
+    scale('bass', 'Deep rumble', 'The part felt in the chest. Small speakers cannot play it.', 2),
+    scale('crackle', 'Crackle', 'Sharp tearing sound from pressure spikes in the exhaust.', 3),
+    scale('booms', 'Bangs', 'Ignition thumps, stage separation, sonic booms and the catch.', 2),
+    scale('water', 'Water', 'Rush of the water deluge.', 3),
+    scale('wind', 'Wind and vents', 'Quiet sounds round the launch site before liftoff.', 4),
+    toggle('delay', 'Sound takes time', 'It travels 350 m a second, so a far camera sees first and hears later.'),
+    toggle('calls', 'Spoken calls', 'A computer voice announces the countdown and main events.'),
+    scale('callVolume', 'Voice volume', 'Loudness of the spoken calls.', 1),
+  ] },
+  { id: 'perf', name: 'Performance', about: 'Sharpness against speed.', items: [
+    range('sharp', 'Smoke and flame sharpness', 'Share of the full picture size they are drawn at.', 0.2, 1, 0.05, null, '×', { slow: true }),
+    range('steps', 'Flame steps', 'Samples along each line of sight. Fewer is faster and grainier.', 24, 160, 4, null),
+    toggle('ease', 'Ease smoke when slow', 'Lowers smoke sharpness by itself to hold the frame rate. Never used at Ultra.'),
+    toggle('shadows', 'Shadows', 'Shadows cast by the sun.'),
+  ] },
+];
+
+const SPEC = new Map();
+export const TUNE = {};
+for (const s of SECTIONS) {
+  TUNE[s.id] = {};
+  for (const i of s.items) {
+    SPEC.set(`${s.id}.${i.id}`, i);
+    TUNE[s.id][i.id] = i.def;
+  }
+}
+export const specOf = (path) => SPEC.get(path);
+export const PATHS = [...SPEC.keys()];
+const split = (path) => path.split('.');
+export const tuneOf = (path) => { const [s, i] = split(path); return TUNE[s][i]; };
+export const isChanged = (path) => tuneOf(path) !== SPEC.get(path).def;
+
+/** The value made safe for this setting, or undefined if it makes no sense. */
+export function fitting(path, v) {
+  const p = SPEC.get(path);
+  if (!p) return undefined;
+  if (v === null) return p.def === null ? null : undefined;
+  if (p.kind === 'toggle') return typeof v === 'boolean' ? v : undefined;
+  if (p.kind === 'color') return typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : undefined;
+  if (p.kind === 'select') return typeof v === 'string' && p.options.some(([id]) => id === v) ? v : undefined;
+  if (typeof v !== 'number' || !Number.isFinite(v)) return undefined;
+  return Math.min(Math.max(v, p.min), p.max);
+}
+
+const listeners = [];
+/** f(path) after each change. */
+export const onTune = (f) => listeners.push(f);
+const tell = (paths) => paths.forEach((p) => listeners.forEach((f) => f(p)));
+
+export function setTune(path, v) {
+  const ok = fitting(path, v);
+  if (ok === undefined || ok === tuneOf(path)) return false;
+  const [s, i] = split(path);
+  TUNE[s][i] = ok;
+  tell([path]);
+  return true;
+}
+
+/** Back to normal: one setting, one section ("flame"), or everything. */
+export function resetTune(what = '') {
+  const hit = PATHS.filter((p) => (!what || p === what || p.startsWith(`${what}.`)) && isChanged(p));
+  for (const p of hit) { const [s, i] = split(p); TUNE[s][i] = SPEC.get(p).def; }
+  tell(hit);
+  return hit.length;
+}
+
+/** Only what differs from the normal look: { "flame.length": 1.4 }. */
+export const changedTune = () => Object.fromEntries(PATHS.filter(isChanged).map((p) => [p, tuneOf(p)]));
+
+/** Replace every setting: those named take their value, the rest go to normal.
+ *  Returns the names that were not understood. */
+export function loadTune(set) {
+  if (!set || typeof set !== 'object' || Array.isArray(set)) throw new Error('These are not effect settings.');
+  const bad = Object.keys(set).filter((p) => fitting(p, set[p]) === undefined);
+  const moved = [];
+  for (const p of PATHS) {
+    const want = Object.hasOwn(set, p) ? fitting(p, set[p]) : undefined;
+    const v = want === undefined ? SPEC.get(p).def : want;
+    if (v === tuneOf(p)) continue;
+    const [s, i] = split(p);
+    TUNE[s][i] = v;
+    moved.push(p);
+  }
+  tell(moved);
+  return bad;
+}
+
+/* ---------------------------------------------------- keeping them */
+const NOW = 'starship.effects';
+const NAMED = 'starship.effects.presets';
+function read(store, key) {
+  try {
+    const v = JSON.parse(store.getItem(key));
+    return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+  } catch { return {}; }
+}
+const write = (store, key, v) => { try { store.setItem(key, JSON.stringify(v)); return true; } catch { return false; } };
+
+/** The sky is chosen in the start menu each time, so it is not carried over. */
+export function saveNow(store) {
+  const { 'sky.preset': _, ...rest } = changedTune();
+  return write(store, NOW, rest);
+}
+export const loadSaved = (store) => loadTune(read(store, NOW));
+export const presets = (store) => read(store, NAMED);
+export function savePreset(store, name) {
+  const n = String(name).trim().slice(0, 40);
+  if (!n || n === '__proto__') return null;
+  return write(store, NAMED, { ...presets(store), [n]: changedTune() }) ? n : null;
+}
+export function removePreset(store, name) {
+  const all = presets(store);
+  delete all[name];
+  return write(store, NAMED, all);
+}

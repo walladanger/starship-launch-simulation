@@ -2,6 +2,8 @@
  * themselves; the on-screen ray marcher and the Blender bake both include it,
  * so the two can never drift apart. */
 
+import { MIST_GLSL } from './mist.js';
+
 export const NOISE_FRAG = /* glsl */ `
 precision highp float;
 in vec2 vUv;
@@ -44,6 +46,10 @@ void main() {
 
 export const FIELD_GLSL = /* glsl */ `
 #define TAU 6.28318530718
+uniform vec4 uTuneD; // brightness of the fire on the pad
+uniform vec4 uTuneA; // flame flow speed, flame raggedness, smoke billow depth, 1 / billow size
+uniform vec4 uTuneB; // cloud shadow, vents, fall speed on the hull, re-entry brightness
+uniform vec3 uTuneC; // fog 1 / billow size, fog billow depth, smoke shading
 uniform sampler3D uNoise;
 uniform float uTime;
 
@@ -57,6 +63,19 @@ float sat(float x) { return clamp(x, 0.0, 1.0); }
 // smooth envelope: > 0 inside. The rim is a rolling head, the middle a dome.
 uniform vec4 uBlast;    // fire spreading at the pad: strength, radius, x, z
 uniform float uWallDir; // ground angle of the two smoke walls
+float wayOff; // how far p is from anything the cloud can reach, in the march's units
+#ifdef FAST
+// looked up on the grid smokeVolume.js fills: outline, wayOff, rr
+uniform sampler3D uVol;
+uniform vec3 uVLo, uVSpan;
+float cloudShape(vec3 p, out float rr) {
+  vec3 v = (p - uVLo) / uVSpan;
+  if (any(lessThan(v, vec3(0.0))) || any(greaterThan(v, vec3(1.0)))) { rr = 2.0; return -10.2; }
+  vec4 s = texture(uVol, v.xzy);
+  rr = s.b;
+  return s.g > 0.5 ? -10.0 - s.g : s.r;
+}
+#else
 float cloudShape(vec3 p, out float rr) {
   vec2 q = p.xz - uCloudC.xy - uCloudC.zw * sat(p.y / 60.0);
   float r = length(q), a = atan(q.y, q.x);
@@ -81,6 +100,7 @@ float cloudShape(vec3 p, out float rr) {
   // The offset of 10 marks this answer as a safe distance for the march.
   float Hm = uCloud.y * (0.88 * prof + 1.15 * tprof + 1.2 * mid + 0.20);
   float over = max((p.y - Hm) / 26.0, (rr - 1.15) * R / 34.0);
+  wayOff = over;
   if (over > 0.5) return -10.0 - over;
   // smoke towers: some patches boil up far higher than their neighbours
   // Looked up in the cloud's own coordinates, so towers ride outward with it.
@@ -99,6 +119,7 @@ float cloudShape(vec3 p, out float rr) {
   float top = (1.0 - p.y / H) * H / 26.0;
   return min(side, top);
 }
+#endif
 
 // 0..1 share of dirt: thick at the skirt, dragged up in streaks, clean on top
 float cloudDirt(vec3 p, float rr) {
@@ -109,7 +130,7 @@ float cloudDirt(vec3 p, float rr) {
   float edge = smoothstep(0.45, 1.0, rr) * exp(-p.y / 48.0);
   // grey-brown pockets well up the walls, between clean white billows
   float pocket = smoothstep(0.50, 0.70, n) * exp(-p.y / 170.0);
-  return uCloud.w * sat(0.55 * low + 0.45 * edge * (0.35 + m) + 0.62 * pocket);
+  return min(uCloud.w * sat(0.55 * low + 0.45 * edge * (0.35 + m) + 0.62 * pocket), 1.0);
 }
 
 /* Where the gas now at p sat at a billow layer's own moment. Undo the cloud's
@@ -146,16 +167,23 @@ float billow(vec3 q, bool fine, float grown) {
   return n;
 }
 
+// 0..1: how deep inside one of the two tongues of fire a place is
+float fireTongue(vec3 p) {
+  vec2 q = p.xz - uBlast.zw, u = vec2(cos(uWallDir), sin(uWallDir));
+  float s = abs(dot(q, u)), l = dot(q, vec2(-u.y, u.x));
+  float w = 8.0 + 0.17 * s, h = (p.y - 7.0 - 0.10 * s) / (8.0 + 0.10 * s);
+  return exp(-l * l / (w * w) * 1.4 - h * h) * (1.0 - smoothstep(0.35, 1.0, s / (uBlast.y * 2.4)));
+}
+
 // 0..1 density. fine=false drops detail for the light march.
-float cloudDensity(vec3 p, bool fine, out float rr) {
-  float sh = cloudShape(p, rr);
+float cloudDensity(vec3 p, bool fine, float sh, float rr) {
   if (sh <= -0.35 || p.y < 0.0 || uCloud.z <= 0.001) return 0.0;
   float n = 0.0;
   for (int i = 0; i < 2; i++) if (uLayA[i].w > 0.004)
-    n += uLayA[i].w * (billow(carried(p, rr, uLayA[i]) + uLayB[i].xyz, fine, uLayB[i].w) - 0.515);
+    n += uLayA[i].w * (billow(carried(p, rr, uLayA[i]) * uTuneA.w + uLayB[i].xyz, fine, uLayB[i].w) - 0.515);
   // averaging two layers flattens them, which would show as a slow pulse
   n = 0.515 + n / length(vec2(uLayA[0].w, uLayA[1].w));
-  float d = sh * 0.8 + (n - 0.515) * mix(1.5, 4.6, sat(uCloud.y / 45.0)) * (1.0 - 0.25 * sat((uCloudB.x - 11.0) / 14.0));
+  float d = sh * 0.8 + (n - 0.515) * uTuneA.z * mix(1.5, 4.6, sat(uCloud.y / 45.0)) * (1.0 - 0.25 * sat((uCloudB.x - 11.0) / 14.0));
   d -= 0.6 * smoothstep(-0.10, -0.34, sh); // no scraps floating free of the cloud
   // crisp while it is being driven outward, wispy as it ages and mixes
   float old = sat((uCloudB.x - 9.0) / 32.0);
@@ -164,18 +192,36 @@ float cloudDensity(vec3 p, bool fine, out float rr) {
   if (uBlast.x > 0.0) {
     vec2 b = p.xz - uBlast.zw;
     d *= 1.0 - 0.80 * sat(uBlast.x) * exp(-dot(b, b) / (uBlast.y * uBlast.y * 1.7)) * exp(-p.y / 26.0);
+    if (p.y < 50.0) d *= 1.0 - 0.85 * sat(uBlast.x) * sat(fireTongue(p) * 1.6);
   }
   return d;
 }
+float cloudDensity(vec3 p, bool fine, out float rr) {
+  float sh = cloudShape(p, rr);
+  return cloudDensity(p, fine, sh, rr);
+}
 
-// exhaust burning as it sheets outward across the pad: 0 = none
+// exhaust burning as it leaves the pad: a sheet close in, and a long tongue of
+// fire out of each side of the mount. 0 = none
 float blastFire(vec3 p, out float heat) {
   heat = 0.0;
-  float br = length(p.xz - uBlast.zw);
-  if (uBlast.x <= 0.0 || br > uBlast.y * 2.5) return 0.0;
+  vec2 q = p.xz - uBlast.zw;
+  float br = length(q);
+  if (uBlast.x <= 0.0 || br > uBlast.y * 2.7 || p.y > 60.0) return 0.0;
   heat = exp(-pow(br / uBlast.y, 2.0) * 1.8) * exp(-p.y / 13.0);
   float fl = texture(uNoise, vec3(p.xz / 34.0, p.y / 20.0 - uTime * 1.3)).b;
-  return heat * uBlast.x * smoothstep(0.30, 0.66, fl);
+  float f = heat * smoothstep(0.30, 0.66, fl);
+  float core = fireTongue(p);
+  if (core > 0.01) {
+    float s = br - uTime * 95.0;
+    vec2 u = q / max(br, 1.0);
+    float n = texture(uNoise, vec3(s / 74.0, p.y / 24.0, dot(q, vec2(-u.y, u.x)) + atan(q.y, q.x) * 1.6)).b * 0.6
+            + texture(uNoise, vec3(s / 31.0 + 0.3, p.y / 10.0, atan(q.y, q.x) * 3.1)).b * 0.4;
+    float lick = smoothstep(0.62 - 0.55 * core, 0.80 - 0.45 * core, n);
+    heat = max(heat, core * (0.45 + 0.8 * n));
+    f = max(f, 2.1 * core * lick);
+  }
+  return f * uBlast.x;
 }
 
 /* ------------------------------------------------------------------ plumes */
@@ -202,10 +248,10 @@ vec3 plumeField(Plume P, vec3 p, out float sigma) {
 
   // fast streaks, stretched along the flow
   vec2 mq = p.xz - P.gim.zw * s;
-  float flow = s - uTime * 210.0;
+  float flow = s - uTime * 210.0 * uTuneA.x;
   float n1 = texture(uNoise, vec3(mq.x / 26.0, flow / 105.0, mq.y / 26.0)).b;
   float n2 = texture(uNoise, vec3(mq.x / 9.0, flow / 44.0 + 0.3, mq.y / 9.0)).b;
-  float n3 = texture(uNoise, vec3(mq.x / 3.6, (s - uTime * 260.0) / 23.0 + 0.6, mq.y / 3.6)).b;
+  float n3 = texture(uNoise, vec3(mq.x / 3.6, (s - uTime * 260.0 * uTuneA.x) / 23.0 + 0.6, mq.y / 3.6)).b;
   float n = n1 * 0.50 + n2 * 0.32 + n3 * 0.18;
   float few = P.c.x;
   float press = smoothstep(0.004, 0.20, air);            // no air pressure, no shock cells
@@ -252,10 +298,10 @@ vec3 plumeField(Plume P, vec3 p, out float sigma) {
   float grow = mix(1.0, ex, sat(s / (P.b.y * 3.0 * ex)));
   float R = P.b.y * grow * (1.0 + 0.10 * cos(TAU * (c + 0.45)) * exp(-c * 0.55)) + mix(0.10, 0.082, air) * s;
   float d = length(mq);
-  float turb = mix(0.25, 1.25, sat(s / (len * 0.55)));
+  float turb = uTuneA.y * mix(0.25, 1.25, sat(s / (len * 0.55)));
   float lick = n + (n3 - 0.5) * 0.35;                    // fine torn licks on the skin
   float dd = d / R + (lick - 0.5) * turb;
-  float ax = s / len + (n - 0.5) * 0.55;                 // ragged tail
+  float ax = s / len + (n - 0.5) * 0.55 * uTuneA.y;                 // ragged tail
   float fade = 1.0 - smoothstep(0.52, 1.0, ax);
   // with next to no air there is nothing to burn in
   float on = P.lit.w * fade * smoothstep(0.0, 0.003, air) * mix(0.10, 1.0, smoothstep(P.b.y * 0.6, P.b.y * 5.5, s)) * smoothstep(0.0, 2.0, s);
@@ -397,7 +443,9 @@ uniform vec2 uFogR;
 uniform vec4 uJet[2];   // engine-plane centre xyz, glow strength
 uniform vec4 uJetB[2];  // unit exhaust direction xyz, lit length
 uniform float uSteps;
+uniform vec4 uHide; // part of the picture another one covers: low corner, high corner
 ${FIELD_GLSL}
+${MIST_GLSL}
 ${PLASMA_GLSL}
 
 vec2 boxHit(vec3 o, vec3 inv, vec3 lo, vec3 hi) {
@@ -417,6 +465,26 @@ float sunThrough(vec3 p, float off) {
   return tau;
 }
 
+float mistSun(vec3 p, float off) {
+  float tau = 0.0, d = 1.2 + 1.6 * off, st = 3.0;
+  for (int i = 0; i < 4; i++) { tau += mistDensity(p + uSun * d, false) * st; d += st; st *= 1.8; }
+  return tau;
+}
+
+// the same, with everything past the first three steps read from the grid
+#ifdef FAST
+uniform sampler3D uShade;
+float sunQuick(vec3 p, float off) {
+  float rr, tau = cloudDensity(p + uSun * (5.0 * off + 0.5), false, rr) * 5.0;
+  tau += cloudDensity(p + uSun * (5.0 + 8.75 * off), false, rr) * 8.75;
+  tau += cloudDensity(p + uSun * (13.75 + 15.3 * off), false, rr) * 15.3;
+  vec3 v = (p + uSun * 29.05 - uVLo) / uVSpan;
+  return all(greaterThan(v, vec3(0.0))) && all(lessThan(v, vec3(1.0))) ? tau + texture(uShade, v.xzy).r : tau;
+}
+#else
+#define sunQuick sunThrough
+#endif
+
 float hg(float c, float g) { return (1.0 - g * g) / (12.566 * pow(1.0 + g * g - 2.0 * g * c, 1.5)); }
 
 // light thrown on the cloud by the whole length of a flame
@@ -429,6 +497,10 @@ float jetLight(int i, vec3 p) {
 }
 
 void main() {
+  if (all(greaterThan(vUv, uHide.xy)) && all(lessThan(vUv, uHide.zw))) {
+    outColor = vec4(0.0, 0.0, 0.0, 1.0); outDist = vec4(1e5, 0.0, 0.0, 1.0);
+    return;
+  }
   vec2 nd = vUv * 2.0 - 1.0;
   vec3 rd = uCz + uCx * nd.x + uCy * nd.y;
   float rl = length(rd); rd /= rl;
@@ -438,9 +510,13 @@ void main() {
 
   float R = uCloud.x * 1.75 + 30.0;
   vec3 cc = vec3(uCloudC.x, 0.0, uCloudC.y);
+  vec3 bLo = cc + vec3(min(uCloudC.z, 0.0) - R, 0.0, min(uCloudC.w, 0.0) - R);
+  vec3 bHi = cc + vec3(max(uCloudC.z, 0.0) + R, uCloud.y * 3.2 + 25.0, max(uCloudC.w, 0.0) + R);
+#ifdef FAST
+  bLo = uVLo; bHi = uVLo + uVSpan;
+#endif
   vec2 C = uCloud.z > 0.001
-    ? boxHit(uCam, inv, cc + vec3(min(uCloudC.z, 0.0) - R, 0.0, min(uCloudC.w, 0.0) - R),
-                        cc + vec3(max(uCloudC.z, 0.0) + R, uCloud.y * 3.2 + 25.0, max(uCloudC.w, 0.0) + R))
+    ? boxHit(uCam, inv, bLo, bHi)
     : vec2(1.0, 0.0);
   C.y = min(C.y, tScene);
 
@@ -454,6 +530,23 @@ void main() {
       I[i] = boxHit(lo[i], 1.0 / (ld[i] + vec3(1e-7)), vec3(-B, -uP[i].a.x * 1.15, -B), vec3(B, 0.0, B));
       I[i].y = min(I[i].y, tScene);
     }
+  }
+
+  // cold mist: a slab over pad and tank farm, and a column round the rocket
+  vec2 M[3]; M[0] = M[1] = M[2] = vec2(1.0, 0.0);
+  if (uMist.x + uMist.w > 0.001) {
+    float e = uMist.y * 1.75;
+    M[0] = boxHit(uCam, inv, vec3(min(-e, FARM.x - FARMH.x - 36.0), -2.0, min(-e, FARM.y - FARMH.y - 36.0)), vec3(e, uMist.z * 2.6 + 1.0, e));
+    M[0].y = min(M[0].y, tScene);
+  }
+  if (uMistB.x > 0.001) {
+    M[1] = boxHit(uCam, inv, uMistB.yzw + vec3(-30.0, -18.0, -27.0), uMistB.yzw + vec3(27.0, 105.0, 24.0));
+    M[1].y = min(M[1].y, tScene);
+  }
+  if (uSpray.x * uSpray.y > 0.001) { // the deluge's fans
+    float e = 30.0 + 100.0 * uSpray.w;
+    M[2] = boxHit(uCam, inv, vec3(-e, 0.0, -e), vec3(e, 24.0 + 26.0 * uSpray.z, e));
+    M[2].y = min(M[2].y, tScene);
   }
 
   float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
@@ -474,7 +567,7 @@ void main() {
       g += e * dt; float k = e.r * dt; far += s * k; w += k;
       s += dt;
     }
-    outColor = vec4(g * 0.26, 1.0);
+    outColor = vec4(g * 0.26 * uTuneB.w, 1.0);
     outDist = vec4(w > 2e-5 ? far / w : min(tScene, 1e5), 0.0, 0.0, 1.0);
     return;
   }
@@ -482,11 +575,15 @@ void main() {
   float T = 1.0, t = 1e9, end = 0.0, seen = 0.0, seenW = 1e-5;
   if (C.y > C.x) { t = C.x; end = C.y; }
   for (int i = 0; i < 2; i++) if (I[i].y > I[i].x) { t = min(t, I[i].x); end = max(end, I[i].y); }
+  for (int i = 0; i < 3; i++) if (M[i].y > M[i].x) { t = min(t, M[i].x); end = max(end, M[i].y); }
+  float mistTau = 0.0, mistNext = 0.0;
 
   float mu = dot(rd, uSun);
   float phase = (mix(hg(mu, 0.55), hg(mu, -0.18), 0.55)) * 12.566;
   bool first = true;
   float gap = 0.0, tauSun = 0.0, tNext = 0.0;
+  // the flame needs finer steps than the smoke around it: hold the smoke between its own
+  float tHeld = 0.0, sigHeld = 0.0; vec3 srcHeld = vec3(0.0);
   for (int n = 0; n < 300; n++) {
     if (t >= end || T < 0.012) break;
     bool inC = C.y > C.x && t >= C.x && t < C.y;
@@ -496,23 +593,53 @@ void main() {
       if (t < I[i].x) dt = min(dt, I[i].x - t + 1e-3 * max(1.0, t * 1e-4));
       else if (t < I[i].y) { dt = min(dt, max((I[i].y - I[i].x) / uSteps, 0.05)); any = true; }
     }
-    float rr = 0.0, dens = 0.0;
+    float rr = 0.0, dens = 0.0, sh = -1.0;
     vec3 p = uCam + rd * t;
-    if (inC) {
-      float sh = cloudShape(p, rr);
+    bool held = false;
+    float cs = 0.0; // the smoke's own step
+#ifdef FAST
+    held = inC && t < tHeld;
+#endif
+    if (held) dt = min(dt, tHeld - t + 1e-3);
+    else if (inC) {
+      sh = cloudShape(p, rr);
       float st = 1.0 + 0.0032 * t * clamp(length(uCy) * 2.6, 0.35, 1.0); // finer when zoomed in
-      dt = min(dt, sh < -10.0 ? min((-10.0 - sh) * 16.0, 60.0) : sh < -0.4 ? max(st, min(-sh * 5.0, 14.0)) : st);
+#ifdef FAST
+      st *= 1.0 + 0.8 * sat(1.0 - T * 2.5); // deep inside, where little still shows through
+#endif
+      cs = sh < -10.0 ? min((-10.0 - sh) * 16.0, 60.0) : sh < -0.4 ? max(st, min(-sh * 5.0, 14.0)) : st;
+      if (uBlast.x > 0.0) cs = min(cs, max(3.0 + 0.006 * t, max(p.y - 50.0, length(p.xz - uBlast.zw) - uBlast.y * 2.5)));
+      dt = min(dt, cs);
     } else if (C.y > C.x && t < C.x) dt = min(dt, C.x - t + 1e-3);
+    bool mist = false;
+    for (int i = 0; i < 3; i++) if (M[i].y > M[i].x) {
+      if (t < M[i].x) dt = min(dt, M[i].x - t + 1e-3 * max(1.0, t * 1e-4));
+      else if (t < M[i].y) {
+        any = mist = true;
+        float st = (i == 1 ? 0.75 : 0.9) + 0.0028 * t;
+        if (i == 0) {
+          // clear air above the blanket: stride down to it
+          float dn; vec2 fl;
+          float up = p.y - 1.6 * mistTop(p.xz, dn, fl) - 1.0;
+          st = max(st, min(up * 0.9, 12.0));
+        } else if (i == 2) {
+          vec4 S; float ring;
+          st = max(st * 1.2, min(sprayAt(p, S, ring) * 0.5, 12.0));
+        }
+        dt = min(dt, st);
+      }
+    }
     if (!any) { t += max(dt, 1e-3); continue; }
-    if (first) { t += dt * jit; first = false; p = uCam + rd * t; }
+    if (first) { t += dt * jit; first = false; p = uCam + rd * t; if (inC) sh = cloudShape(p, rr); }
 
     vec3 em = vec3(0.0); float sig = 0.0;
     for (int i = 0; i < 2; i++) if (t >= I[i].x && t < I[i].y && p.y > 0.4) {
       float sg; em += plumeField(uP[i], lo[i] + ld[i] * t, sg); sig += sg;
     }
-    vec3 src = em;
-    if (inC) {
-      dens = cloudDensity(p, true, rr);
+    vec3 src = em; float sigFlame = sig;
+    if (held) { src += srcHeld; sig += sigHeld; }
+    else if (inC) {
+      dens = cloudDensity(p, true, sh, rr);
       if (dens > 0.003 && gap > 0.0 && sig < 1e-4) {
         // stepped in from clear air: back up to the true surface, otherwise
         // the step size shows as contour rings on the smoke
@@ -525,7 +652,13 @@ void main() {
         tNext = 0.0; // a new billow: never reuse the last one's shade
         dens = cloudDensity(p, true, rr);
       }
-      gap = dens > 0.003 ? 0.0 : dt;
+#ifdef FAST
+      dt = min(dt, cs);
+      tHeld = t + cs; srcHeld = vec3(0.0); sigHeld = 0.0;
+#else
+      cs = dt;
+#endif
+      gap = dens > 0.003 ? 0.0 : cs;
       if (dens > 0.003) {
         float hgt = sat(p.y / max(uCloud.y, 1.0));
         // dirt at the skirt and leading edge, clean steam above
@@ -533,7 +666,7 @@ void main() {
         vec3 alb = mix(vec3(0.95, 0.955, 0.96), mix(vec3(0.50, 0.375, 0.255), vec3(0.47, 0.41, 0.36), sat(p.y / 60.0)), dirt);
         alb = mix(vec3(0.66, 0.84, 0.93), alb, sat(uCloudB.x / 1.2)); // cool water mist until the engines light
         // shade varies slowly: deeper in, reuse it for a few steps
-        if (t > tNext) { tauSun = sunThrough(p, jit) * 0.20; tNext = t + dt * (T > 0.8 ? 0.5 : T > 0.35 ? 1.5 : 3.5); }
+        if (t > tNext) { tauSun = sunQuick(p, jit) * 0.20 * uTuneC.z; tNext = t + cs * (T > 0.8 ? 0.5 : T > 0.35 ? 1.5 : 3.5); }
         float tau = tauSun;
         // single scatter plus two softer octaves standing in for multiple scatter
         float sun = exp(-tau) * (0.35 + 0.30 * phase) + exp(-tau * 0.25) * 0.20 + exp(-tau * 0.06) * 0.05;
@@ -545,10 +678,28 @@ void main() {
         float sc = dens * 0.20;
         src += alb * lit * sc;
         sig += sc;
-        // exhaust sheeting outward across the pad, seen burning through the steam
-        float heat;
-        float f = blastFire(p, heat);
-        src += mix(uEdge, uCore, sat(heat * 1.4)) * f * 4.5;
+      }
+      // exhaust driven outward from the pad, burning through the steam
+      float heat, f = blastFire(p, heat);
+      if (f > 0.0) {
+        // dense enough to hide what is behind it, so its folds stay visible
+        src += mix(mix(uEdge, uAfter, sat(heat * 1.9)), uCore, sat(heat * 1.3 - 0.45)) * f * 0.34 * uTuneD.x;
+        sig += f * 0.07;
+      }
+      srcHeld = src - em; sigHeld = sig - sigFlame;
+    }
+    if (mist) {
+      float md = mistDensity(p, true);
+      if (md > 0.004) {
+        if (t > mistNext) { mistTau = mistSun(p, jit) * 0.17; mistNext = t + dt * (T > 0.6 ? 0.5 : 2.5); }
+        // white where the sun gets in, sky blue where it does not
+        float sun = exp(-mistTau) * (0.36 + 0.27 * phase) + exp(-mistTau * 0.25) * 0.24 + exp(-mistTau * 0.06) * 0.06;
+        vec3 amb = mix(uGndCol, uSkyCol, 0.62 + 0.38 * sat(p.y / 14.0)) * (0.62 + 0.55 * exp(-mistTau * 0.12));
+        vec3 lit = uSunCol * sun * (1.0 - 0.30 * exp(-md * 5.0)) + amb + uGlow * (jetLight(0, p) + jetLight(1, p));
+        lit = mix(lit, uFog, smoothstep(uFogR.x, uFogR.y, t) * 0.8);
+        float sc = md * 0.17;
+        src += vec3(0.95, 0.97, 0.99) * lit * sc;
+        sig += sc;
       }
     }
     float a = exp(-sig * dt);
@@ -560,9 +711,11 @@ void main() {
   }
 
   // the cloud's shadow on whatever solid surface sits behind it
-  if (uCloud.z > 0.05 && tScene < 6000.0 && T > 0.02) {
-    float tau = sunThrough(uCam + rd * tScene + vec3(0.0, 0.5, 0.0), jit) * 0.20;
-    T *= mix(1.0, exp(-tau), 0.62);
+  vec3 g = uCam + rd * tScene + vec3(0.0, 0.5, 0.0);
+  vec2 S = boxHit(g, 1.0 / (uSun + vec3(1e-7)), bLo, bHi);
+  if (uCloud.z > 0.05 && tScene < 6000.0 && T > 0.02 && S.y > S.x && S.x < 190.0) {
+    float tau = sunThrough(g, jit) * 0.20;
+    T *= mix(1.0, exp(-tau), min(0.62 * uTuneB.x, 1.0));
   }
   outColor = vec4(L, T);
   outDist = vec4(seenW > 2e-5 ? seen / seenW : min(tScene, 1e5), 0.0, 0.0, 1.0);
@@ -625,6 +778,24 @@ out vec4 outColor;
 uniform sampler2D tScene, tFx, tDepth;
 uniform vec2 uTexel;
 uniform float uLogFar;
+uniform sampler2D tDist;
+uniform vec3 uCam, uCx, uCy, uCz;
+uniform vec4 uWave;  // strength, time, mist behind the crests, thump at ignition
+uniform vec4 uWaveB; // time the engines lit, waves per second, speed, strength on smoke and ground
+uniform vec3 uWaveC; // where they come from
+float hash(float n) { return fract(sin(n * 127.1 + 311.7) * 43758.5453); }
+float nwave(float x) { return x < 0.0 || x > 1.0 ? 0.0 : (1.0 - 2.0 * x) * smoothstep(0.0, 0.10, x) * smoothstep(1.0, 0.75, x); }
+// air pressure r metres out in direction n: sharp crests, each followed by a
+// dip, one after another; no two alike, and none a full circle
+float wave(float r, vec3 n) {
+  float tau = uWave.y - r / uWaveB.z - uWaveB.x; // when this air was pushed
+  if (tau < 0.0) return 0.0;
+  float k = tau * uWaveB.y, id = floor(k), h = hash(id), g = hash(id + 71.0);
+  float patchy = smoothstep(-0.5, 0.9, sin(dot(n, vec3(3.1, 4.3, 2.7)) + h * 40.0) + 0.6 * sin(dot(n, vec3(-6.3, 5.1, 7.7)) + g * 40.0));
+  float p = nwave((k - id - 0.45 * g) / 0.42) * (0.25 + 0.95 * h * h) * patchy;
+  for (int i = 0; i < 3; i++) p += uWave.w * 1.9 * nwave((tau - float(i) * 0.45) * 13.0);
+  return p / (1.0 + r / 170.0);
+}
 float dist(vec2 uv) { return exp2(texture(tDepth, uv).r / uLogFar); }
 bool bad(vec4 v) { return any(isnan(v)) || any(isinf(v)); }
 void main() {
@@ -639,9 +810,64 @@ void main() {
     sum += f * k; w += k;
   }
   sum = w > 0.0 ? sum / w : vec4(0.0, 0.0, 0.0, 1.0);
-  vec4 s = texture(tScene, vUv);
+  vec2 uv = vUv;
+  float limb = 0.0, face = 0.0, mist = 0.0;
+  if (uWave.x > 0.001) {
+    vec2 nd = vUv * 2.0 - 1.0;
+    vec3 rd = uCz + uCx * nd.x + uCy * nd.y;
+    float rl = length(rd), far = (z0 - 1.0) * rl;
+    rd /= rl;
+    float near = min(texture(tDist, vUv).r, far);
+    // shells of squeezed air are seen edge on, where the view just grazes them
+    float a = dot(uWaveC - uCam, rd);
+    vec3 v = uCam + rd * a - uWaveC;
+    float b = length(v);
+    if (a > 0.0 && a < far) {
+      limb = wave(b, v / max(b, 1.0)) * uWave.x * (a < near ? 1.0 : sum.a);
+      vec2 out2 = vec2(dot(v, uCx) / dot(uCx, uCx), dot(v, uCy) / dot(uCy, uCy)) / a;
+      uv += normalize(out2 + 1e-6) * limb * 0.0042 * min(260.0 / a, 1.5) / vec2(length(uCx) / length(uCy), 1.0);
+      mist = max(-limb, 0.0) * exp(-b / 120.0) * uWave.z;
+    }
+    // and where they sweep over smoke and ground
+    vec3 at = uCam + rd * mix(near, far, step(0.6, sum.a)) - uWaveC;
+    float r = length(at);
+    if (r < 1500.0) face = wave(r, at / max(r, 1.0)) * uWave.x * uWaveB.w * mix(1.0, 0.5, sum.a);
+  }
+  vec4 s = texture(tScene, uv);
   if (bad(s)) s = vec4(0.0, 0.0, 0.0, 1.0);
   outColor = vec4(s.rgb * sum.a + sum.rgb, s.a);
+  if (uWave.x > 0.001) {
+    outColor.rgb *= 1.0 + clamp(0.16 * limb + 0.30 * face, -0.6, 0.8);
+    outColor.rgb = mix(outColor.rgb, vec3(0.92, 0.95, 1.0), min(0.42 * mist, 0.5));
+  }
+}`;
+
+/* One horizontal slice of the live view's smoke grid (smokeVolume.js). First the
+ * outline; then, with FAST, how much smoke the sun crosses beyond the first steps. */
+export const VOLUME_FRAG = /* glsl */ `
+precision highp float;
+precision highp sampler3D;
+in vec2 vUv;
+out vec4 outColor;
+uniform float uY;
+uniform vec3 uSun;
+${FIELD_GLSL}
+#ifndef FAST
+uniform vec3 uVLo, uVSpan;
+#endif
+void main() {
+  vec3 p = uVLo + uVSpan * vec3(vUv.x, uY, vUv.y);
+#ifndef FAST
+  float rr, sh = cloudShape(p, rr);
+  outColor = vec4(sh < -10.0 ? -wayOff : max(sh, -9.0), clamp(wayOff, -9.0, 60.0), rr, 1.0);
+#else
+  float tau = 0.0, d = 0.0, st = 6.0, rr;
+  for (int i = 0; i < 7; i++) {
+    tau += cloudDensity(p + uSun * (d + st * 0.5), false, rr) * st;
+    d += st; st *= 1.36;
+  }
+  outColor = vec4(tau);
+#endif
 }`;
 
 /* One horizontal slice of the same fields, for baking to a voxel grid.
@@ -663,7 +889,7 @@ void main() {
     float dirt = cloudDirt(p, rr);
     float heat;
     float f = blastFire(p, heat);
-    outColor = vec4(d, d * dirt, f * step(0.003, d), 1.0); // fire only burns inside the cloud, as in the march
+    outColor = vec4(d, d * dirt, min(f, 1.0) * step(0.003, d), 1.0); // the range and place the Blender material was set up for
   } else {
     float s;
     vec3 e = uWhich == 0 ? plumeField(uP[0], p, s) : plumeField(uP[1], p, s);

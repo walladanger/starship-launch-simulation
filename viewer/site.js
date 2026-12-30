@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildGround, buildShrubs, groundY } from './terrain.js';
+import { buildBrush } from './brush.js';
 import { TOWERS, buildFactory, buildLaunchSite } from './buildings.js';
 import { buildTower } from './tower.js';
 import { buildTowerHouse } from './towerbase.js';
@@ -515,10 +516,10 @@ function buildEntranceProps(M) {
       c.fillText('GATEWAY TO MARS', 512, 112);
     });
     const wall = mark(box(12, 1.8, 0.5, M.darkBuilding));
-    wall.position.set(-242, 0.9, -150.7); // on the verge, against the fence
+    wall.position.set(-242, groundY(-242, -151.2) + 0.9, -151.2); // on the verge, clear of the traffic lanes
     g.add(wall);
     const face = new THREE.Mesh(new THREE.PlaneGeometry(11.6, 1.6), mat);
-    face.position.set(-242, 0.95, -151);
+    face.position.set(-242, 0.95, -151.5);
     face.rotation.y = Math.PI; // faces the highway
     g.add(face);
   }
@@ -619,7 +620,7 @@ export function buildStarbase(MAT, rng) {
   root.add(buildTowerHouse(TOWERS[0].x, TOWERS[0].z));
   root.add(buildFactory(M));
   root.add(buildEntranceProps(M));
-  root.add(buildShrubs(rng));
+  root.add(buildShrubs(rng), buildBrush());
   root.add(contactShadow(M, 0, 0, 24, 0.4)); // launch mount
 
   return root;

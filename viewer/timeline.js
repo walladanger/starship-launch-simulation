@@ -23,6 +23,9 @@
 export const ACTIVE = 'flight15';
 
 export const EVENTS = [
+  // stacking takes the real crew hours, days ahead; here it leads into the countdown
+  { label: 'SHIP LIFT', stage: 'ARMS LIFTING THE SHIP', vehicle: 'both', flight5: null, flight15: -7200 },
+  { label: 'SHIP STACKED', stage: 'PROPELLANT LOADING', vehicle: 'both', flight5: null, flight15: -2400 },
   { label: 'SHIP LOADED', stage: 'TERMINAL COUNT', vehicle: 'both', flight5: -200, flight15: -200 },
   { label: 'BOOSTER LOADED', stage: 'TERMINAL COUNT', vehicle: 'both', flight5: -170, flight15: -170 },
   { label: 'GO FOR LAUNCH', stage: 'GO FOR LAUNCH', vehicle: 'both', flight5: -30, flight15: -30 },

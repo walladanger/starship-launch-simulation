@@ -2,7 +2,8 @@
  * thrust to use and what to do next. The ring on the flight instruments shows
  * it, and the autopilot simply follows it. Pure functions, no three.js, no DOM.
  *
- * guide(s, plan) returns { aim: [pitch, side], lever, lit, act, say, phase }.
+ * guide(s, plan) returns { aim: [pitch, side], lever, lit, act, say, phase }, and
+ * while landing off: [x, z], how far it is from where it should be right now.
  * plan: { goal: 'orbit' | 'land', target: [x, y, z] of the base when down,
  *         ref: { pitch(t), alt(t) } the real flight, after liftoff and, for the
  *         ship, after separation }
@@ -125,7 +126,7 @@ function land(s, plan) {
   const aim = q > 1500 ? [lean(ax, s.vx), lean(az, s.vz)] : [Math.atan2(ax, ay) / D2R, Math.asin(az / Math.hypot(ax, ay, az)) / D2R];
   return {
     phase: 'burn', aim: [near(aim[0], ship && s.pitch > 60 ? 0 : s.pitch), aim[1]],
-    lever: leverFor(s.body, F, s.y), lit: true,
+    lever: leverFor(s.body, F, s.y), lit: true, off: [dx - beside, dz],
     say: h < 45 && off > 3 ? 'Line up before you go lower' : h < 45 ? 'Gently down' : 'Landing burn: slow down and line up',
   };
 }

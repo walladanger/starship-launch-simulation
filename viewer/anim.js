@@ -17,11 +17,12 @@ import { createIconBar } from './icons.js';
 import { FLIGHT, LANDINGS, landing, setLanding, T_START, T_END, boosterAt, shipAt, flightAt, clockAt, showTimeOf, smooth, MISSIONS, flown, startFlying, stopFlying, canTakeOver } from './flight.js';
 import { VIEWS } from './cameras.js';
 import { setTowerArms, setTowerCarriage, setTowerQD } from './tower.js';
-import { armsAt, ARM_TRAVEL } from './arms.js';
+import { armsAt, stackingAt, ARM_TRAVEL } from './arms.js';
 import { setCatchBurn } from './fx/launchState.js';
 import { setOLMRelease } from './olm.js';
 import { createControls } from './pilot/controls.js';
 import { createPanel } from './pilot/panel.js';
+import { downKeys } from './pilot/lanes.js';
 import { pilotCam, sideCam, mirrorOf } from './pilot/camera.js';
 
 const D2R = Math.PI / 180;
@@ -30,10 +31,22 @@ const PAD_ALT = 18; // the booster stands this high on the launch mount
 /* [show time, camera params; follow: 'booster' | 'ship' anchors tx/tz/look to
  * the vehicle; cut: true jumps there instead of moving] */
 const CAMS = [
-  [-12, { az: 150, el: 5, dist: 280, look: 55, fov: 34, tx: -12, tz: -6 }],
-  [-4, { az: 142, el: 5, dist: 250, look: 62, fov: 34, tx: -12, tz: -6 }],
-  // back off faster than the smoke, which swallows anything within 400 m
-  [2, { az: 128, el: 4, dist: 760, look: 105, fov: 30, tx: 0, tz: 0 }],
+  // the arms carry the ship up past the booster
+  [-52, { az: 118, el: 5, dist: 190, look: 30, fov: 40, tx: -10, tz: -8 }],
+  [-34.1, { az: 128, el: 3, dist: 200, look: 98, fov: 40, tx: -10, tz: -8 }],
+  // swing it over and set it down
+  [-34, { az: 96, el: 7, dist: 140, look: 108, fov: 42, tx: -8, tz: -8, cut: true }],
+  [-22.6, { az: 84, el: 4, dist: 125, look: 98, fov: 40, tx: -8, tz: -4 }],
+  // let go and come down again, while the view settles for the launch
+  [-22.5, { az: 160, el: 6, dist: 350, look: 46, fov: 34, tx: -12, tz: -6, cut: true }],
+  [-12, { az: 150, el: 5, dist: 345, look: 44, fov: 34, tx: -12, tz: -6 }],
+  // the deluge comes on: low and near, so the water stands against the sky
+  [-8.7, { az: 146, el: 1.5, dist: 250, look: 30, fov: 34, tx: -4, tz: 0, cut: true }],
+  // the engines light: closer still, on the fire leaving the mount
+  [-3.5, { az: 142, el: 1.5, dist: 225, look: 34, fov: 32, tx: 0, tz: 0, cut: true }],
+  [1.9, { az: 139, el: 2, dist: 260, look: 44, fov: 36, tx: 0, tz: 0 }],
+  // then wide, further off than the smoke, which swallows anything within 400 m
+  [2, { az: 128, el: 4, dist: 760, look: 105, fov: 30, tx: 0, tz: 0, cut: true }],
   [13, { az: 120, el: 4, dist: 900, look: 150, fov: 31, tx: 0, tz: 0 }],
   [22, { az: 114, el: 1, dist: 980, fov: 33, follow: 'booster' }],
   // then from below, the way a tracking camera sees it, so the sky is behind it
@@ -516,10 +529,19 @@ export function createLaunchAnim(ctx) {
    * it is going once it is in orbit; for the towers, the flaps then line up with
    * the arms that will take hold under them. */
   const rollAt = (t) => ramp(FLIGHT.launchEnd + 4, FLIGHT.launchEnd + 18, t) * (Math.PI / 2)
+    + (stackingAt(t)?.turn || 0)
     + (landing === 'tower' ? ramp(691, 702, t) * (FLIGHT.facing * D2R - Math.PI / 2) : 0);
 
   /** Arms of both towers. */
   function placeArms(t, b) {
+    const k = stackingAt(t);
+    if (k) {
+      setTowerCarriage(tower, k.down);
+      setTowerArms(tower, k.left, k.right);
+      setTowerCarriage(tower2, 0);
+      setTowerArms(tower2, 0.3);
+      return;
+    }
     if (flown && t >= flown.t0 && (b.flown || flown.home === 'arms')) {
       // open and waiting; they close once the vehicle is in between
       const s = flown.stateAt(t);
@@ -568,7 +590,7 @@ export function createLaunchAnim(ctx) {
 
     placeArms(t, b);
     // quick-disconnect arm lets go in the last seconds and is clear by liftoff
-    setTowerQD(tower, smooth(Math.min(Math.max((t + 5) / 5, 0), 1)));
+    setTowerQD(tower, stackingAt(t)?.qd ?? smooth(Math.min(Math.max((t + 5) / 5, 0), 1)));
     setOLMRelease(olm, smooth(Math.min(Math.max((t + 0.8) / 0.8, 0), 1)));
 
     booster.position.set(b.east, b.alt, b.z || 0);
@@ -577,7 +599,7 @@ export function createLaunchAnim(ctx) {
     booster.visible = !b.lost;
     ship.group.visible = !s.lost;
     placeShip(s, t);
-    if (boiloff) {
+    if (boiloff && !fx) { // on screen the vapour is ray-marched (viewer/fx/mist.js)
       boiloff.setBoiloff(t < -8 ? 0 : t < -3 ? (t + 8) / 5 : t < 8 ? 1 - Math.max(0, (t - 4) / 6) : 0);
     }
 
@@ -671,6 +693,8 @@ export function createLaunchAnim(ctx) {
   let mission = null; // the entry of MISSIONS, or { t } for a take-over
   let wish = {};
   let soon = -Infinity; // until when to say it is too early to separate // things to do once, at the next step
+  let pressed = { pitch: 0, side: 0, throttle: 0 }; // by the person flying, as the vehicle feels it
+  let went = -Infinity; // when they last pressed Space
   let burned = null; // when the landing flame first reached the pad
   const controls = createControls({ active: () => !!flown && hud.root?.style.display !== 'none', onOnce: once });
 
@@ -694,7 +718,7 @@ export function createLaunchAnim(ctx) {
     // time to read the keys first
     S.playing = false;
     syncPlay();
-    hud.panel.card(m.name, m.goal, [['Start', resumeFlight], ['Let the autopilot show me', () => { S.auto = true; resumeFlight(); }], ['Back to the film', leaveFlight]]);
+    hud.panel.card(m.name, m.goal, [['Start', resumeFlight], ['Let the autopilot show me', () => { S.auto = true; resumeFlight(); }], ['Back to the film', leaveFlight]], true);
   }
   /** Fly on from this moment of the film. */
   function takeControls() {
@@ -791,7 +815,10 @@ export function createLaunchAnim(ctx) {
     }
     if (S.auto && (c.pitch || c.side || c.throttle || wish.stage || wish.engines)) S.auto = false; // hands on: yours again
     const m = mirrorOf(view.az);
-    flown.advance(t, { ...c, pitch: c.pitch * m, side: -c.side * m, ...wish, auto: S.auto, help: S.help });
+    pressed = { ...c, pitch: c.pitch * m, side: -c.side * m };
+    if (wish.stage || wish.engines) went = S.t;
+    // the autopilot always flies with landing help
+    flown.advance(t, { ...pressed, ...wish, auto: S.auto, help: S.auto || S.help });
     wish = {};
     const s = flown.now;
     if (burned === null && s.body === 'booster' && s.lit && s.y < 330 && Math.hypot(s.x, s.z) < 250) setCatchBurn((burned = s.t));
@@ -818,13 +845,18 @@ export function createLaunchAnim(ctx) {
   function updatePanel() {
     if (!flown) return;
     const panel = hud.panel;
-    if (!S.flying) { panel.say('Watching your flight'); return; }
+    if (!S.flying) { panel.say('Watching your flight'); panel.lanes(false); return; }
     if (S.playing && Math.abs(S.t - pilotShown) < 0.05) return; // 20 times a second is plenty
     pilotShown = S.t;
     const r = flown.reading();
     r.deck = flown.home === 'barge';
     const { s, g } = r;
-    panel.update(r, { auto: S.auto, help: S.help, mirror: mirrorOf(view.az), keys: S.t - flown.t0 < 25 || !S.playing });
+    const m = mirrorOf(view.az);
+    const mine = S.auto ? { ...s.press, go: s.press?.went < 0.3 } : { ...pressed, go: S.t >= went && S.t - went < 0.3 };
+    // with landing help: it follows the ring high up, and low down the keys slide the rocket
+    r.steadied = (S.auto || S.help) && flown.steadies(s);
+    r.slides = r.steadied && flown.highUp(s) < 0.9;
+    panel.update(r, { auto: S.auto, help: S.auto || S.help, mirror: m, keys: { list: flown.coming(5, S.auto, S.auto || S.help), down: downKeys(mine, m) } });
     if (s.end) return panel.say(s.end.text, s.end.kind === 'lost');
     const tank = s.body === 'ship' ? s.shipTank : s.boosterTank;
     if (tank <= 0 && s.body !== 'stack') return panel.say('Out of propellant', true);
