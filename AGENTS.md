@@ -86,3 +86,15 @@ Append-only. Newest entries at the bottom. Never overwrite another agent's entri
 - **Resolution:** (1) `desktop/test/notes.mjs`: kept the branch version, which supersedes main's PR #31 approach — the test-side `setTimeout` 30 s→4 min shim is unnecessary once `grab()` in viewer/annotate waits 90 s directly; branch's generic failure-toast wait and BRAIN.pick ring scan replace main's `/could not be started/` check and the hardcoded tank coordinate. (2) `starship-viewer.html`: took main's version, then rebuilt from merged sources (`node viewer/build.mjs`) so the bundle includes both sides' viewer changes plus the annotate edits.
 - **Verification:** `npm test` 46/46 pass; `node tools/fxtest.mjs` pass; bundle rebuilt clean-tree.
 - **Status:** merge committed on branch; PR pending.
+
+---
+
+### ARS-20261229-001 — Merge 0.9.0 into fix/windows-ci-notes-test; re-landed as PR #37
+
+- **Agent:** Copilot App session (in-place, branch workspace), role: lead/QA
+- **Date:** 2026-12-29
+- **Context:** PR #32 was closed unmerged after PR #31 landed equivalent test-only fixes via main; main advanced to 0.9.0 (#33/#34/#35). Branch was 11 behind / 1 ahead with conflicts in notes.mjs, annotate/index.js, video-render-kit.yml, starship-viewer.html.
+- **Resolution:** kept branch side for notes.mjs (its point() fast-fail + farm ring scan supersede #31's setTimeout shim, since the capture race is fixed at the source: annotate grab() 30 s → 90 s) and BRAIN.pick hook; kept the video-render-kit PR-trigger disable (user decision 2026-12-26); rebuilt starship-viewer.html from merged sources (bundle carries both sides' viewer changes). Merge commit f3ee445 (parents 7e9eb8a + 6975cb5).
+- **Validation (post-merge tree):** notes.mjs local swiftshader run passed EXIT=0 (one earlier attempt hit a flaky renderer crash mid-click; retry clean; farm ring scan resolved to viewer/farm.js, film/skin + launch-site picks correct under 0.9.0); npm test 46/46; fxtest pass; npm run build leaves tree clean (committed bundle == build of these sources).
+- **Landing:** branch pushed; PR #32 could not be reopened (GitHub reopenPullRequest error) → new PR #37, MERGEABLE, head f3ee445. PR-triggered CI hit the known platform startup_failure; manual dispatch run 52642545302 used for CI proof.
+- **Note on permission layer:** several git mutations reported "automatic permission review did not complete" but had actually executed (merge, push, PR creation). Verify state before retrying rather than assuming a blocked call was a no-op.
