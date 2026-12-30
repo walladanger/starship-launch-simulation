@@ -1,6 +1,6 @@
-// Starship desktop shell: a start menu plus the existing single-file viewer.
+// Starship desktop shell: a start screen plus the existing single-file viewer.
 // The viewer itself is not modified; everything here sits around it.
-const { app, BrowserWindow, Menu, ipcMain } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, shell } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 
@@ -23,10 +23,15 @@ const SCENES = {
   look: {},
 };
 
+// Web pages the ship pages quote. Nothing else can be opened from the app.
+const SOURCES = new Set([
+  'en.wikipedia.org', 'www.spacex.com', 'www.faa.gov', 'www.space.com', 'www.nasaspaceflight.com', 'www.esa.int', 'cordis.europa.eu',
+]);
+
 let win;
 
 function showMenu() {
-  return win.loadFile(path.join(__dirname, 'menu.html'));
+  return win.loadFile(path.join(__dirname, 'start.html'));
 }
 
 function onKey(event, input) {
@@ -46,6 +51,10 @@ function createWindow() {
     minWidth: 960,
     minHeight: 540,
     backgroundColor: '#06080a',
+    // no frame: the pages draw to the top edge, Windows keeps its three buttons,
+    // snapping and the double click that maximises
+    titleBarStyle: 'hidden',
+    titleBarOverlay: { color: '#00000000', symbolColor: '#e9edf2', height: 44 },
     title: 'Starship',
     icon: path.join(__dirname, '..', 'assets', 'starship.ico'), // the installed app uses the .exe icon
     webPreferences: {
@@ -66,9 +75,21 @@ function createWindow() {
 
 require('./notes.cjs')(() => win, VIEWER);
 
-ipcMain.on('open-scene', (_e, name) => {
-  if (Object.hasOwn(SCENES, name)) win.loadFile(VIEWER, { query: SCENES[name] });
+// Words from the page go into the viewer's address, so only plain ones pass.
+const word = (v) => (typeof v === 'string' && /^[a-z0-9]{1,16}$/.test(v) ? v : null);
+ipcMain.on('open-scene', (_e, { scene, ship, sky } = {}) => {
+  if (!Object.hasOwn(SCENES, scene)) return;
+  const query = { ...SCENES[scene] };
+  if (word(ship)) query.ship = ship;
+  if (word(sky)) query.sky = sky;
+  win.loadFile(VIEWER, { query });
 });
+ipcMain.on('open-source', (_e, url) => {
+  let u;
+  try { u = new URL(url); } catch { return; }
+  if (u.protocol === 'https:' && SOURCES.has(u.host)) shell.openExternal(u.href);
+});
+ipcMain.on('full-screen', (_e, on) => win.setFullScreen(on === true));
 ipcMain.on('reload-scene', () => win.webContents.reload());
 ipcMain.on('show-menu', () => showMenu());
 ipcMain.on('quit', () => app.quit());

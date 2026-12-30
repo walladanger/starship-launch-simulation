@@ -3,7 +3,6 @@
 import * as THREE from 'three';
 import { setEngineDetail } from './engines.js';
 
-const STACKED = 71.5; // ship this close above the booster is still attached
 const ramp = (a, b, x) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
@@ -15,14 +14,17 @@ const show = (films, k) => {
   }
 };
 
-export function createDetail(booster, ship) {
+/** stacked: the ship this close above the booster's base is still attached. */
+export function createDetail(booster, ship, STACKED = 71.5) {
   let tileMode = 'auto'; // 'geo' and 'far' pin it, for stills
   let tilesNear = false;
   const local = new THREE.Vector3();
   const [tiles] = ship.tileMeshes;
+  const { height = 50, radius = 4.5 } = ship;
 
   function setTiles(near) {
     tilesNear = near;
+    if (!tiles) return;
     tiles.visible = near;
     ship.tileShell.visible = !near;
   }
@@ -38,19 +40,27 @@ export function createDetail(booster, ship) {
   /** Call before each frame is drawn. */
   function update(camera, viewHeight) {
     const pxPerRad = viewHeight / (2 * Math.tan((camera.fov * Math.PI) / 360));
-    booster.group.updateWorldMatrix(true, false);
     ship.group.updateWorldMatrix(true, false);
-    engines(booster, camera, pxPerRad);
+    if (booster) {
+      booster.group.updateWorldMatrix(true, false);
+      engines(booster, camera, pxPerRad);
+    }
     engines(ship, camera, pxPerRad);
 
     if (tileMode === 'auto') {
       local.copy(camera.position);
       ship.group.worldToLocal(local);
-      local.y -= Math.min(50, Math.max(0, local.y)); // nearest point of the hull axis
-      const px = (0.29 / Math.max(local.length() - 4.5, 1)) * pxPerRad;
+      local.y -= Math.min(height, Math.max(0, local.y)); // nearest point of the hull axis
+      const px = (0.29 / Math.max(local.length() - radius, 1)) * pxPerRad;
       setTiles(px > (tilesNear ? 6.5 : 7.5)); // a little slack, so it never flickers
     }
 
+    if (!booster) {
+      const y = ship.group.position.y;
+      show(ship.frost, 1 - ramp(1500, 26000, y));
+      show(ship.soot, 0.4);
+      return;
+    }
     // ice and soot follow from where the stages are, never from the clock, so
     // they stay right when the flight timeline changes
     const apart = ship.group.parent ? booster.group.position.distanceTo(ship.group.position) : Infinity;
@@ -66,7 +76,7 @@ export function createDetail(booster, ship) {
   return {
     update,
     point(stage, x, y, z) {
-      const g = (stage === 'ship' ? ship : booster).group;
+      const g = (stage === 'ship' || !booster ? ship : booster).group;
       g.updateWorldMatrix(true, false);
       return g.localToWorld(new THREE.Vector3(x, y, z)).toArray();
     },
@@ -78,7 +88,7 @@ export function createDetail(booster, ship) {
     full() {
       setTiles(true);
       tileMode = 'geo';
-      setEngineDetail(booster.bodies, true);
+      if (booster) setEngineDetail(booster.bodies, true);
       setEngineDetail(ship.bodies, true);
     },
   };

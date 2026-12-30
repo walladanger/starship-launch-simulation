@@ -384,7 +384,7 @@ export const SHIPS = [
     },
   },
   {
-    id: 'heliotrope', name: 'Heliotrope', group: 'fantasy', tag: 'Invented for this app', status: 'Fantasy, on real physics', can: [],
+    id: 'heliotrope', name: 'Heliotrope', group: 'fantasy', tag: 'Invented for this app', status: 'Never built, but the physics is real', can: [],
     summary: 'A black dart with no engine bells. Magnets hold its flame, four petals of glowing metal open in space, and it comes home wrapped in an aurora.',
     spec: [
       row('Height', '62 m'), row('Diameter', '12 m'), row('Stages', '1: it goes up whole and comes back whole'), row('Reactor', 'Fusion. This is the invented part'),

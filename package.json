@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Procedural, photoreal Starship + Super Heavy full-stack model and renderer",
   "scripts": {
-    "build": "node viewer/build.mjs",
+    "build": "node viewer/build.mjs && node desktop/home/build.mjs",
     "test": "node --test viewer/*.test.mjs",
     "shots": "node viewer/capture.mjs plan --plan viewer/shots.json",
     "render-kit": "node scripts/build-video-render-kit.mjs",

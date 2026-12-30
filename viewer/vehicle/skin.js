@@ -182,8 +182,9 @@ function sootMap(rng, W = 1024, H = 1024) {
   return finish(out, true, THREE.ClampToEdgeWrapping);
 }
 
-export function makeSkin(rng) {
-  const steel = steelMaps(rng);
+/** detail: 1 for the launch site, less where the ship is only looked at on a page. */
+export function makeSkin(rng, detail = 1) {
+  const steel = steelMaps(rng, 4096 * detail, 2048 * detail);
   const MAT = {};
   MAT.hull = new THREE.MeshStandardMaterial({
     name: 'HullSteel', color: 0xc3c6ca, metalness: 1, roughness: 1, ...steel,
@@ -197,11 +198,16 @@ export function makeSkin(rng) {
   MAT.tile = new THREE.MeshStandardMaterial({ name: 'Tile', color: 0xffffff, roughness: 0.5, metalness: 0, envMapIntensity: 0.6 });
   MAT.tileFar = new THREE.MeshStandardMaterial({ name: 'TileFar', color: 0x252526, roughness: 0.52, metalness: 0, envMapIntensity: 0.6 });
   MAT.tileBacking = new THREE.MeshStandardMaterial({ name: 'TileBacking', color: 0x1d1c1b, roughness: 0.95, metalness: 0 });
+  // the carbon fibre designs, and the dark skirt round V3's engines
+  MAT.carbon = new THREE.MeshPhysicalMaterial({ name: 'Carbon', color: 0x17181b, roughness: 0.42, metalness: 0.1, clearcoat: 0.6, clearcoatRoughness: 0.25 });
+  MAT.pale = new THREE.MeshPhysicalMaterial({ name: 'PalePaint', color: 0xc9ccd0, roughness: 0.38, metalness: 0.15, clearcoat: 0.5, clearcoatRoughness: 0.3 });
+  MAT.skirt = new THREE.MeshStandardMaterial({ name: 'DarkSkirt', color: 0x2a2b2d, roughness: 0.6, metalness: 0.55 });
+  MAT.glass = new THREE.MeshPhysicalMaterial({ name: 'Glass', color: 0x0a1016, roughness: 0.06, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.04, envMapIntensity: 1.6 });
   const film = (name, map, roughness) => new THREE.MeshStandardMaterial({
     name, map, roughness, metalness: 0, transparent: true, depthWrite: false, envMapIntensity: 0.8,
   });
-  const frost = frostMap(rng);
-  const soot = sootMap(rng);
+  const frost = frostMap(rng, 2048 * detail, 2048 * detail);
+  const soot = sootMap(rng, 1024 * detail, 1024 * detail);
   // boosters and ships ice over and foul separately, so each gets its own film
   MAT.boosterFrost = film('BoosterFrost', frost, 0.85);
   MAT.shipFrost = film('ShipFrost', frost, 0.85);

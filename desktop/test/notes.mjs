@@ -51,7 +51,11 @@ const open = async (scene) => {
   await resize(400, 240);
   if (scene === 'launch') {
     await app.evaluate(({ BrowserWindow }, file) => BrowserWindow.getAllWindows()[0].loadFile(file, { query: { anim: '1', ui: '0', fxq: '0.15', fxsteps: '24' } }), viewer);
-  } else await page.evaluate((n) => { setTimeout(() => document.querySelector(`[data-scene=${n}]`).click()); }, scene);
+  } else {
+    await page.evaluate(() => { location.hash = 'missions'; });
+    await page.waitForSelector(`[data-scene=${scene}]`);
+    await page.evaluate((n) => { setTimeout(() => document.querySelector(`[data-scene=${n}]`).click()); }, scene);
+  }
   await page.waitForURL(/starship-viewer\.html/, { waitUntil: 'commit', timeout: 300000 });
   await page.waitForFunction(() => window.BRAIN && (BRAIN.ready || BRAIN.error), null, { timeout: 300000, polling: 500 });
   assert.equal(await page.evaluate(() => BRAIN.error), null);
@@ -179,7 +183,7 @@ try {
   assert.ok(sq.type === 'square' && Math.abs(sq.width - 0.1) < 0.02 && Math.abs(sq.height - 0.4) < 0.02, JSON.stringify(sq));
   assert.ok(ci.type === 'circle' && ci.color === '#ffcc00');
   await page.evaluate(() => { setTimeout(() => document.getElementById('desktopMenu').click()); }); // the page closes, so answer first
-  await page.waitForSelector('[data-scene=look]');
+  await page.waitForSelector('[data-scene=launch]');
   }
 
   if (parts.includes('look')) {

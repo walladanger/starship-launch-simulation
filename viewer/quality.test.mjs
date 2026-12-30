@@ -17,8 +17,9 @@ test('settings in the address win, and never change the level itself', () => {
   assert.equal(levelOf('ultra').smoke, 1);
 });
 
-test('the start menu offers the same levels under the same key', () => {
-  const menu = fs.readFileSync(new URL('../desktop/menu.html', import.meta.url), 'utf8');
-  assert.ok(menu.includes(`'${STORAGE_KEY}'`));
-  assert.deepEqual([...menu.matchAll(/name="quality" value="(\w+)"/g)].map((m) => m[1]), LEVELS.map((l) => l.id));
+test('the start screen explains every level, and stores the choice where scenes read it', () => {
+  const home = fs.readFileSync(new URL('../desktop/home/main.js', import.meta.url), 'utf8');
+  assert.match(home, /import \{ LEVELS, DEFAULT_LEVEL, STORAGE_KEY \} from '..\/..\/viewer\/quality.js'/);
+  const texts = home.match(/const QUALITY = \{(.*)\};/)[1];
+  for (const l of LEVELS) assert.ok(texts.includes(`${l.id}: `), l.id);
 });

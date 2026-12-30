@@ -1,13 +1,16 @@
-// Runs beside each page. On the menu it exposes three calls; on the viewer it
-// adds the loading notice, the frame-rate readout and the Menu button.
+// Runs beside each page. On the start screen it exposes a few calls; on the viewer it
+// adds the loading notice, the frame-rate readout, the Menu button and the strip
+// that moves the window.
 const { contextBridge, ipcRenderer, webFrame } = require('electron');
 
-const onMenu = location.pathname.endsWith('/menu.html');
+const onMenu = location.pathname.endsWith('/start.html');
 
 if (onMenu) {
   sessionStorage.removeItem('reloaded');
   contextBridge.exposeInMainWorld('shell', {
-    open: (name) => ipcRenderer.send('open-scene', String(name)),
+    open: ({ scene, ship, sky }) => ipcRenderer.send('open-scene', { scene, ship, sky }),
+    source: (url) => ipcRenderer.send('open-source', String(url)),
+    fullscreen: (on) => ipcRenderer.send('full-screen', on === true),
     quit: () => ipcRenderer.send('quit'),
   });
 } else {
@@ -41,7 +44,21 @@ function watchGraphics(fps) {
   document.getElementById('c').addEventListener('webglcontextlost', onLost);
 }
 
+// The window has no frame. Its three buttons sit in the top right corner, so what
+// the viewer keeps there moves left of them; in full screen they are gone.
+const FRAME = `
+  #windowStrip { position: fixed; inset: 0 0 auto 0; height: 32px; -webkit-app-region: drag; }
+  .iconbar, .iconbar *, #ui, #pill, #desktopBar, .notes-toast, .pilot { -webkit-app-region: no-drag; }
+  .iconbar { right: calc(14px + 100vw - env(titlebar-area-width, 100vw)) !important; }
+  @media (display-mode: fullscreen) { #windowStrip { display: none; } }`;
+
 function addOverlay() {
+  const style = document.createElement('style');
+  style.textContent = FRAME;
+  document.head.append(style);
+  const strip = document.createElement('div');
+  strip.id = 'windowStrip';
+  document.body.prepend(strip);
   const bar = document.createElement('div');
   bar.id = 'desktopBar';
   bar.dataset.code = 'desktop/preload.cjs'; // a note about this bar names this file
@@ -57,6 +74,8 @@ function addOverlay() {
   fps.id = 'desktopFps';
   fps.style.cssText = chip + ';font-variant-numeric:tabular-nums';
   fps.textContent = 'Loading…';
+  let shown = true;
+  try { shown = localStorage.getItem('starship.fps') !== '0'; } catch { /* keep the default */ }
 
   const menu = document.createElement('button');
   menu.id = 'desktopMenu';
@@ -75,6 +94,7 @@ function addOverlay() {
   let last = null;
   let lowest = Infinity;
   let warmup = 3; // ignore the first seconds, when shaders are still compiling
+  const settle = () => { if (!shown) fps.style.display = 'none'; shown = true; }; // hidden by choice, once loaded
   const timer = setInterval(async () => {
     if (failed) return;
     const v = await readViewer();
@@ -85,6 +105,7 @@ function addOverlay() {
       fps.textContent = 'The 3D scene could not start: ' + v.error.split('\n')[0];
       return;
     }
+    settle();
     const now = performance.now();
     if (document.hidden) {
       last = null;

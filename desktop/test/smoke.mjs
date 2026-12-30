@@ -45,10 +45,12 @@ const shot = async (n) => {
   await page.waitForFunction(() => innerWidth > 900);
   await page.screenshot({ path: path.join(process.env.SHOTS, `${n}.png`), timeout: 120000 });
 };
-// Click the menu button, then wait until the viewer URL is committed. Do not
+// Open the mission list, click its button, then wait until the viewer URL is committed. Do not
 // let Playwright treat a slow load as a failed click.
 const openScene = async (scene) => {
   await resize(400, 240);
+  await page.evaluate(() => { location.hash = 'missions'; });
+  await page.waitForSelector('[data-scene=look]');
   await Promise.all([
     page.waitForURL(/starship-viewer\.html/, { waitUntil: 'commit' }),
     page.click(`[data-scene=${scene}]`, { noWaitAfter: true }),
