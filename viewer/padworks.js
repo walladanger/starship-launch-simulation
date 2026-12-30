@@ -152,8 +152,8 @@ export function wallRun(k, w, link) {
         k.bar('frame', [l / 2, w.h, 0], [l / 2, w.h + 0.38, 0.3], 0.018, 6);
         if (j % 6 === 0) k.bar('frame', [-l / 2, 0.3, 0], [l / 2, w.h, 0], 0.015, 6);
         for (const t of [0.12, 0.24, 0.36]) k.bar('frame', [-l / 2, w.h + t, t * 0.8], [l / 2, w.h + t, t * 0.8], 0.006, 4);
-        if (w.kind === 'screen' && (j * 7) % 5 < 3) {
-          k.box('cable', l - 0.1, w.h - 0.3, 0.02, 0, w.h / 2 + 0.1, 0.03);
+        if (w.kind === 'screen') {
+          k.box('screen', l - 0.1, w.h - 0.3, 0.02, 0, w.h / 2 + 0.1, 0.03);
           return;
         }
         const g = new THREE.PlaneGeometry(l, w.h - 0.3);
