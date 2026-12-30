@@ -167,3 +167,12 @@ Append-only. Newest entries at the bottom. Never overwrite another agent's entri
 - **Rule:** a new effect in the march must also be added to `inView()` in `volumetrics.js`, or it disappears whenever no flame or smoke is in the picture. `?fxfull=1` draws the live view with the full formulas, to compare.
 - **Verification:** nine recorded frames before and after the merge differ by at most 1 in 255. Unit tests 78/78, fxtest, effectstest, flytest, lifetest, notes test and all seven smoke scenes pass. `lifetest` timed out once with three heavy tests at once and passed alone.
 - **Speed:** RTX 4070, 1920x1080, High, smoke sharpness fixed, before to after, ms a frame: T-10 18.6 to 20.7, T+0.5 47.7 to 43.6, T+3 66.1 to 58.1, wide at T+8 39.1 to 28.1. The mist is not on the grid, so the count gains nothing.
+
+---
+
+### ARS-20261230-004 — Windows builds are started by hand only
+
+- **Agent:** Claude Code (worktree, branch `ci/manual-windows-build`), role: implementer
+- **Date:** 2026-12-30
+- **Changed (user decision, to save paid Windows minutes):** `.github/workflows/desktop.yml` no longer runs on pull requests or pushes to `main`; `workflow_dispatch` stays. Pull requests therefore show no Windows check. Start one before merging: `gh workflow run "Windows app" --ref <branch>`.
+- **Correction to B-02 in BLOCKERS.md:** the `startup_failure` runs came from a repository Actions policy, "Owner-only manual Actions", which allowed only runs started by hand by the owner. It was not an outage or billing. The policy was gone by 2026-12-30, and automatic builds passed that day.
