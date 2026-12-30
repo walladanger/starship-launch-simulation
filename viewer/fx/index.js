@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { PROPELLANTS, jetAt, ambientPressure } from './plumePhysics.js';
 import { boosterThrottle, gimbalAt, engineGimbals, cloudAt, smokeLayers } from './launchState.js';
+import { mistAt } from './mist.js';
 import { VolumetricPass, makeNoise, makeFieldUniforms } from './volumetrics.js';
 import { bakeFields } from './bake.js';
 import { buildDebris } from './debris.js';
@@ -134,6 +135,12 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
     U.uCloudB.value.set(c.age, c.grow, c.lift, c.dome);
     U.uCloudC.value.set(0, 0, c.drift[0], c.drift[1]);
 
+    const m = mistAt(t);
+    const at = booster.group.matrixWorld.elements;
+    U.uMist.value.set(m.ground, m.radius, m.height, m.farm);
+    U.uMistB.value.set(m.hull, at[12], at[13], at[14]);
+    m.layers.forEach((l, i) => U.uMistL.value[i].set(...l));
+
     smokeLayers(t).forEach((l, i) => {
       U.uLayA.value[i].set(l.sx, l.sy, l.turn, l.w);
       U.uLayB.value[i].set(...l.seed, l.grown);
@@ -162,7 +169,7 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
 
     debris.update(t, s.altAt);
     water.update(t, near ? Math.min(hit * b.thr, 1) * 0.5 : 0);
-    pass.setActive(b.on || h.on || c.density > 0.002 || heat > 0);
+    pass.setActive(b.on || h.on || c.density > 0.002 || heat > 0 || m.ground + m.hull + m.farm > 0.001);
   }
 
   /** Voxel grids of the current moment, for Blender (see capture.mjs vdb). */

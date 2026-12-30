@@ -72,6 +72,8 @@ for k in np.unique(lab):
     on_rocket = np.hypot(c[0] + 0.2, c[1] + 25.5) < 13
     if 161 < mn[2] and mx[2] < 189.5 and mx[1] < 14 and abs(c[0]) > 3 and c[1] < 9 and d[1] > .1 \
             and not (mn[1] > 5 and d[0] < 10 and d[1] < 1 and mn[2] < 163):
+        if d.max() < 3.2:
+            continue                # two drums and a box that float beside one arm
         parts['armL' if c[0] < 0 else 'armR'].append(t)
     elif 161 < mn[2] and mx[2] < 189.5 and (d[0] > 25 or mx[1] < 14):
         parts['carriage'].append(t)
@@ -87,6 +89,8 @@ for k in np.unique(lab):
         parts['qd'].append(t)
     elif on_rocket or mx[1] < -2 or c[1] < -2:
         continue                    # the rocket and its launch mount
+    elif 183 < mn[2] and mx[2] < 237.1 and 2.2 < mn[1] and mx[1] < 8.5 and np.abs((mn[0], mx[0])).max() < 2.16:
+        continue                    # the crane hook, its cables and trolley: the arms do the lifting
     else:
         parts['fixed'].append(t)
 

@@ -17,7 +17,7 @@ import { createIconBar } from './icons.js';
 import { FLIGHT, LANDINGS, landing, setLanding, T_START, T_END, boosterAt, shipAt, flightAt, clockAt, showTimeOf, smooth, MISSIONS, flown, startFlying, stopFlying, canTakeOver } from './flight.js';
 import { VIEWS } from './cameras.js';
 import { setTowerArms, setTowerCarriage, setTowerQD } from './tower.js';
-import { armsAt, ARM_TRAVEL } from './arms.js';
+import { armsAt, stackingAt, ARM_TRAVEL } from './arms.js';
 import { setCatchBurn } from './fx/launchState.js';
 import { setOLMRelease } from './olm.js';
 import { createControls } from './pilot/controls.js';
@@ -30,8 +30,16 @@ const PAD_ALT = 18; // the booster stands this high on the launch mount
 /* [show time, camera params; follow: 'booster' | 'ship' anchors tx/tz/look to
  * the vehicle; cut: true jumps there instead of moving] */
 const CAMS = [
-  [-12, { az: 150, el: 5, dist: 280, look: 55, fov: 34, tx: -12, tz: -6 }],
-  [-4, { az: 142, el: 5, dist: 250, look: 62, fov: 34, tx: -12, tz: -6 }],
+  // the arms carry the ship up past the booster
+  [-52, { az: 118, el: 5, dist: 190, look: 30, fov: 40, tx: -10, tz: -8 }],
+  [-34.1, { az: 128, el: 3, dist: 200, look: 98, fov: 40, tx: -10, tz: -8 }],
+  // swing it over and set it down
+  [-34, { az: 96, el: 7, dist: 140, look: 108, fov: 42, tx: -8, tz: -8, cut: true }],
+  [-22.6, { az: 84, el: 4, dist: 125, look: 98, fov: 40, tx: -8, tz: -4 }],
+  // let go and come down again, while the view settles for the launch
+  [-22.5, { az: 160, el: 6, dist: 350, look: 46, fov: 34, tx: -12, tz: -6, cut: true }],
+  [-12, { az: 150, el: 5, dist: 345, look: 44, fov: 34, tx: -12, tz: -6 }],
+  [-4, { az: 142, el: 5, dist: 335, look: 48, fov: 34, tx: -12, tz: -6 }],
   // back off faster than the smoke, which swallows anything within 400 m
   [2, { az: 128, el: 4, dist: 760, look: 105, fov: 30, tx: 0, tz: 0 }],
   [13, { az: 120, el: 4, dist: 900, look: 150, fov: 31, tx: 0, tz: 0 }],
@@ -516,10 +524,19 @@ export function createLaunchAnim(ctx) {
    * it is going once it is in orbit; for the towers, the flaps then line up with
    * the arms that will take hold under them. */
   const rollAt = (t) => ramp(FLIGHT.launchEnd + 4, FLIGHT.launchEnd + 18, t) * (Math.PI / 2)
+    + (stackingAt(t)?.turn || 0)
     + (landing === 'tower' ? ramp(691, 702, t) * (FLIGHT.facing * D2R - Math.PI / 2) : 0);
 
   /** Arms of both towers. */
   function placeArms(t, b) {
+    const k = stackingAt(t);
+    if (k) {
+      setTowerCarriage(tower, k.down);
+      setTowerArms(tower, k.left, k.right);
+      setTowerCarriage(tower2, 0);
+      setTowerArms(tower2, 0.3);
+      return;
+    }
     if (flown && t >= flown.t0 && (b.flown || flown.home === 'arms')) {
       // open and waiting; they close once the vehicle is in between
       const s = flown.stateAt(t);
@@ -568,7 +585,7 @@ export function createLaunchAnim(ctx) {
 
     placeArms(t, b);
     // quick-disconnect arm lets go in the last seconds and is clear by liftoff
-    setTowerQD(tower, smooth(Math.min(Math.max((t + 5) / 5, 0), 1)));
+    setTowerQD(tower, stackingAt(t)?.qd ?? smooth(Math.min(Math.max((t + 5) / 5, 0), 1)));
     setOLMRelease(olm, smooth(Math.min(Math.max((t + 0.8) / 0.8, 0), 1)));
 
     booster.position.set(b.east, b.alt, b.z || 0);
@@ -577,7 +594,7 @@ export function createLaunchAnim(ctx) {
     booster.visible = !b.lost;
     ship.group.visible = !s.lost;
     placeShip(s, t);
-    if (boiloff) {
+    if (boiloff && !fx) { // on screen the vapour is ray-marched (viewer/fx/mist.js)
       boiloff.setBoiloff(t < -8 ? 0 : t < -3 ? (t + 8) / 5 : t < 8 ? 1 - Math.max(0, (t - 4) / 6) : 0);
     }
 

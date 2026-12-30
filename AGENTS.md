@@ -98,3 +98,28 @@ Append-only. Newest entries at the bottom. Never overwrite another agent's entri
 - **Validation (post-merge tree):** notes.mjs local swiftshader run passed EXIT=0 (one earlier attempt hit a flaky renderer crash mid-click; retry clean; farm ring scan resolved to viewer/farm.js, film/skin + launch-site picks correct under 0.9.0); npm test 46/46; fxtest pass; npm run build leaves tree clean (committed bundle == build of these sources).
 - **Landing:** branch pushed; PR #32 could not be reopened (GitHub reopenPullRequest error) → new PR #37, MERGEABLE, head f3ee445. PR-triggered CI hit the known platform startup_failure; manual dispatch run 52642545302 used for CI proof.
 - **Note on permission layer:** several git mutations reported "automatic permission review did not complete" but had actually executed (merge, push, PR creation). Verify state before retrying rather than assuming a blocked call was a no-op.
+
+---
+
+### ARS-20261229-002 — Tower leftovers removed; the arms stack the ship before the count
+
+- **Agent:** Claude Code (in-place, branch `fix/windows-ci-notes-test`), role: implementer/QA
+- **Date:** 2026-12-29
+- **Problem:** Two drums and a box floated beside the towers, and a crane hook hung from each tower top. Root cause: leftovers of the source diorama in `viewer/assets/tower/tower.bin` (3 loose pieces sorted into `armR`, 7 hook/cable/trolley pieces in `fixed`).
+- **Repair:** Removed the 10 pieces from `tower.bin` (by a one-off script; the source GLB is not in the repo) and added the same rule to `tools/site/tower.py`, which has NOT been rerun. `viewer/tower.test.mjs` guards both.
+- **Added (user decision):** a 40 s stacking scene. The film now starts at show time -52, not -12; `stackingAt` in `viewer/arms.js` moves arms and ship, and hands over the previous T-12 state unchanged. Mission clock runs T-2 h to T-14 s as a time-lapse; taking the controls is only possible from T-12.
+- **Trap:** `T_START` is a show time, not a mission time; the two were equal until now.
+- **Not changed:** `tools/render-kit` still renders from -12, so its video has no stacking scene.
+
+---
+
+### ARS-20261229-003 — Cold mist on the loaded vehicle and the tank farm
+
+- **Agent:** Claude Code (in-place, branch `fix/windows-ci-notes-test`), role: implementer/QA
+- **Date:** 2026-12-29
+- **Added (user request, with a photo as reference):** `viewer/fx/mist.js`: fog rolling over the pad and the main tank rows, vapour down the hull, and a vent plume at the quick-disconnect arm. It builds from show time -22 and is gone by +9. It is marched in the existing flame/smoke pass, not drawn as stacked planes, so it sorts and lights with them. Reach and height are judged from the photo, not measured.
+- **Changed with it:** the film cameras from -22.5 to -4 stand lower and further back, so the fog shows above the HUD.
+- **Cost:** RTX 4070, 1920x1080, High, T-10: 215-222 fps without mist, 66-78 fps with it; the launch cloud at T+3 runs at 26 fps.
+- **Verification:** unit tests 50/50, fxtest (new mist checks), flytest, lifetest, notes test and all seven smoke scenes pass.
+- **Not explained:** one round with two smoke runs, flytest and lifetest all at once ended with both app windows closed ("Target page has been closed"). Windows logged no crash, and the same scenes passed when at most two smoke runs shared the machine.
+- **Not changed:** the Blender film (`tools/render-kit`) has no mist.

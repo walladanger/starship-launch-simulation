@@ -8,6 +8,7 @@
 import { FLIGHT15 } from './flights/flight15.js';
 import { boosterEngines as startUp } from './fx/launchState.js';
 import { takeOver, MISSIONS } from './pilot/pilot.js';
+import { stackingAt } from './arms.js';
 import { BARGE } from './ocean/seastate.js';
 
 /** The two endings: the ship on the barge, or both vehicles in the towers' arms. */
@@ -74,7 +75,7 @@ const step = (table, t) => {
 
 /* ------------------------------------------------------------ the clock */
 
-const showClock = (t) => (t <= T_START ? T_START : curve(FLIGHT.warp, t));
+const showClock = (t) => curve(FLIGHT.warp, t);
 export const clockAt = (t) => flown?.track.clockAt(t) ?? showClock(t);
 
 /** Show time at which the clock reads `clock`. */
@@ -185,7 +186,9 @@ function showShip(t) {
     const b = showBooster(t);
     const p = b.pitch * D2R;
     out.down = b.east + STACK * Math.sin(p);
-    return Object.assign(out, { east: out.down, alt: b.alt + STACK * Math.cos(p), pitch: b.pitch, kmh: b.kmh });
+    Object.assign(out, { east: out.down, alt: b.alt + STACK * Math.cos(p), pitch: b.pitch, kmh: b.kmh });
+    const k = stackingAt(t); // or still hangs in the tower's arms
+    return k ? Object.assign(out, { east: k.x, down: k.x, alt: k.base, z: k.z, turn: k.turn }) : out;
   }
   const s = c - FLIGHT.entry;
   if (t < T_COAST) {
@@ -263,7 +266,7 @@ export function startFlying(from) {
 }
 export function stopFlying() { flown = null; }
 /** The clock runs in real time here, so a pilot can take over. */
-export const canTakeOver = (t) => t <= 500 || (t >= 678 && t < T_END - 40);
+export const canTakeOver = (t) => (t >= -12 && t <= 500) || (t >= 678 && t < T_END - 40);
 
 export const boosterAt = (t) => flown?.track.vehicleAt('booster', t) ?? showBooster(t);
 export const shipAt = (t) => flown?.track.vehicleAt('ship', t) ?? showShip(t);

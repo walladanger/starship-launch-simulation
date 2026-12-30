@@ -2,6 +2,8 @@
  * themselves; the on-screen ray marcher and the Blender bake both include it,
  * so the two can never drift apart. */
 
+import { MIST_GLSL } from './mist.js';
+
 export const NOISE_FRAG = /* glsl */ `
 precision highp float;
 in vec2 vUv;
@@ -398,6 +400,7 @@ uniform vec4 uJet[2];   // engine-plane centre xyz, glow strength
 uniform vec4 uJetB[2];  // unit exhaust direction xyz, lit length
 uniform float uSteps;
 ${FIELD_GLSL}
+${MIST_GLSL}
 ${PLASMA_GLSL}
 
 vec2 boxHit(vec3 o, vec3 inv, vec3 lo, vec3 hi) {
@@ -414,6 +417,12 @@ float sunThrough(vec3 p, float off) {
     tau += cloudDensity(p + uSun * d, false, rr) * st;
     d += st * (0.55 + 0.75 * (1.0 - off)) + st * 1.75 * 0.75 * off; st *= 1.75;
   }
+  return tau;
+}
+
+float mistSun(vec3 p, float off) {
+  float tau = 0.0, d = 1.2 + 1.6 * off, st = 3.0;
+  for (int i = 0; i < 4; i++) { tau += mistDensity(p + uSun * d, false) * st; d += st; st *= 1.8; }
   return tau;
 }
 
@@ -456,6 +465,18 @@ void main() {
     }
   }
 
+  // cold mist: a slab over pad and tank farm, and a column round the rocket
+  vec2 M[2]; M[0] = M[1] = vec2(1.0, 0.0);
+  if (uMist.x + uMist.w > 0.001) {
+    float e = uMist.y * 1.75;
+    M[0] = boxHit(uCam, inv, vec3(min(-e, FARM.x - FARMH.x - 36.0), -2.0, min(-e, FARM.y - FARMH.y - 36.0)), vec3(e, uMist.z * 2.6 + 1.0, e));
+    M[0].y = min(M[0].y, tScene);
+  }
+  if (uMistB.x > 0.001) {
+    M[1] = boxHit(uCam, inv, uMistB.yzw + vec3(-30.0, -18.0, -27.0), uMistB.yzw + vec3(27.0, 105.0, 24.0));
+    M[1].y = min(M[1].y, tScene);
+  }
+
   float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   jit = fract(jit + uFrame * 0.61803399);
   if (uQ.x > 0.002) {
@@ -482,6 +503,8 @@ void main() {
   float T = 1.0, t = 1e9, end = 0.0, seen = 0.0, seenW = 1e-5;
   if (C.y > C.x) { t = C.x; end = C.y; }
   for (int i = 0; i < 2; i++) if (I[i].y > I[i].x) { t = min(t, I[i].x); end = max(end, I[i].y); }
+  for (int i = 0; i < 2; i++) if (M[i].y > M[i].x) { t = min(t, M[i].x); end = max(end, M[i].y); }
+  float mistTau = 0.0, mistNext = 0.0;
 
   float mu = dot(rd, uSun);
   float phase = (mix(hg(mu, 0.55), hg(mu, -0.18), 0.55)) * 12.566;
@@ -503,6 +526,21 @@ void main() {
       float st = 1.0 + 0.0032 * t * clamp(length(uCy) * 2.6, 0.35, 1.0); // finer when zoomed in
       dt = min(dt, sh < -10.0 ? min((-10.0 - sh) * 16.0, 60.0) : sh < -0.4 ? max(st, min(-sh * 5.0, 14.0)) : st);
     } else if (C.y > C.x && t < C.x) dt = min(dt, C.x - t + 1e-3);
+    bool mist = false;
+    for (int i = 0; i < 2; i++) if (M[i].y > M[i].x) {
+      if (t < M[i].x) dt = min(dt, M[i].x - t + 1e-3 * max(1.0, t * 1e-4));
+      else if (t < M[i].y) {
+        any = mist = true;
+        float st = (i == 0 ? 0.9 : 0.75) + 0.0028 * t;
+        if (i == 0) {
+          // clear air above the blanket: stride down to it
+          float dn; vec2 fl;
+          float up = p.y - 1.6 * mistTop(p.xz, dn, fl) - 1.0;
+          st = max(st, min(up * 0.9, 12.0));
+        }
+        dt = min(dt, st);
+      }
+    }
     if (!any) { t += max(dt, 1e-3); continue; }
     if (first) { t += dt * jit; first = false; p = uCam + rd * t; }
 
@@ -549,6 +587,20 @@ void main() {
         float heat;
         float f = blastFire(p, heat);
         src += mix(uEdge, uCore, sat(heat * 1.4)) * f * 4.5;
+      }
+    }
+    if (mist) {
+      float md = mistDensity(p, true);
+      if (md > 0.004) {
+        if (t > mistNext) { mistTau = mistSun(p, jit) * 0.17; mistNext = t + dt * (T > 0.6 ? 0.5 : 2.5); }
+        // white where the sun gets in, sky blue where it does not
+        float sun = exp(-mistTau) * (0.36 + 0.27 * phase) + exp(-mistTau * 0.25) * 0.24 + exp(-mistTau * 0.06) * 0.06;
+        vec3 amb = mix(uGndCol, uSkyCol, 0.62 + 0.38 * sat(p.y / 14.0)) * (0.62 + 0.55 * exp(-mistTau * 0.12));
+        vec3 lit = uSunCol * sun * (1.0 - 0.30 * exp(-md * 5.0)) + amb + uGlow * (jetLight(0, p) + jetLight(1, p));
+        lit = mix(lit, uFog, smoothstep(uFogR.x, uFogR.y, t) * 0.8);
+        float sc = md * 0.17;
+        src += vec3(0.95, 0.97, 0.99) * lit * sc;
+        sig += sc;
       }
     }
     float a = exp(-sig * dt);

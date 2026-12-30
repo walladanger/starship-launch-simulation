@@ -34,7 +34,7 @@ The flight follows SpaceX's Flight 15 (13 Nov 2026). `viewer/flight.js` gives
 both vehicles' position, attitude, speed, engines and tanks at any moment, on
 one shared mission clock. The first 8.5 minutes run in real time; the 22-hour
 coast is a time-lapse; the landing is in real time again. The whole show lasts
-12 min 22 s (15 s more for the double catch). It is a pure function of time, so any moment can be recorded:
+13 min 2 s (15 s more for the double catch), starting with the tower arms stacking the ship. Cold mist rolls off the loaded vehicle and the tank farm before ignition. It is a pure function of time, so any moment can be recorded:
 `node viewer/capture.mjs anim --gpu --fps 24` does it frame by frame.
 
 - `tools/flight15/telemetry.csv`: chart readings every 5 s to T+595.

@@ -50,11 +50,12 @@ export const ROUTES = {
 const LAUNCH_FROM = -20;
 
 /* Uniform cubic B-spline: position, speed and lean are all continuous. */
-function spline(P, x, closed) {
+function spline(P, x, closed, runUp) {
   const n = P.length;
   const i = Math.floor(x);
   const u = x - i;
-  const at = (k) => (closed ? P[((k % n) + n) % n] : P[Math.min(Math.max(k, 0), n - 1)]);
+  // `runUp`: before the first point it comes in on a straight line
+  const at = (k) => (runUp && k < 0 ? P[0].map((v, d) => v + k * (P[1][d] - v)) : closed ? P[((k % n) + n) % n] : P[Math.min(Math.max(k, 0), n - 1)]);
   const w = [(1 - u) ** 3, 3 * u ** 3 - 6 * u * u + 4, -3 * u ** 3 + 3 * u * u + 3 * u + 1, u ** 3];
   return [0, 1, 2].map((d) => w.reduce((s, wk, k) => s + wk * at(i - 1 + k)[d], 0) / 6);
 }
@@ -69,7 +70,7 @@ function pathAt(name, t, launch) {
     // after the last point, keep going round the final stretch
     if (r.plane || r.look === 'path') {
       const tail = r.plane ? 8 : 6;
-      p = x < n - 2 ? spline(r.launch, x, false) : spline(r.launch.slice(n - tail), x - (n - tail), true);
+      p = x < n - 2 ? spline(r.launch, x, false, true) : spline(r.launch.slice(n - tail), x - (n - tail), true);
     } else p = spline(r.launch, x, false);
   }
   if (r.plane) return p;

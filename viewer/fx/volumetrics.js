@@ -48,6 +48,7 @@ export function makeFieldUniforms(noise) {
   return {
     uNoise: { value: noise }, uWallDir: { value: WALL_DIR }, uBlast: { value: v4() }, uTime: { value: 0 },
     uCloud: { value: v4() }, uCloudB: { value: v4() }, uCloudC: { value: v4() },
+    uMist: { value: v4() }, uMistB: { value: v4() }, uMistL: { value: [v4(), v4()] },
     uLayA: { value: [v4(), v4()] }, uLayB: { value: [v4(), v4()] },
     uP: { value: [plume(), plume()] },
     uNozzle: c(), uCore: c(), uAfter: c(), uEdge: c(), uHigh: c(), uGlow: c(),

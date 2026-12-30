@@ -1,6 +1,7 @@
 /* Quick checks on the launch-effect data (no browser): node tools/fxtest.mjs */
 import assert from 'node:assert/strict';
 import { PROPELLANTS, jetAt } from '../viewer/fx/plumePhysics.js';
+import { mistAt } from '../viewer/fx/mist.js';
 import { waterRows } from '../viewer/fx/water.js';
 import { boosterThrottle, boosterEngines, cloudAt, smokeLayers, T_CATCH_BURN, gimbalAt, T_IGNITION, T_DELUGE } from '../viewer/fx/launchState.js';
 
@@ -51,5 +52,19 @@ for (const [a, b] of [[T_DELUGE + 0.1, 300], [T_CATCH_BURN + 0.1, T_CATCH_BURN +
     for (const o of was) if (!now.some((x) => x.id === o.id)) assert(o.w < 0.02, 'an old layer leaves unseen');
     was = now;
   }
+}
+// cold mist: only while the vehicle is loaded and on the pad, and it never snaps
+assert.deepEqual([mistAt(-30).ground, mistAt(-30).hull, mistAt(-30).farm], [0, 0, 0], 'no mist while the ship is being stacked');
+assert(mistAt(-12).ground > 0.99 && mistAt(-12).hull > 0.99 && mistAt(-12).farm > 0.99, 'full mist for the count');
+assert.equal(mistAt(2).hull, 0, 'the engines blow the hull clear');
+assert.equal(mistAt(400).ground + mistAt(400).farm, 0, 'no cold mist at the landing');
+for (let t = -25, was = mistAt(t); t < 12; t += 1 / 60) {
+  const now = mistAt(t);
+  for (const [k, lim] of [['ground', 0.02], ['hull', 0.02], ['farm', 0.02], ['radius', 0.4], ['height', 0.4]]) assert(Math.abs(now[k] - was[k]) < lim, `mist ${k} snaps at ${t}`);
+  now.layers.forEach((l, i) => {
+    assert(l[1] < 0.02 || Math.abs(l[0] - was.layers[i][0]) < 0.1, 'a layer of billows only starts over unseen');
+  });
+  assert(Math.abs(now.layers[0][1] + now.layers[1][1] - 1) < 1e-9, 'layer weights add to 1');
+  was = now;
 }
 console.log('fx checks passed');
