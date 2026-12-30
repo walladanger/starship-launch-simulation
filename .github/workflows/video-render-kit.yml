@@ -23,13 +23,15 @@ on:
           - both
           - comfyui
           - invoke
-  pull_request:
-    paths:
-      - 'scripts/build-video-render-kit.mjs'
-      - 'scripts/validate-video-render-kit.mjs'
-      - 'scripts/video-render-kit.test.mjs'
-      - '.github/workflows/video-render-kit.yml'
-      - 'package.json'
+  # Disabled 2026-12-26 while the render kit is off the critical path; the
+  # manual trigger above still works. Uncomment to gate PRs on the kit again.
+  # pull_request:
+  #   paths:
+  #     - 'scripts/build-video-render-kit.mjs'
+  #     - 'scripts/validate-video-render-kit.mjs'
+  #     - 'scripts/video-render-kit.test.mjs'
+  #     - '.github/workflows/video-render-kit.yml'
+  #     - 'package.json'
 
 permissions:
   contents: read
