@@ -22,6 +22,7 @@ import { setCatchBurn } from './fx/launchState.js';
 import { setOLMRelease } from './olm.js';
 import { createControls } from './pilot/controls.js';
 import { createPanel } from './pilot/panel.js';
+import { downKeys } from './pilot/lanes.js';
 import { pilotCam, sideCam, mirrorOf } from './pilot/camera.js';
 
 const D2R = Math.PI / 180;
@@ -692,6 +693,8 @@ export function createLaunchAnim(ctx) {
   let mission = null; // the entry of MISSIONS, or { t } for a take-over
   let wish = {};
   let soon = -Infinity; // until when to say it is too early to separate // things to do once, at the next step
+  let pressed = { pitch: 0, side: 0, throttle: 0 }; // by the person flying, as the vehicle feels it
+  let went = -Infinity; // when they last pressed Space
   let burned = null; // when the landing flame first reached the pad
   const controls = createControls({ active: () => !!flown && hud.root?.style.display !== 'none', onOnce: once });
 
@@ -715,7 +718,7 @@ export function createLaunchAnim(ctx) {
     // time to read the keys first
     S.playing = false;
     syncPlay();
-    hud.panel.card(m.name, m.goal, [['Start', resumeFlight], ['Let the autopilot show me', () => { S.auto = true; resumeFlight(); }], ['Back to the film', leaveFlight]]);
+    hud.panel.card(m.name, m.goal, [['Start', resumeFlight], ['Let the autopilot show me', () => { S.auto = true; resumeFlight(); }], ['Back to the film', leaveFlight]], true);
   }
   /** Fly on from this moment of the film. */
   function takeControls() {
@@ -812,7 +815,10 @@ export function createLaunchAnim(ctx) {
     }
     if (S.auto && (c.pitch || c.side || c.throttle || wish.stage || wish.engines)) S.auto = false; // hands on: yours again
     const m = mirrorOf(view.az);
-    flown.advance(t, { ...c, pitch: c.pitch * m, side: -c.side * m, ...wish, auto: S.auto, help: S.help });
+    pressed = { ...c, pitch: c.pitch * m, side: -c.side * m };
+    if (wish.stage || wish.engines) went = S.t;
+    // the autopilot always flies with landing help
+    flown.advance(t, { ...pressed, ...wish, auto: S.auto, help: S.auto || S.help });
     wish = {};
     const s = flown.now;
     if (burned === null && s.body === 'booster' && s.lit && s.y < 330 && Math.hypot(s.x, s.z) < 250) setCatchBurn((burned = s.t));
@@ -839,13 +845,18 @@ export function createLaunchAnim(ctx) {
   function updatePanel() {
     if (!flown) return;
     const panel = hud.panel;
-    if (!S.flying) { panel.say('Watching your flight'); return; }
+    if (!S.flying) { panel.say('Watching your flight'); panel.lanes(false); return; }
     if (S.playing && Math.abs(S.t - pilotShown) < 0.05) return; // 20 times a second is plenty
     pilotShown = S.t;
     const r = flown.reading();
     r.deck = flown.home === 'barge';
     const { s, g } = r;
-    panel.update(r, { auto: S.auto, help: S.help, mirror: mirrorOf(view.az), keys: S.t - flown.t0 < 25 || !S.playing });
+    const m = mirrorOf(view.az);
+    const mine = S.auto ? { ...s.press, go: s.press?.went < 0.3 } : { ...pressed, go: S.t >= went && S.t - went < 0.3 };
+    // with landing help: it follows the ring high up, and low down the keys slide the rocket
+    r.steadied = (S.auto || S.help) && flown.steadies(s);
+    r.slides = r.steadied && flown.highUp(s) < 0.9;
+    panel.update(r, { auto: S.auto, help: S.auto || S.help, mirror: m, keys: { list: flown.coming(5, S.auto, S.auto || S.help), down: downKeys(mine, m) } });
     if (s.end) return panel.say(s.end.text, s.end.kind === 'lost');
     const tank = s.body === 'ship' ? s.shipTank : s.boosterTank;
     if (tank <= 0 && s.body !== 'stack') return panel.say('Out of propellant', true);
