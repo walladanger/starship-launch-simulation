@@ -1,6 +1,7 @@
 /* Real ground around Starbase: aerial photo draped over laser-scanned terrain.
  *
- * Four square tiers, sharpest first: near (launch site), prod (factory), mid
+ * Five square tiers, sharpest first: near (launch site), west (the beach ridges
+ * beside the highway), prod (factory), mid
  * (6 km), far (25 km).  Coarser tiers dip under finer ones so nothing z-fights.
  * Data and frame come from tools/site/build.py + frame.py; heights are int16
  * centimetres above the pad concrete, row-major, +X along a row, +Z down rows.
@@ -11,19 +12,22 @@
 import * as THREE from 'three';
 import TIERS from './assets/site/tiers.json';
 import nearImg from './assets/site/near.jpg';
+import westImg from './assets/site/west.jpg';
 import prodImg from './assets/site/prod.jpg';
 import midImg from './assets/site/mid.jpg';
 import farImg from './assets/site/far.jpg';
 import nearBin from './assets/site/near.bin';
+import westBin from './assets/site/west.bin';
 import prodBin from './assets/site/prod.bin';
 import midBin from './assets/site/mid.bin';
 import farBin from './assets/site/far.bin';
 import { giveWay } from './ocean/coast.js';
 import shrubBin from './assets/site/shrubs.bin';
+import YARD from './assets/site/yard.json';
 
-const IMG = { near: nearImg, prod: prodImg, mid: midImg, far: farImg };
-const BIN = { near: nearBin, prod: prodBin, mid: midBin, far: farBin };
-const FINER = { near: [], prod: [], mid: ['near', 'prod'], far: ['mid'] };
+const IMG = { near: nearImg, west: westImg, prod: prodImg, mid: midImg, far: farImg };
+const BIN = { near: nearBin, west: westBin, prod: prodBin, mid: midBin, far: farBin };
+const FINER = { near: [], west: ['near'], prod: [], mid: ['near', 'west', 'prod'], far: ['mid'] };
 
 // esbuild's binary loader hands back a Uint8Array at any byte offset
 const i16 = (u8) => new Int16Array(u8.slice().buffer);
@@ -33,6 +37,70 @@ for (const k of Object.keys(TIERS)) {
   const t = TIERS[k];
   FIELD[k] = { ...t, n: t.cells + 1, step: t.size / t.cells, h: i16(BIN[k]) };
 }
+
+/* The beach ridges west of the pads really stand 0.5 to 1.5 m above the wet
+ * ground between them, which hardly shows from the air.  setRidges(k) makes them
+ * k times as high (1 = as surveyed).  The wet ground, the highway and the edges
+ * of the tier keep their surveyed height. */
+export const RIDGES = 2.2;
+const ridge = { k: 1, base: FIELD.west.h, rise: null, mesh: null, after: [] };
+
+function ridgeRise(t, h) {
+  const n = t.n, R = 13;
+  const pass = (src, get) => { // rows, then columns
+    const run = (a, step, line) => {
+      const out = new Float32Array(n * n);
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) out[j * line + i * step] = get(a, j * line, step, i);
+      return out;
+    };
+    return run(run(src, 1, n), n, 1);
+  };
+  const floor = pass(h, (a, o, s, i) => {
+    let m = Infinity;
+    for (let k = Math.max(i - R, 0); k <= Math.min(i + R, n - 1); k++) m = Math.min(m, a[o + k * s]);
+    return m;
+  });
+  const low = pass(floor, (a, o, s, i) => {
+    let m = 0, c = 0;
+    for (let k = Math.max(i - R, 0); k <= Math.min(i + R, n - 1); k++, c++) m += a[o + k * s];
+    return m / c;
+  });
+  const road = [...YARD.highwayWest, ...YARD.road];
+  const out = new Float32Array(n * n);
+  const ease = (v, a, b) => { const u = Math.min(Math.max((v - a) / (b - a), 0), 1); return u * u * (3 - 2 * u); };
+  for (let j = 0, q = 0; j < n; j++) {
+    for (let i = 0; i < n; i++, q++) {
+      const x = t.x0 + i * t.step, z = t.z0 + j * t.step;
+      const edge = Math.min(i, j, n - 1 - j) * t.step;
+      let d = Infinity;
+      for (let k = 1; k < road.length; k++) {
+        const [ax, az] = road[k - 1], [bx, bz] = road[k];
+        const u = Math.min(Math.max(((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2), 0), 1);
+        d = Math.min(d, Math.hypot(ax + u * (bx - ax) - x, az + u * (bz - az) - z));
+      }
+      out[q] = Math.max(h[q] - low[q], 0) * ease(edge, 4, 60) * ease(TIERS.near.x0 - x, 4, 60) * ease(d, 11, 34);
+    }
+  }
+  return out;
+}
+
+export function setRidges(k) {
+  const t = FIELD.west;
+  if (k === ridge.k) return;
+  if (!ridge.rise) ridge.rise = ridgeRise(t, ridge.base);
+  ridge.k = k;
+  t.h = Float32Array.from(ridge.base, (v, i) => v + ridge.rise[i] * (k - 1));
+  if (!ridge.mesh) return;
+  const pos = ridge.mesh.geometry.attributes.position;
+  for (let i = 0; i < t.h.length; i++) pos.array[i * 3 + 1] += (t.h[i] - ridge.last[i]) / 100;
+  ridge.last = t.h;
+  pos.needsUpdate = true;
+  ridge.mesh.geometry.computeVertexNormals();
+  ridge.after.forEach((f) => f());
+}
+/** Things standing on the ridges say how to follow them. */
+export const onRidges = (f) => ridge.after.push(f);
+setRidges(RIDGES);
 
 const inside = (t, x, z, m = 0) => x > t.x0 + m && x < t.x0 + t.size - m && z > t.z0 + m && z < t.z0 + t.size - m;
 
@@ -51,7 +119,7 @@ function sample(t, x, z) {
 
 /** Ground height (m, 0 = pad concrete) anywhere on the map. */
 export function groundY(x, z) {
-  for (const k of ['near', 'prod', 'mid']) if (inside(FIELD[k], x, z)) return sample(FIELD[k], x, z);
+  for (const k of ['near', 'west', 'prod', 'mid']) if (inside(FIELD[k], x, z)) return sample(FIELD[k], x, z);
   return sample(FIELD.far, x, z);
 }
 
@@ -249,10 +317,11 @@ function tierMesh(k, rng) {
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
   geo.computeVertexNormals();
   const mat = new THREE.MeshStandardMaterial({ map: groundTexture(k), color: 0xc4c4c4, roughness: 0.96, metalness: 0, envMapIntensity: 0.5 });
-  if (k === 'near' || k === 'prod') addDetail(mat, rng, t.px);
+  if (k !== 'mid' && k !== 'far') addDetail(mat, rng, t.px);
   const m = new THREE.Mesh(geo, mat);
   m.name = k === 'near' ? 'Terrain' : `Terrain_${k}`;
   m.receiveShadow = true;
+  if (k === 'west') { ridge.mesh = m; ridge.last = t.h; }
   return m;
 }
 
@@ -320,7 +389,7 @@ function apron(side, color, far, rough) {
 export function buildGround(rng) {
   const near = new THREE.Group();
   near.name = 'Ground';
-  near.add(tierMesh('near', rng), tierMesh('prod', rng));
+  near.add(tierMesh('near', rng), tierMesh('prod', rng), tierMesh('west', rng));
 
   const wide = new THREE.Group();
   wide.name = 'Water'; // anim.js fades this group as the planet takes over

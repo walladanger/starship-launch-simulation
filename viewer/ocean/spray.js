@@ -8,6 +8,7 @@
  * steam and hot gas driven outward across the deck by the engines.
  */
 import * as THREE from 'three';
+import { TUNE } from '../fx/tuning.js';
 import { SEA, SEA_Y, BARGE, bargePose, seaAt } from './seastate.js';
 import { SEA_GLSL } from './waves.js';
 
@@ -78,19 +79,20 @@ attribute vec4 aPos;   // birth place, birth time
 attribute vec4 aVel;   // speed, drag
 attribute vec4 aLook;  // size, life, seed, kind
 uniform float uNow; uniform vec4 uBarge, uHull; uniform vec2 uWind; uniform vec4 uFlame;
+uniform vec4 uTune; // share drawn, size of drops, size of puffs, thickness of puffs
 ${SEA_GLSL}
 varying vec2 vQ; varying vec4 vK; varying vec3 vL;
 void main() {
   float a = uNow - aPos.w, life = aLook.y, u = a / life;
   vQ = position.xy;
-  if (a < 0.0 || u >= 1.0 || aLook.x <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  if (a < 0.0 || u >= 1.0 || aLook.x <= 0.0 || fract(aLook.z * 31.7 + 0.13) >= uTune.x) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   float k = aVel.w, e = exp(-k * a), kind = aLook.w;
   float g = kind < 0.5 ? 9.81 : kind < 1.5 ? 0.7 : -1.1; // drops fall, mist hangs, steam lifts
   vec3 wind = vec3(uWind.x, 0.0, uWind.y);
   vec3 term = wind - vec3(0.0, g / k, 0.0);
   vec3 p = aPos.xyz + term * a + (aVel.xyz - term) * (1.0 - e) / k;
   vec3 v = term + (aVel.xyz - term) * e;
-  float fade = 1.0, size = aLook.x, len = size;
+  float fade = kind < 0.5 ? 1.0 : uTune.w, size = aLook.x * (kind < 0.5 ? uTune.y : uTune.z), len = size;
   vec2 d2 = p.xz - uBarge.xy;
   vec2 b = abs(vec2(d2.x * uBarge.z - d2.y * uBarge.w, d2.x * uBarge.w + d2.y * uBarge.z));
   bool over = b.x < 50.0 && b.y < 26.0;
@@ -207,7 +209,7 @@ export function createSpray({ shared, waves, foamTex, sunDir, light }) {
   const u = {
     ...waves.uniforms, uBarge: shared.uBarge, uHull: shared.uHull, uFlame: shared.uFlame, uFoamTex: foamTex,
     uNow: { value: 0 }, uWind: { value: new THREE.Vector2(...WIND) }, uSunView: { value: new THREE.Vector3() },
-    uSunCol: { value: light.sun }, uSkyCol: { value: light.sky },
+    uTune: { value: new THREE.Vector4(1, 1, 1, 1) }, uSunCol: { value: light.sun }, uSkyCol: { value: light.sky },
   };
   const drops = field(DROPS, u, 3);
   const mist = field(MIST, u, 2);
@@ -301,6 +303,7 @@ export function createSpray({ shared, waves, foamTex, sunDir, light }) {
       if (to >= from) f.flush(Math.max(from, 0), to + 1);
     }
     last = t;
+    u.uTune.value.set(TUNE.sea.amount, TUNE.sea.drops, TUNE.sea.clouds, TUNE.sea.solid);
     u.uNow.value = t;
   }
   return { group, update, uniforms: u };

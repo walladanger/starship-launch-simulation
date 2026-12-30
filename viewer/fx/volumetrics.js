@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { WALL_DIR } from './launchState.js';
 import { SmokeVolume, cloudBox } from './smokeVolume.js';
+import { mistBoxes } from './mist.js';
 import { NOISE_FRAG, MARCH_FRAG, STEADY_FRAG, MEAN_FRAG, COMPOSITE_FRAG } from './shaders.js';
 
 const VERT = `out vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
@@ -57,11 +58,15 @@ export function makeFieldUniforms(noise) {
   return {
     uNoise: { value: noise }, uWallDir: { value: WALL_DIR }, uBlast: { value: v4() }, uTime: { value: 0 },
     uCloud: { value: v4() }, uCloudB: { value: v4() }, uCloudC: { value: v4() },
+    uMist: { value: v4() }, uMistB: { value: v4() }, uMistL: { value: [v4(), v4()] }, uPull: { value: v4() }, uSpray: { value: v4() },
     uVol: { value: null }, uShade: { value: null }, uVLo: { value: new THREE.Vector3() }, uVSpan: { value: new THREE.Vector3(1, 1, 1) },
     uLayA: { value: [v4(), v4()] }, uLayB: { value: [v4(), v4()] },
     uP: { value: [plume(), plume()] },
     uNozzle: c(), uCore: c(), uAfter: c(), uEdge: c(), uHigh: c(), uGlow: c(),
     uProp: { value: v4() },
+    // set from the effects menu (tuning.js); all 1 in the normal look
+    uTuneA: { value: new THREE.Vector4(1, 1, 1, 1) }, uTuneB: { value: new THREE.Vector4(1, 1, 1, 1) }, uTuneC: { value: new THREE.Vector3(1, 1, 1) }, uTuneD: { value: new THREE.Vector4(1, 0, 0, 0) },
+    uWave: { value: v4() }, uWaveB: { value: v4() }, uWaveC: { value: new THREE.Vector3() },
   };
 }
 
@@ -112,6 +117,8 @@ export class VolumetricPass extends Pass {
     this.cu = {
       tScene: { value: null }, tFx: { value: null }, tDepth: { value: null },
       uTexel: { value: new THREE.Vector2() }, uLogFar: { value: 1 },
+      tDist: { value: this.rt.textures[1] }, uCam: this.u.uCam, uCx: this.u.uCx, uCy: this.u.uCy, uCz: this.u.uCz,
+      uWave: this.u.uWave, uWaveB: this.u.uWaveB, uWaveC: this.u.uWaveC,
     };
     this.comp = new FullScreenQuad(quadMat(COMPOSITE_FRAG, this.cu));
   }
@@ -186,7 +193,8 @@ export class VolumetricPass extends Pass {
     this.enabled = on; // costs nothing when there is no flame or smoke
   }
 
-  /** Whether any flame, smoke or smoke shadow can be in this camera's picture. */
+  /** Whether any flame, smoke, smoke shadow, cold mist, deluge spray or shockwave
+   *  can be in this camera's picture. */
   inView() {
     const { u, camera: cam } = this;
     this.smoke = false;
@@ -202,6 +210,8 @@ export class VolumetricPass extends Pass {
       this.smoke = frustum.intersectsBox(box);
       if (this.smoke) return true;
     }
+    if (u.uWave.value.x > 0.001) return true; // they bend the whole picture
+    if (mistBoxes(u).some(([lo, hi]) => frustum.intersectsBox(box.set(at.set(...lo), far.set(...hi))))) return true;
     return u.uP.value.some((P, i) => {
       if (P.a.y <= 0.01) return false;
       mat.copy(P.inv).invert();

@@ -50,7 +50,8 @@ export class SmokeVolume {
     const s = u.uSun.value;
     const c = u.uCloud.value;
     const t = u.uTime.value;
-    const key = [t, s.x, s.y, s.z, c.x, c.z].join();
+    // the effects menu can change the smoke while the time stands still
+    const key = [t, ...s, ...c, ...u.uCloudC.value, ...u.uTuneA.value, u.uLayA.value[0].z, ...u.uBlast.value].join();
     if (key === this.key) return;
     const sun = [s.x, s.y, s.z].join();
     const next = t - this.t;
@@ -63,12 +64,17 @@ export class SmokeVolume {
     // that box is roomy. Measured over the whole launch and landing, the smoke
     // stays within 1.3 radii (a little more while small) and twice the height
     const spare = c.x * (1.75 - 1.36) + 16;
-    u.uVLo.value.x += spare;
-    u.uVLo.value.z += spare;
-    this.hi.x -= spare;
-    this.hi.z -= spare;
+    const lo = u.uVLo.value;
+    const { hi } = this;
     const dome = Math.min(Math.max(u.uCloudB.value.w, 0) / 0.3, 1);
-    this.hi.y = Math.min(this.hi.y, c.y * (2 + 0.8 * dome) + 20);
+    // the fire along the pad is drawn inside this box too, and runs ahead of young smoke
+    const f = u.uBlast.value;
+    const run = f.x > 0 ? f.y * 2.7 : -Infinity;
+    lo.x = Math.min(lo.x + spare, Math.max(lo.x, f.z - run));
+    lo.z = Math.min(lo.z + spare, Math.max(lo.z, f.w - run));
+    hi.x = Math.max(hi.x - spare, Math.min(hi.x, f.z + run));
+    hi.z = Math.max(hi.z - spare, Math.min(hi.z, f.w + run));
+    hi.y = Math.min(hi.y, Math.max(c.y * (2 + 0.8 * dome) + 20, f.x > 0 ? 60 : 0));
     u.uVSpan.value.copy(this.hi).sub(u.uVLo.value);
     const prev = renderer.getRenderTarget();
     if (!steady || this.turn) this.fill(renderer, this.shape, this.shapeQuad, SHAPE);

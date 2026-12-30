@@ -86,3 +86,84 @@ Append-only. Newest entries at the bottom. Never overwrite another agent's entri
 - **Resolution:** (1) `desktop/test/notes.mjs`: kept the branch version, which supersedes main's PR #31 approach — the test-side `setTimeout` 30 s→4 min shim is unnecessary once `grab()` in viewer/annotate waits 90 s directly; branch's generic failure-toast wait and BRAIN.pick ring scan replace main's `/could not be started/` check and the hardcoded tank coordinate. (2) `starship-viewer.html`: took main's version, then rebuilt from merged sources (`node viewer/build.mjs`) so the bundle includes both sides' viewer changes plus the annotate edits.
 - **Verification:** `npm test` 46/46 pass; `node tools/fxtest.mjs` pass; bundle rebuilt clean-tree.
 - **Status:** merge committed on branch; PR pending.
+
+---
+
+### ARS-20261229-001 — Merge 0.9.0 into fix/windows-ci-notes-test; re-landed as PR #37
+
+- **Agent:** Copilot App session (in-place, branch workspace), role: lead/QA
+- **Date:** 2026-12-29
+- **Context:** PR #32 was closed unmerged after PR #31 landed equivalent test-only fixes via main; main advanced to 0.9.0 (#33/#34/#35). Branch was 11 behind / 1 ahead with conflicts in notes.mjs, annotate/index.js, video-render-kit.yml, starship-viewer.html.
+- **Resolution:** kept branch side for notes.mjs (its point() fast-fail + farm ring scan supersede #31's setTimeout shim, since the capture race is fixed at the source: annotate grab() 30 s → 90 s) and BRAIN.pick hook; kept the video-render-kit PR-trigger disable (user decision 2026-12-26); rebuilt starship-viewer.html from merged sources (bundle carries both sides' viewer changes). Merge commit f3ee445 (parents 7e9eb8a + 6975cb5).
+- **Validation (post-merge tree):** notes.mjs local swiftshader run passed EXIT=0 (one earlier attempt hit a flaky renderer crash mid-click; retry clean; farm ring scan resolved to viewer/farm.js, film/skin + launch-site picks correct under 0.9.0); npm test 46/46; fxtest pass; npm run build leaves tree clean (committed bundle == build of these sources).
+- **Landing:** branch pushed; PR #32 could not be reopened (GitHub reopenPullRequest error) → new PR #37, MERGEABLE, head f3ee445. PR-triggered CI hit the known platform startup_failure; manual dispatch run 52642545302 used for CI proof.
+- **Note on permission layer:** several git mutations reported "automatic permission review did not complete" but had actually executed (merge, push, PR creation). Verify state before retrying rather than assuming a blocked call was a no-op.
+
+---
+
+### ARS-20261229-002 — Tower leftovers removed; the arms stack the ship before the count
+
+- **Agent:** Claude Code (in-place, branch `fix/windows-ci-notes-test`), role: implementer/QA
+- **Date:** 2026-12-29
+- **Problem:** Two drums and a box floated beside the towers, and a crane hook hung from each tower top. Root cause: leftovers of the source diorama in `viewer/assets/tower/tower.bin` (3 loose pieces sorted into `armR`, 7 hook/cable/trolley pieces in `fixed`).
+- **Repair:** Removed the 10 pieces from `tower.bin` (by a one-off script; the source GLB is not in the repo) and added the same rule to `tools/site/tower.py`, which has NOT been rerun. `viewer/tower.test.mjs` guards both.
+- **Added (user decision):** a 40 s stacking scene. The film now starts at show time -52, not -12; `stackingAt` in `viewer/arms.js` moves arms and ship, and hands over the previous T-12 state unchanged. Mission clock runs T-2 h to T-14 s as a time-lapse; taking the controls is only possible from T-12.
+- **Trap:** `T_START` is a show time, not a mission time; the two were equal until now.
+- **Not changed:** `tools/render-kit` still renders from -12, so its video has no stacking scene.
+
+---
+
+### ARS-20261229-003 — Cold mist on the loaded vehicle and the tank farm
+
+- **Agent:** Claude Code (in-place, branch `fix/windows-ci-notes-test`), role: implementer/QA
+- **Date:** 2026-12-29
+- **Added (user request, with a photo as reference):** `viewer/fx/mist.js`: fog rolling over the pad and the main tank rows, vapour down the hull, and a vent plume at the quick-disconnect arm. It builds from show time -22 and is gone by +9. It is marched in the existing flame/smoke pass, not drawn as stacked planes, so it sorts and lights with them. Reach and height are judged from the photo, not measured.
+- **Changed with it:** the film cameras from -22.5 to -4 stand lower and further back, so the fog shows above the HUD.
+- **Cost:** RTX 4070, 1920x1080, High, T-10: 215-222 fps without mist, 66-78 fps with it; the launch cloud at T+3 runs at 26 fps.
+- **Verification:** unit tests 50/50, fxtest (new mist checks), flytest, lifetest, notes test and all seven smoke scenes pass.
+- **Not explained:** one round with two smoke runs, flytest and lifetest all at once ended with both app windows closed ("Target page has been closed"). Windows logged no crash, and the same scenes passed when at most two smoke runs shared the machine.
+- **Not changed:** the Blender film (`tools/render-kit`) has no mist.
+
+---
+
+### ARS-20261230-001 — 3D yards, ridge relief, effects menu, source folder
+
+- **Agent:** Claude Code (in-place, branch `fix/windows-ci-notes-test`), role: implementer/QA
+- **Date:** 2026-12-30
+- **Added (user requests):** (1) 3D yards in place of vehicles that were only in the ground photo (`viewer/yard/`, `assets/site/yard.json`). (2) A finer ground tier over the beach ridges (`west.jpg`, `west.bin`), drawn 2.2 times surveyed height, with 13,614 bushes from the laser scan (`viewer/brush.js`). (3) Effects menu on F6 (`viewer/fx/tuning.js`, `viewer/effects/`). (4) `source-material/`: a copy of every source; only its index and checksums are in git.
+- **Rule:** a menu setting at its default must leave the picture as it was. Checked by drawing nine moments with the old and the new effect code: no pixel differed by more than 1 in 255. Recorded pictures (`?shot=1`) never read saved settings.
+- **Trap, measuring frame rate:** with vsync off the browser queues seconds of finished frames. A reading taken within about 4 s of a change shows the old scene. This session wasted time on a "10 ms slower at liftoff" that did not exist. Also set `BRAIN.fx.pass.adapts = false`, or the smoke changes its own sharpness meanwhile.
+- **Liftoff cost:** RTX 4070, 1920x1080, High, smoke sharpness fixed: T+3 took 37 to 51 ms a frame before and 40 to 53 ms after; the smoke is nearly all of it.
+- **Size decision:** the new ground data adds 3.8 MB to the repo and the viewer is now 24.6 MB.
+- **Known:** `node --test scripts/video-render-kit.test.mjs` needs a `zip` command, so two of its three tests fail on this Windows PC at the final zip step.
+- **Frame rate elsewhere (old to new, same settings):** T-45 240 to 167 fps, T-10 60 to 60, walking the build yard 274 to 209, walking the roadside 255 to 195.
+- **Verification:** unit tests 66/66, fxtest, the new `tools/effectstest.mjs`, lifetest, flytest, notes test and all seven smoke scenes pass.
+- **Known, not from this work:** `tools/walktest.mjs` opens a debug file the build no longer makes (pass `--url`), and three of its height checks fail the same way on 7d6b035, because they expect the ground from before the laser survey.
+
+---
+
+### ARS-20261230-002 — Low vapour, two-fan deluge, pad fire, shockwaves, sound
+
+- **Agent:** Claude Code (in-place, branch `fix/windows-ci-notes-test`), role: implementer/QA
+- **Date:** 2026-12-30
+- **Added (user request, four launch videos and a NASASpaceflight clip as reference):** (1) The engines drag the cold vapour down the rocket (`pullAt` in `viewer/fx/mist.js`), and the launch cloud stays about 60 m high at first (was 175 m). (2) The deluge is two fans and a ring, as filmed at Pad 2 on 12 April 2026, and also runs for the catch. (3) Fire out of both sides of the mount. (4) Shockwaves (`wavesAt`, `COMPOSITE_FRAG`). (5) Sound made in code (`viewer/sound/`), `M` switches it. (6) Three closer film shots between -8.7 and 2. (7) Menu sections Shockwaves and Sound.
+- **Research:** `reports/Starship launch plume deluge and sound.md`, notes in `research_notes/`. No source gives measured Pad 2 cloud sizes; wave spacing and vapour speeds are estimates.
+- **Decisions:** the deluge starts at -8 s (Pad 1), not -17 s (Pad 2). Shockwaves are drawn about three times stronger than first judged natural, because the user wants them visible. Sound and spoken calls are on by default.
+- **Speed:** RTX 4070, 1920x1080, High, smoke sharpness fixed at 60 %, same camera, old to new: deluge close-up 35 to 26 ms a frame, liftoff close-up 65 to 46, liftoff wide 31 to 18, T+12 wide 78 to 51. The first version of the water cost 96 ms close up; skipping empty air (`sprayAt` in `mist.js`) fixed that.
+- **Trap:** test runs are kept silent with `--mute-audio` and by replacing `speechSynthesis.speak`; muting alone does not silence the computer voice.
+- **Verification:** unit tests 74/74, fxtest, effectstest, lifetest, flytest, all seven smoke scenes. The notes test aims lower at the smoke now, because the cloud is lower. Of its last three runs with that aim, two passed; one ended with the app window closed at the smoke click, cause unknown (the same unexplained closing as in ARS-20261229-003).
+- **Trap, slow machine:** on the software renderer, several app tests at once run into their time limits. Run them one or two at a time.
+- **Not checked by ear:** loudness and frequency spread were measured from rendered samples; nobody has listened yet.
+- **Not changed:** the vehicle is still Block 1; the Blender film has no sound, shockwaves or new water. It does get the lower cloud, and no Blender picture has been made with it yet.
+
+---
+
+### ARS-20261230-003 — Main's faster smoke merged with the new launch effects
+
+- **Agent:** Claude Code (in-place, branch `fix/windows-ci-notes-test`), role: implementer/QA
+- **Date:** 2026-12-30
+- **Context:** PR #41 on main draws the live smoke from a coarse grid (`viewer/fx/smokeVolume.js`) and skips the pass when nothing is in view. It was written before the mist, deluge, shockwaves and pad fire of this branch.
+- **Joined by hand, not marked by git as conflicts:** the in-view check counts mist, spray and shockwaves (`mistBoxes` in `mist.js`, guarded in `fxtest`); smoke held between flame steps includes the pad fire; the grid's box stays wide enough for that fire; the grid is redone when an effects setting changes while paused.
+- **Rule:** a new effect in the march must also be added to `inView()` in `volumetrics.js`, or it disappears whenever no flame or smoke is in the picture. `?fxfull=1` draws the live view with the full formulas, to compare.
+- **Verification:** nine recorded frames before and after the merge differ by at most 1 in 255. Unit tests 78/78, fxtest, effectstest, flytest, lifetest, notes test and all seven smoke scenes pass. `lifetest` timed out once with three heavy tests at once and passed alone.
+- **Speed:** RTX 4070, 1920x1080, High, smoke sharpness fixed, before to after, ms a frame: T-10 18.6 to 20.7, T+0.5 47.7 to 43.6, T+3 66.1 to 58.1, wide at T+8 39.1 to 28.1. The mist is not on the grid, so the count gains nothing.

@@ -1,5 +1,5 @@
-/* What the tower arms do before the double catch, as numbers. A pure function
- * of the seconds left to the catch, no three.js.
+/* What the tower arms do before the launch and before the double catch, as
+ * numbers. Pure functions of time, no three.js.
  *
  * The real arms wait near the height they work at. Here they start at the foot
  * of the tower on purpose: they climb it while trying out their swing, together
@@ -35,3 +35,45 @@ const RIGHT = [
 /** { lift: 0 foot .. 1 catch height, left, right: radians open }, `t` seconds
  *  from the catch (negative before it). */
 export const armsAt = (t) => ({ lift: moves(LIFT, t), left: moves(LEFT, t), right: moves(RIGHT, t) });
+
+/* ------------------------------------------------------- stacking the ship
+ * Before the countdown Tower 1's arms do the catch the other way round: they
+ * hold the ship beside the launch mount, carry it up past the booster, swing it
+ * over, set it down, let go and ride back down to catch height. By T-12 all is
+ * as the launch expects it. */
+const TOWER = [-30.5, 9.5]; // Tower 1, which faces the pad at 0, 0
+const HINGE = [5.5282, 10.2452]; // of the arms, in the tower's own axes (tower.bin)
+const GRIP = 59.6; // the ship's base when it hangs in arms at catch height
+const SEAT = 89; // and when it stands on the booster
+const FACES = Math.atan2(-TOWER[0], -TOWER[1]);
+const REACH = Math.hypot(...TOWER) - HINGE[1]; // hinges to the middle of the vehicle
+
+export const STACK_FROM = -52; // show time
+export const STACK_SET = -23; // the ship stands on the booster
+export const STACK_END = -12;
+const HEIGHT = [[STACK_FROM, 6], [-50.5, 6], [-34, 94], [-28, 94], [STACK_SET, SEAT]];
+const ASIDE = [[-34, 0.9], [-28, 0]]; // radians the ship is swung away from the pad
+const LET_GO = [[STACK_SET + 0.5, 0], [-20, 0.3]];
+const DOWN = [[-19.8, GRIP - SEAT], [-13.5, 0]]; // metres below catch height
+const PLUG = [[-17, 1], [-12.8, 0]]; // the quick-disconnect arm comes in last
+
+/** { x, z, base, turn: of the ship; left, right, down, qd: of the tower } at
+ *  show time t, or null once the countdown has begun. */
+export function stackingAt(t) {
+  if (t >= STACK_END) return null;
+  const base = moves(HEIGHT, t);
+  const turn = moves(ASIDE, t);
+  const open = moves(LET_GO, t);
+  // middle of the ship seen from the tower
+  const [px, pz] = [REACH * Math.sin(turn), HINGE[1] + REACH * Math.cos(turn)];
+  // each arm lies against the hull, as far from its middle as at the catch
+  const lie = (side) => {
+    const [dx, dz] = [px - side * HINGE[0], pz - HINGE[1]];
+    return side * Math.atan2(dx, dz) + Math.asin(HINGE[0] / Math.hypot(dx, dz)) + open;
+  };
+  const [s, c] = [Math.sin(FACES), Math.cos(FACES)];
+  return {
+    x: TOWER[0] + px * c + pz * s, z: TOWER[1] - px * s + pz * c, base, turn,
+    left: lie(-1), right: lie(1), down: t < DOWN[0][0] ? GRIP - base : moves(DOWN, t), qd: moves(PLUG, t),
+  };
+}

@@ -42,7 +42,7 @@ test('ignition scatters the birds, farther ones later', () => {
 
 test('drones keep clear of the towers and rocket, and lean no more than they could', () => {
   for (const [name, r] of Object.entries(ROUTES)) for (const launch of [false, true]) {
-    for (let t = launch ? -20 : 0; t < 300; t += 0.25) {
+    for (let t = launch ? -52 : 0; t < 300; t += 0.25) {
       const s = droneState(name, t, launch);
       assert.ok(!inside(s.pos, 3), `${name} too close at ${t}: ${s.pos}`);
       const tilt = (Math.acos(s.y[1]) * 180) / Math.PI;

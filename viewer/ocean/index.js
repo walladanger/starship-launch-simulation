@@ -15,6 +15,7 @@ import { createHullWash } from './hullwash.js';
 import { createSurface } from './surface.js';
 import { buildBargeModel, buildLegs } from './barge.js';
 import { createSpray } from './spray.js';
+import { TUNE } from '../fx/tuning.js';
 import { createBlast } from './blast.js';
 
 export { bargePose, SEA_Y, BARGE };
@@ -151,10 +152,10 @@ export function createOcean({ renderer, scene, sunDir, rng, sky = null, shipAt =
 
     barge.group.position.set(pose.x, pose.deckY, pose.z);
     barge.group.rotation.set(pose.roll, pose.yaw, pose.pitch);
-    blast.update(hit * ss(34, 4, s.alt), lit, height, t);
+    blast.update(hit * ss(34, 4, s.alt) * TUNE.sea.fire, lit * TUNE.sea.light, height, t);
 
     if (state.nearBarge || t < 0) {
-      spray.group.visible = true;
+      spray.group.visible = TUNE.sea.on;
       spray.update(t, (x) => (x <= showT ? blowing(x) : 0));
       wash.advance(t, setPose, (x) => [x <= showT ? blowing(x) : 0, 16]);
     } else {
@@ -172,5 +173,5 @@ export function createOcean({ renderer, scene, sunDir, rng, sky = null, shipAt =
     const d = new THREE.Vector3(0, 1, 0).transformDirection(barge.group.matrixWorld);
     return { gap: foot.y, lean: a.angleTo(d) };
   }
-  return { group, check, barge: barge.group, legs, update, land, runOn, bargePose, state, shared };
+  return { group, check, refresh: () => { done = null; }, barge: barge.group, legs, update, land, runOn, bargePose, state, shared };
 }
