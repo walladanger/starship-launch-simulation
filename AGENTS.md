@@ -189,3 +189,15 @@ Append-only. Newest entries at the bottom. Never overwrite another agent's entri
 - **Decisions:** touch sends synthetic key events rather than editing `pilot/controls.js`, so it does not clash with `claude/gamepad-controls` (controllers) or `claude/pilot-3d-keycaps`, and the key guide stays true for touch. The stick is eight-way, like the keys.
 - **Not verified:** nothing ran on a phone or in a browser in this session; unit tests cover the stick mapping and that the buttons press keys the pilot controls listen for.
 - **Verification:** `npm test` passes except the 8 tests in `viewer/yard.test.mjs`, which fail the same way on main under Node 24 (`Uint8Array.fromBase64`); `npm run build` rebuilt the bundle.
+
+---
+
+### ARS-20261231-001 — PlayStation and Xbox controllers, by cable or Bluetooth
+
+- **Agent:** Claude Code (cloud, branch `claude/gamepad-controls`), role: implementer
+- **Date:** 2026-12-31
+- **Added (user request: Bluetooth PlayStation and Xbox controllers on desktop and Android):** `viewer/input/gamepad.js`, a shared controller layer with no three.js: tells PlayStation, Xbox and other pads apart (`kindOf`), names buttons by position (`south`, `east`, `l1`, ...) and by what is printed on them (`glyph`: ✕ / A, Share or Create / View), follows the pad last picked up when two are connected, and shakes the pad (`FEEL`; off with `pads.rumbleOn = false`, kept in localStorage `starship.rumble`). `viewer/pilot/controls.js` now reads pads through it; its layout is one table, `PAD_LAYOUT`.
+- **Changed for the pilot:** the D-pad steers as well as the left stick; R1 / RB flies again; on a briefing or end card the D-pad moves between buttons and ✕ / A presses the one picked (it always pressed the first). The pad shakes at ignition, liftoff, staging, engines on, touchdown and a crash. A toast says when a controller comes or goes.
+- **For other work:** `BRAIN.anim.input` (also `api.input` in anim.js) gives `device` ('keyboard' or the make last used) and `label(what)`, the key or button for a thing to do once, so prompts can show ✕ or A instead of Space. The Android port can use the same layer: the Android WebView lists paired Bluetooth pads in `navigator.getGamepads()`.
+- **Bluetooth:** pairing is done by Windows or Android; nothing in the app pairs. Chromium reports a pad only after its first button press.
+- **Verification:** `viewer/input.test.mjs` (11 tests, faked pads) and the existing unit tests pass, except the 8 yard tests, which fail the same way on unchanged main under Node 22 here (`Uint8Array.fromBase64` needs a newer Node); fxtest passes; bundle rebuilt. No real controller and no browser were available, so rumble and the Bluetooth pads themselves are untested.

@@ -26,3 +26,4 @@ renders/film/
 source-material/*
 !source-material/README.md
 !source-material/checksums.txt
+keycaps-demo.html

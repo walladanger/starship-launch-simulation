@@ -696,7 +696,12 @@ export function createLaunchAnim(ctx) {
   let pressed = { pitch: 0, side: 0, throttle: 0 }; // by the person flying, as the vehicle feels it
   let went = -Infinity; // when they last pressed Space
   let burned = null; // when the landing flame first reached the pad
-  const controls = createControls({ active: () => !!flown && hud.root?.style.display !== 'none', onOnce: once });
+  const controls = createControls({
+    active: () => !!flown && hud.root?.style.display !== 'none',
+    onOnce: once,
+    onPad: ({ name, connected }) => ctx.toast?.(`${name} ${connected ? 'connected' : 'disconnected'}`,
+      connected ? 'It flies once you take the controls: left stick steers, R2 / RT more power, L2 / LT less.' : 'The keyboard still flies.'),
+  });
 
   function pilotItems() {
     const items = MISSIONS.map(({ id, name }) => ({ id, name }));
@@ -787,21 +792,53 @@ export function createLaunchAnim(ctx) {
     syncPlay();
     apply(S.t);
   }
+  /** The buttons of the card on screen, and the one the controller is on. */
+  function cardButtons() {
+    const all = [...hud.panel.root.querySelectorAll('.card button')];
+    return { all, at: all.indexOf(document.activeElement) };
+  }
   function once(what) {
+    if (what === 'prev' || what === 'next') {
+      if (!hud.panel.carded) return; // flying: the D-pad steers
+      const { all, at } = cardButtons();
+      if (!all.length) return;
+      const to = at < 0 ? 0 : (at + (what === 'next' ? 1 : -1) + all.length) % all.length;
+      // a ring the browser may not draw by itself after a mouse click
+      for (const b of all) b.style.outline = '';
+      all[to].style.outline = '2px solid #fff';
+      all[to].style.outlineOffset = '2px';
+      all[to].focus();
+      controls.rumble('tap');
+      return;
+    }
     if (what === 'action') {
-      if (hud.panel.carded) return hud.panel.root.querySelector('.card button')?.click();
+      if (hud.panel.carded) {
+        const { all, at } = cardButtons();
+        return all[Math.max(at, 0)]?.click();
+      }
       if (flown.now.body === 'stack' && flown.now.y < 25000) soon = S.t + 3;
       else if (flown.now.body === 'stack') wish.stage = true;
       else wish.engines = true;
     } else if (what === 'engines') wish.engines = true;
     else if (what === 'auto') S.auto = !S.auto;
     else if (what === 'help') S.help = !S.help;
+    else if (what === 'guide') hud.panel.switchGuide();
     else if (what === 'rewind') rewind();
     else if (what === 'again') hud.panel.carded ? hud.panel.root.querySelector('.card button')?.click() : again();
     else if (what === 'pause') S.playing ? doPause() : doPlay();
     else if (what === 'leave') leaveFlight();
     updatePanel();
     dirtyFn();
+  }
+
+  /** Shake the controller at the moments a pilot would feel. */
+  function feel(a, b) {
+    if (a === b) return;
+    if (!a.end && b.end) return controls.rumble(b.end.kind === 'lost' ? 'crash' : b.end.kind === 'orbit' ? 'stage' : 'touchdown');
+    if (a.held && !b.held) return controls.rumble('liftoff');
+    if (a.held && !a.lit && b.lit) return controls.rumble('ignite');
+    if (a.body === 'stack' && b.body !== 'stack') return controls.rumble('stage');
+    if (!a.held && !a.lit && b.lit) return controls.rumble('engines');
   }
 
   function tickFlight(dt) {
@@ -818,9 +855,11 @@ export function createLaunchAnim(ctx) {
     pressed = { ...c, pitch: c.pitch * m, side: -c.side * m };
     if (wish.stage || wish.engines) went = S.t;
     // the autopilot always flies with landing help
+    const before = flown.now;
     flown.advance(t, { ...pressed, ...wish, auto: S.auto, help: S.auto || S.help });
     wish = {};
     const s = flown.now;
+    feel(before, s);
     if (burned === null && s.body === 'booster' && s.lit && s.y < 330 && Math.hypot(s.x, s.z) < 250) setCatchBurn((burned = s.t));
     apply(Math.min(t, flown.end));
     if (s.end && s.t - s.end.t > (s.end.kind === 'lost' ? 4 : 6)) {
@@ -856,7 +895,7 @@ export function createLaunchAnim(ctx) {
     // with landing help: it follows the ring high up, and low down the keys slide the rocket
     r.steadied = (S.auto || S.help) && flown.steadies(s);
     r.slides = r.steadied && flown.highUp(s) < 0.9;
-    panel.update(r, { auto: S.auto, help: S.auto || S.help, mirror: m, keys: { list: flown.coming(5, S.auto, S.auto || S.help), down: downKeys(mine, m) } });
+    panel.update(r, { auto: S.auto, help: S.auto || S.help, mirror: m, keys: { list: flown.coming(5, S.auto, S.auto || S.help), down: downKeys(mine, m), device: controls.device } });
     if (s.end) return panel.say(s.end.text, s.end.kind === 'lost');
     const tank = s.body === 'ship' ? s.shipTank : s.boosterTank;
     if (tank <= 0 && s.body !== 'stack') return panel.say('Out of propellant', true);
@@ -947,6 +986,9 @@ export function createLaunchAnim(ctx) {
       dirtyFn();
     },
     graphicsShown: () => hud.root.style.display !== 'none',
+    /** Keyboard and controller: input.device, input.label('action'),
+     *  input.rumble('liftoff'), input.pads.rumbleOn. See pilot/controls.js. */
+    input: controls,
     state: S,
   };
 
