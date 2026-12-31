@@ -3,7 +3,10 @@
  * and the card after it. DOM only; every number comes from pilot.reading(). */
 import { LIMITS } from './pilot.js';
 import { createLanes, LANES_CSS } from './lanes.js';
-import { createKeycaps, KEYCAPS_CSS } from './keycaps.js';
+import { createKeycaps } from './keycaps.js';
+import { createPad3d } from './pad3d.js';
+import { RIG_CSS } from './rig.js';
+import { glyph } from '../input/gamepad.js';
 
 const CSS = `
 .pilot{position:absolute;inset:0;pointer-events:none;font:14px/1.45 WebcastDIN,"Segoe UI",system-ui,sans-serif;color:#fff}
@@ -29,7 +32,7 @@ const CSS = `
 .pilot button{padding:9px 16px;border:0;border-radius:4px;background:rgba(255,255,255,.16);color:#fff;font:inherit;font-weight:600;cursor:pointer}
 .pilot button:hover{background:rgba(255,255,255,.28)}
 .pilot button:first-child{background:#e2492c}.pilot button:first-child:hover{background:#f0593b}
-.pilot button:focus-visible{outline:2px solid #fff;outline-offset:2px}${LANES_CSS}${KEYCAPS_CSS}
+.pilot button:focus-visible{outline:2px solid #fff;outline-offset:2px}${LANES_CSS}${RIG_CSS}
 .pilot .top .swap{pointer-events:auto;padding:2px 9px;margin-left:auto;font-size:11px;background:rgba(255,255,255,.16)}
 .pilot .top .swap:hover{background:rgba(255,255,255,.28)}`;
 
@@ -37,7 +40,7 @@ const NAMES = { stack: 'Starship and Super Heavy', booster: 'Super Heavy', ship:
 const HOW = [
   ['Circle:', 'the white cross is your nose, the green ring is where to point it. Steer until the ring sits around the cross.'],
   ['Power bar:', 'white is your power, the green arrow is where to set it.'],
-  ['Keys:', 'the key to press glows, then flashes and shakes when it is time. A key that hammers by itself wants quick taps. Press G to see falling bars instead.'],
+  ['Keys:', 'a key or button turns orange a second or two before you need it, then green and presses itself: press it now. Red means you pressed it when it was not wanted. With a controller connected you see the controller. Press G for falling bars instead.'],
 ];
 const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
 const far = (m) => (Math.abs(m) >= 9950 ? `${(m / 1000).toFixed(0)} km` : Math.abs(m) >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${m.toFixed(Math.abs(m) < 20 ? 1 : 0)} m`);
@@ -70,30 +73,42 @@ export function createPanel(parent) {
   parent.appendChild(root);
   const $ = (q) => root.querySelector(q);
   const ui = { name: $('.dials h2'), ring: $('.ring'), lever: $('.lever'), want: $('.want'), list: $('dl'), say: $('.say'), aim: $('.aim'), pow: $('.pow'), card: $('.card') };
-  // the key guide: 3D keycaps first, falling bars as the other view (G)
+  // the key guide: in 3D, the keyboard or the controller in use; falling bars
+  // as the other view (G, or the button on the panel)
   const lanes = createLanes(root);
-  const keycaps = createKeycaps(root);
+  const rigs = { keyboard: createKeycaps(root) };
   const VIEW = 'starship.pilot.guide';
   let view = 'keys';
   try { if (localStorage.getItem(VIEW) === 'bars') view = 'bars'; } catch { /* no storage, keep the default */ }
   let guideOn = false;
-  const syncGuide = () => {
-    lanes.box.hidden = !guideOn || view !== 'bars';
-    keycaps.box.hidden = !guideOn || view !== 'keys';
-  };
-  const setView = (to) => {
-    view = to;
-    try { localStorage.setItem(VIEW, to); } catch { /* no storage */ }
-    syncGuide();
-  };
-  for (const [box, label, to] of [[lanes.box, '3D keys', 'keys'], [keycaps.box, 'Bars', 'bars']]) {
+  let device = 'keyboard';
+  const swap = (box, label, to) => {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'swap';
     b.textContent = label;
     b.onclick = () => { b.blur(); setView(to); };
     box.querySelector('.top').append(b);
-  }
+  };
+  /** The 3D guide for a device, made the first time it is needed. */
+  const rigFor = (d) => {
+    if (!rigs[d]) {
+      rigs[d] = createPad3d(root, d);
+      swap(rigs[d].box, 'Bars', 'bars');
+    }
+    return rigs[d];
+  };
+  const syncGuide = () => {
+    lanes.box.hidden = !guideOn || view !== 'bars';
+    for (const [d, r] of Object.entries(rigs)) r.shown(guideOn && view === 'keys' && d === device);
+  };
+  const setView = (to) => {
+    view = to;
+    try { localStorage.setItem(VIEW, to); } catch { /* no storage */ }
+    syncGuide();
+  };
+  swap(lanes.box, '3D', 'keys');
+  swap(rigs.keyboard.box, 'Bars', 'bars');
   const rows = new Map();
   let shown = '';
   function table(list) {
@@ -122,8 +137,15 @@ export function createPanel(parent) {
     const { s, g } = r;
     ui.name.textContent = auto ? `Autopilot: ${NAMES[s.body]}` : NAMES[s.body];
     guideOn = !!keys;
+    const pad = keys?.device && keys.device !== 'keyboard' ? keys.device : null;
+    if (keys && view === 'keys') rigFor(pad || 'keyboard');
+    device = pad || 'keyboard';
     syncGuide();
-    if (keys) (view === 'keys' ? keycaps : lanes).update({ ...keys, now: s.t, m: mirror, auto, act: s.body === 'stack' ? { short: 'let go', long: 'let the ship go' } : { short: 'engines', long: s.lit ? 'engines off' : 'engines on' } });
+    if (keys) {
+      const act = s.body === 'stack' ? { short: 'let go', long: 'let the ship go' } : { short: 'engines', long: s.lit ? 'engines off' : 'engines on' };
+      act.key = pad ? glyph(pad, 'south') : 'Space';
+      (view === 'keys' ? rigs[device] : lanes).update({ ...keys, now: s.t, m: mirror, auto, act });
+    }
     // the ring shows which way to push, not a scale of degrees all the way out
     let dx = ((((g.aim[0] - s.pitch + 180) % 360) + 360) % 360 - 180) * mirror;
     let dy = (g.aim[1] - s.side) * mirror;

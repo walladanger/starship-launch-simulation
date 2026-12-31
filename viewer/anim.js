@@ -895,7 +895,7 @@ export function createLaunchAnim(ctx) {
     // with landing help: it follows the ring high up, and low down the keys slide the rocket
     r.steadied = (S.auto || S.help) && flown.steadies(s);
     r.slides = r.steadied && flown.highUp(s) < 0.9;
-    panel.update(r, { auto: S.auto, help: S.auto || S.help, mirror: m, keys: { list: flown.coming(5, S.auto, S.auto || S.help), down: downKeys(mine, m) } });
+    panel.update(r, { auto: S.auto, help: S.auto || S.help, mirror: m, keys: { list: flown.coming(5, S.auto, S.auto || S.help), down: downKeys(mine, m), device: controls.device } });
     if (s.end) return panel.say(s.end.text, s.end.kind === 'lost');
     const tank = s.body === 'ship' ? s.shipTank : s.boosterTank;
     if (tank <= 0 && s.body !== 'stack') return panel.say('Out of propellant', true);

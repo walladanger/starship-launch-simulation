@@ -2,6 +2,8 @@
  * each press to come. A bar touching its key means press now, and its length is
  * how long to hold. Keys light up as they are pressed, by a person or by the
  * autopilot. DOM and a small canvas; the presses come from pilot.coming(). */
+import { cuesOf, COLOURS_SOON, COLOURS_WRONG } from './cues.js';
+
 const SPAN = 3; // seconds from the top of the lanes to the keys
 const H = 94;
 const LANE = 38;
@@ -24,6 +26,8 @@ export const LANES_CSS = `
 .pilot .caps .due b{border-color:${GREEN};color:${GREEN}}
 .pilot .caps .down b{background:#fff;border-color:#fff;color:#0a0c10}
 .pilot .caps .down.due b{background:${GREEN};border-color:${GREEN}}
+.pilot .caps .soon b{border-color:${COLOURS_SOON};color:${COLOURS_SOON}}
+.pilot .caps .wrong b,.pilot .caps .wrong.down b{background:${COLOURS_WRONG};border-color:${COLOURS_WRONG};color:#fff}
 .pilot .lanes p{margin:7px 0 0;font-size:12px;line-height:1.4;max-width:${LANE * 7 + 20}px}
 .pilot .lanes p b{font-weight:600}`;
 
@@ -80,6 +84,7 @@ export function createLanes(root) {
     more.append(b, ` ${what}`);
   }
   const set = (el, text) => { if (el.textContent !== text) el.textContent = text; };
+  const memo = {};
 
   /** list: states to come; down: keys that are down, as from downKeys(). */
   function update({ list, now, m, down, auto, act }) {
@@ -107,9 +112,12 @@ export function createLanes(root) {
       g.roundRect(i * LANE + 7, y0, (i === 6 ? LANE + 20 : LANE) - 14, y1 - y0, 4);
       g.fill();
     }
+    const cues = cuesOf(bars, down, auto, memo, now);
     cells.forEach(({ d }, i) => {
       d.classList.toggle('down', !!down[i]);
       d.classList.toggle('due', due[i] || (auto && !!down[i]));
+      d.classList.toggle('soon', cues[i].state === 'soon');
+      d.classList.toggle('wrong', cues[i].state === 'wrong');
     });
   }
   return { box, update };

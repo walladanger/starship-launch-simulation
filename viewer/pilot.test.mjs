@@ -174,7 +174,8 @@ test('3D keycaps: glow when close, due when the bar arrives, quick taps counted'
   const bars = [[4, 0.6, 1.0], [5, 0.05, 1.5], [6, 0.05, 0.2], [6, 0.45, 0.6], [6, 0.8, 0.95], [6, 1.15, 1.3], [6, 1.6, 1.7], [0, 0.05, 2.05]];
   const c = cuesOf(bars, [true, false, false, false, false, false, false], false);
   assert.equal(c[4].state, 'soon');
-  assert.ok(c[4].heat > 0.4 && c[4].heat < 0.6);
+  assert.ok(c[4].heat > 0.55 && c[4].heat < 0.7);
+  assert.equal(tagOf(c[4]), '0.6 s');
   assert.equal(c[5].state, 'now');
   assert.equal(c[5].taps, 0);
   assert.equal(c[6].state, 'now');
@@ -195,4 +196,26 @@ test('3D keycaps: taps already over are not counted', async () => {
   // a list cached a moment ago: one tap already gone by, two still to come
   const c = cuesOf([[0, -0.4, -0.2], [0, 0.1, 0.3], [0, 0.6, 0.8]]);
   assert.equal(c[0].taps, 2);
+});
+
+test('guide: a press nobody asked for shows as wrong, for as long as it is held', async () => {
+  const { cuesOf } = await import('./pilot/cues.js');
+  const memo = {};
+  // the guide wants right (lane 1) now; the person holds left (lane 0)
+  const bars = [[1, 0.05, 1.0]];
+  const left = [true, false, false, false, false, false, false];
+  let c = cuesOf(bars, left, false, memo, 10);
+  assert.equal(c[0].state, 'wrong');
+  assert.equal(c[1].state, 'now');
+  // the autopilot never shows wrong
+  assert.equal(cuesOf(bars, left, true, {}, 10)[0].state, 'held');
+  // holding right a moment past its bar is still fine, longer is not
+  const right = [false, true, false, false, false, false, false];
+  cuesOf(bars, right, false, memo, 11);
+  assert.equal(cuesOf([], right, false, memo, 11.1)[1].state, 'held');
+  assert.equal(cuesOf([], right, false, memo, 11.5)[1].state, 'wrong');
+  // pressing a moment early is fine too
+  assert.equal(cuesOf([[4, 0.25, 0.6]], [false, false, false, false, true], false, {}, 0)[4].state, 'soon');
+  c = cuesOf([], [], false, memo, 12);
+  assert.ok(c.every((q) => q.state === 'idle'));
 });
