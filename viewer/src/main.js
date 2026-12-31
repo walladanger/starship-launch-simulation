@@ -385,6 +385,7 @@ function installWalk() {
         return v && ANIM.api.setView(v.id);
       }
       if (k === 'x') return ANIM.api.swapPictures();
+      if (k === 'c' && !walk.on) return ANIM.api.cameraPanel(); // flying, C goes down
       if (k === 'l') return ANIM.api.setLayout();
       if (k === ']') return ANIM.api.skip(1);
       if (k === '[') return ANIM.api.skip(-1);

@@ -8,7 +8,7 @@ import { _electron } from 'playwright-core';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const exe = process.argv[2];
-const extra = ['--mute-audio', ...(process.env.ELECTRON_ARGS || '').split(' ').filter(Boolean)];
+const extra = ['--mute-audio', '--windowed', ...(process.env.ELECTRON_ARGS || '').split(' ').filter(Boolean)];
 const app = await _electron.launch({
   executablePath: exe || createRequire(import.meta.url)('electron'),
   args: exe ? extra : [root, ...extra],

@@ -201,3 +201,14 @@ Append-only. Newest entries at the bottom. Never overwrite another agent's entri
 - **For other work:** `BRAIN.anim.input` (also `api.input` in anim.js) gives `device` ('keyboard' or the make last used) and `label(what)`, the key or button for a thing to do once, so prompts can show ✕ or A instead of Space. The Android port can use the same layer: the Android WebView lists paired Bluetooth pads in `navigator.getGamepads()`.
 - **Bluetooth:** pairing is done by Windows or Android; nothing in the app pairs. Chromium reports a pad only after its first button press.
 - **Verification:** `viewer/input.test.mjs` (11 tests, faked pads) and the existing unit tests pass, except the 8 yard tests, which fail the same way on unchanged main under Node 22 here (`Uint8Array.fromBase64` needs a newer Node); fxtest passes; bundle rebuilt. No real controller and no browser were available, so rumble and the Bluetooth pads themselves are untested.
+
+---
+
+### ARS-20261231-001 — Desktop: back button, keep-awake, full screen; launch bar cut from 18 buttons to 9 with see-through panels
+
+- **Agent:** Claude Code (cloud workspace, branch `claude/desktop-controls-camera-panel`), role: implementer/QA
+- **Date:** 2026-12-31
+- **Added (user request, to match the Android app):** desktop/main.cjs: the mouse Back button (`app-command` browser-backward) and Alt+Left return to the menu (no effect on the menu itself); `powerSaveBlocker` keeps the screen on while a scene is open; the window starts full screen and remembers the choice in `userData/window.json`; minimizing pauses the film. desktop/preload.cjs: a Full screen button beside Menu (F2). `--windowed` starts in a window; smoke.mjs and notes.mjs pass it because they resize the window.
+- **Changed (user decision, "cut to 9 buttons"):** viewer/icons.js gained `addPanel` (see-through pop-up in sections, a line about each choice) and `add({ panel })`, which puts a tool into a panel instead of the bar. In viewer/anim.js the camera modes, the camera views and the picture layouts are one Camera panel (C); landing and the pilot missions are one panel; quality, hide and Effects (effects/panel.js) are one Display panel. Each camera in viewer/cameras.js has an `about` line.
+- **Trap:** `.iconbar div` styles every div in the bar as a flex row; the panel sets `display:block` itself.
+- **Verification:** Electron app under Xvfb with SwiftShader: menu, launch scene, all three panels, a preset pick and the Back command checked by script, with screenshots. tools/qualitytest.mjs now opens the Display panel. `npm test`: the yard tests need Node 25+ (`Uint8Array.fromBase64`), so they fail on Node 22 here, as they do on main.
