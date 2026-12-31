@@ -176,3 +176,15 @@ Append-only. Newest entries at the bottom. Never overwrite another agent's entri
 - **Date:** 2026-12-30
 - **Changed (user decision, to save paid Windows minutes):** `.github/workflows/desktop.yml` no longer runs on pull requests or pushes to `main`; `workflow_dispatch` stays. Pull requests therefore show no Windows check. Start one before merging: `gh workflow run "Windows app" --ref <branch>`.
 - **Correction to B-02 in BLOCKERS.md:** the `startup_failure` runs came from a repository Actions policy, "Owner-only manual Actions", which allowed only runs started by hand by the owner. It was not an outage or billing. The policy was gone by 2026-12-30, and automatic builds passed that day.
+
+---
+
+### ARS-20261231-001 — PlayStation and Xbox controllers, by cable or Bluetooth
+
+- **Agent:** Claude Code (cloud, branch `claude/gamepad-controls`), role: implementer
+- **Date:** 2026-12-31
+- **Added (user request: Bluetooth PlayStation and Xbox controllers on desktop and Android):** `viewer/input/gamepad.js`, a shared controller layer with no three.js: tells PlayStation, Xbox and other pads apart (`kindOf`), names buttons by position (`south`, `east`, `l1`, ...) and by what is printed on them (`glyph`: ✕ / A, Share or Create / View), follows the pad last picked up when two are connected, and shakes the pad (`FEEL`; off with `pads.rumbleOn = false`, kept in localStorage `starship.rumble`). `viewer/pilot/controls.js` now reads pads through it; its layout is one table, `PAD_LAYOUT`.
+- **Changed for the pilot:** the D-pad steers as well as the left stick; R1 / RB flies again; on a briefing or end card the D-pad moves between buttons and ✕ / A presses the one picked (it always pressed the first). The pad shakes at ignition, liftoff, staging, engines on, touchdown and a crash. A toast says when a controller comes or goes.
+- **For other work:** `BRAIN.anim.input` (also `api.input` in anim.js) gives `device` ('keyboard' or the make last used) and `label(what)`, the key or button for a thing to do once, so prompts can show ✕ or A instead of Space. The Android port can use the same layer: the Android WebView lists paired Bluetooth pads in `navigator.getGamepads()`.
+- **Bluetooth:** pairing is done by Windows or Android; nothing in the app pairs. Chromium reports a pad only after its first button press.
+- **Verification:** `viewer/input.test.mjs` (11 tests, faked pads) and the existing unit tests pass, except the 8 yard tests, which fail the same way on unchanged main under Node 22 here (`Uint8Array.fromBase64` needs a newer Node); fxtest passes; bundle rebuilt. No real controller and no browser were available, so rumble and the Bluetooth pads themselves are untested.
