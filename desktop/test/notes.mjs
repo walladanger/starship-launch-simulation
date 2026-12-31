@@ -10,7 +10,7 @@ import { _electron } from 'playwright-core';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const exe = process.argv[2];
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'starship-notes-'));
-const extra = ['--mute-audio', ...(process.env.ELECTRON_ARGS || '').split(' ').filter(Boolean), `--user-data-dir=${path.join(home, 'user')}`];
+const extra = ['--mute-audio', '--windowed', ...(process.env.ELECTRON_ARGS || '').split(' ').filter(Boolean), `--user-data-dir=${path.join(home, 'user')}`];
 const notesDir = path.join(home, 'notes');
 fs.mkdirSync(path.join(home, 'user'));
 fs.writeFileSync(path.join(home, 'user', 'notes.json'), JSON.stringify({ root: notesDir }));
