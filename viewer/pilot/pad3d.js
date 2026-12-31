@@ -222,7 +222,7 @@ function build(kind) {
 
 export function padMore(kind) {
   const g = (b) => glyph(kind, b);
-  return [['G', 'falling bars'], [g('l1'), 'landing help'], [g('north'), 'autopilot'], [g('start'), 'pause'], [g('east'), 'back 10 s'], [g('r1'), 'fly again'], [g('select'), 'stop flying']];
+  return [['G', 'falling bars'], [g('l1'), 'landing help'], [g('north'), 'autopilot'], [g('start'), 'pause'], [g('east'), 'back 10 s'], [g('r1'), 'fly again'], [kind === 'playstation' ? 'Share or Create' : g('select'), 'stop flying']];
 }
 
 /** kind: 'xbox', 'playstation' or 'generic', as gamepad.js kindOf() says. */

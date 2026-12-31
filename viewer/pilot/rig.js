@@ -143,6 +143,7 @@ export function createRig(root, { className = '', build, more = [] }) {
     stage.style.width = `${three.W}px`;
     stage.style.height = `${three.H}px`;
     canvas.style.cssText = `width:${three.W}px;height:${three.H}px`;
+    three.camera.updateMatrixWorld(); // nothing is drawn yet, and the tags are placed by where it looks
     three.parts.forEach((p, i) => {
       p.home = p.holder.position.clone();
       v.copy(p.tag).project(three.camera);

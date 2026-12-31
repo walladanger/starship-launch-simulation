@@ -98,6 +98,14 @@ try {
     await frames(3);
     assert.equal(await p.evaluate(() => [...document.querySelectorAll('.keycaps .tag.wrong')].length), 1, 'a key nobody asked for turns red');
     await snap('keyboard');
+    // the tags belong above the keys, inside the guide
+    assert.ok(await p.evaluate(() => {
+      const box = document.querySelector('.keycaps').getBoundingClientRect();
+      return [...document.querySelectorAll('.keycaps .tag')].filter((n) => n.textContent).every((n) => {
+        const r = n.getBoundingClientRect();
+        return r.left >= box.left - 8 && r.right <= box.right + 8 && r.top >= box.top && r.bottom <= box.bottom;
+      });
+    }), 'the tags are on the guide');
     await p.keyboard.up('e');
     await p.keyboard.press('g');
     assert.equal(await guide(), 'lanes', 'G shows the falling bars');
