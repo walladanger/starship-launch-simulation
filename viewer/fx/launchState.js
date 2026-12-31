@@ -101,7 +101,7 @@ export function cloudAt(t) {
     radius, height,
     // below 0: the jet keeps the middle swept low between tall walls;
     // above 0: the vehicle has gone and the middle domes up
-    dome: (-ss(-2.2, 0.5, t) + 1.35 * ss(15, 32, t)) * (1 - settle),
+    dome: (-ss(-2.8, -1.3, t) + 1.35 * ss(15, 32, t)) * (1 - settle),
     density: (0.14 * mist + 0.86 * ss(0, 1.4, a)) * thin * (1 - ss(90, 300, t)),
     dust: ss(0.3, 2.5, a) * (1 - 0.25 * ss(16, 55, a)),
     age: a,

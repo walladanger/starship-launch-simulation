@@ -363,11 +363,14 @@ a downloaded model by `tools/site/tower.py` and placed by `viewer/tower.js`.
 **The source and licence of that model are not known.** Settle them before making
 this repo public or sharing builds that contain `viewer/assets/tower/`.
 
-The Pad 1 launch mount (`viewer/olm.js`) is built in code to the 2023 USGS laser
-scan: median distance to the scan points is 4 cm on the deck, 7 cm on the hood and
-17 cm on the legs. Panels, colours and pipework follow a SpaceX photo; the clamps,
-the steel plate and the side the scan could not see are estimated. Moving parts:
-`OLM1_Clamp01` to `OLM1_Clamp20` and `OLM1_BQDArm`.
+The launch mount and flame trench (`viewer/olm.js`) are built in code in the style
+of the rebuilt pads: a flat table on four legs over a concrete trench, with a
+steel ridge that splits the flame and sends it out of both ends. The trench
+outline (84 by 18 m) is the mapped one; its depth, the curve of the steel and the
+direction it runs in are estimates or chosen for the camera. `viewer/trench.js`
+holds its shape for the ground, the mount, the flame, the smoke and the water.
+Moving parts are named `OLM1_Clamp01` to `OLM1_Clamp20`, `OLM1_BQDArm1` and
+`OLM1_BQDArm2`.
 
 `?export=site` downloads `starbase-site.glb` (ground and buildings only, real
 scale) for Blender or Unity.

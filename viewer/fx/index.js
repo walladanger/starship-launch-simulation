@@ -176,6 +176,7 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
     const e = booster.group.matrixWorld.elements;
     const hit = b.on ? Math.min(Math.max(1.15 - e[13] / b.len, 0), 1) : 0;
     U.uBlast.value.set((F.on && hit * hit * b.thr * 2.4 * F.pad) || 0, t < 100 ? 56 : 44, e[12], 0);
+    U.uSplash.value = Math.min(Math.max((e[13] - 22) / 45, 0), 1);
 
     const A = TUNE.waves;
     const wv = wavesAt(t, e[13], A.on && b.on ? b.thr : 0, b.on ? b.share : 0);
