@@ -93,19 +93,32 @@ the launch to take over from the film at that moment.
 - `viewer/pilot.test.mjs` flies all four on the autopilot, and again as someone who
   presses the keys the guide shows 0.2 s late.
 
+On a phone or touch screen (`viewer/input/touch.js`): a stick on the left for
+`W` `A` `S` `D`, and on the right Go (`Space`), Power + and − (`E`, `Q`) and a row
+for engines, autopilot, help, back 10 s, again and leave. The buttons press the
+same keys, so anything the keyboard does works by touch. Walking and the fly
+camera get the stick plus run, fly, up, down and exit; drag the picture to look,
+pinch to zoom. They show on touch screens, or after the first touch;
+`?touch=1` shows them anywhere, `?touch=0` never.
+
 ## Picture quality (`viewer/quality.js`)
 
-Three levels, picked on the desktop start menu, with the sliders icon during the
-launch, or with `F4` in any scene. The choice is remembered.
+Four levels, picked on the desktop or Android start menu, with the sliders icon
+during the launch, or with `F4` in any scene. The choice is remembered. The
+Android app starts on Phone.
 
-| | Performance | High (default) | Ultra |
-|---|---|---|---|
-| smoke and flame sharpness | 40 % | 60 % | 100 %, as in a rendered video |
-| when frames run slow | smoke softens | smoke softens | stays sharp |
-| cloud sharpness | 35 % | 50 % | 75 % |
-| edge smoothing samples | 2 | 4 | 4 |
-| shadow map | 2048 | 4096 | 4096 |
-| scaled Windows displays | drawn at the scaled size | same | drawn at the screen's real resolution |
+| | Phone | Performance | High (default) | Ultra |
+|---|---|---|---|---|
+| smoke and flame sharpness | 35 % | 40 % | 60 % | 100 %, as in a rendered video |
+| smoke steps | 48 | 56 | 80 | 80 |
+| when frames run slow | smoke softens | smoke softens | smoke softens | stays sharp |
+| cloud sharpness | 30 % | 35 % | 50 % | 75 % |
+| edge smoothing samples | 2 | 2 | 4 | 4 |
+| shadow map | 2048 | 2048 | 4096 | 4096 |
+| scaled displays | drawn at the scaled size | same | same | drawn at the screen's real resolution |
+
+Phone was sized for a Galaxy S24 (Adreno 750). A phone draws one pixel per
+screen point, already about a sixth of a 1080p picture.
 
 `?quality=ultra` picks one by address, and `fxq`, `skyq`, `skysteps`, `aa` still
 override single settings. Recordings (`?shot=1`) ignore the menu.
@@ -391,6 +404,14 @@ Invoke usually need one to finish the film.
 `tools/film/` renders the launch with Blender Cycles from the same flight, cameras
 and smoke, with one command and no windows. A test so far: liftoff only. See
 `tools/film/README.md`.
+
+## Android app
+
+The Android app lives in its own repo,
+[walladanger/Starship-Launch-Android](https://github.com/walladanger/Starship-Launch-Android).
+It is a Capacitor app around this same `starship-viewer.html`, copied in by its
+`sync-viewer.mjs`, so viewer changes (touch controls, quality levels,
+controllers) are made here and then synced there.
 
 ## Web demo and recordings
 - `python3 tools/webdemo/build.py <outdir>` turns `starship-viewer.html` into a

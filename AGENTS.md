@@ -176,3 +176,16 @@ Append-only. Newest entries at the bottom. Never overwrite another agent's entri
 - **Date:** 2026-12-30
 - **Changed (user decision, to save paid Windows minutes):** `.github/workflows/desktop.yml` no longer runs on pull requests or pushes to `main`; `workflow_dispatch` stays. Pull requests therefore show no Windows check. Start one before merging: `gh workflow run "Windows app" --ref <branch>`.
 - **Correction to B-02 in BLOCKERS.md:** the `startup_failure` runs came from a repository Actions policy, "Owner-only manual Actions", which allowed only runs started by hand by the owner. It was not an outage or billing. The policy was gone by 2026-12-30, and automatic builds passed that day.
+
+---
+
+### ARS-20261231-001 — Touch controls and a Phone quality level, for the Android app
+
+- **Agent:** Claude (cloud thread), role: implementer
+- **Date:** 2026-12-31
+- **Branch:** `claude/android-capacitor` from main 112c38f
+- **Context:** the user asked for an Android version (Capacitor, by the user's pick) and keeps it in its own repo, `walladanger/Starship-Launch-Android`, which carries a synced copy of `starship-viewer.html`. The parts every app shares are here.
+- **Added:** (1) `viewer/input/touch.js`: on-screen stick and buttons that press the same keys a keyboard would, for pilot, walk and the fly camera, plus pinch to zoom; shown on touch screens or after the first touch, `?touch=1`/`?touch=0` to force. (2) Phone quality level, first in `LEVELS`, sized for the user's Galaxy S24 (Adreno 750); the desktop menu lists it too. (3) `viewer/ocean/hullwash.js` uses half floats where the chip cannot smooth full floats (many phone chips draw those black); unchanged on desktop.
+- **Decisions:** touch sends synthetic key events rather than editing `pilot/controls.js`, so it does not clash with `claude/gamepad-controls` (controllers) or `claude/pilot-3d-keycaps`, and the key guide stays true for touch. The stick is eight-way, like the keys.
+- **Not verified:** nothing ran on a phone or in a browser in this session; unit tests cover the stick mapping and that the buttons press keys the pilot controls listen for.
+- **Verification:** `npm test` passes except the 8 tests in `viewer/yard.test.mjs`, which fail the same way on main under Node 24 (`Uint8Array.fromBase64`); `npm run build` rebuilt the bundle.

@@ -97,8 +97,11 @@ void main() {
 }`;
 
 export function createHullWash(renderer, waves, shared) {
+  // Many phone chips cannot smooth full-precision floats when sampling; they
+  // draw them black. Half precision always smooths.
+  const type = renderer.extensions.has('OES_texture_float_linear') ? THREE.FloatType : THREE.HalfFloatType;
   const make = () => new THREE.WebGLRenderTarget(CELLS, CELLS, {
-    type: THREE.FloatType, format: THREE.RGBAFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
+    type, format: THREE.RGBAFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
   });
   const rt = [make(), make()];
   let on = 0;

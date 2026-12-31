@@ -8,7 +8,7 @@ test('levels rise in cost and unknown names fall back to High', () => {
     for (let i = 1; i < LEVELS.length; i++) assert.ok(LEVELS[i][k] >= LEVELS[i - 1][k], k);
   }
   assert.equal(levelOf('nonsense').id, 'high');
-  assert.equal(nextLevel('ultra'), 'performance');
+  assert.equal(nextLevel('ultra'), 'phone');
 });
 
 test('settings in the address win, and never change the level itself', () => {
