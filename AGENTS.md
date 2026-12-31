@@ -176,3 +176,14 @@ Append-only. Newest entries at the bottom. Never overwrite another agent's entri
 - **Date:** 2026-12-30
 - **Changed (user decision, to save paid Windows minutes):** `.github/workflows/desktop.yml` no longer runs on pull requests or pushes to `main`; `workflow_dispatch` stays. Pull requests therefore show no Windows check. Start one before merging: `gh workflow run "Windows app" --ref <branch>`.
 - **Correction to B-02 in BLOCKERS.md:** the `startup_failure` runs came from a repository Actions policy, "Owner-only manual Actions", which allowed only runs started by hand by the owner. It was not an outage or billing. The policy was gone by 2026-12-30, and automatic builds passed that day.
+
+---
+
+### ARS-20261231-001 — Desktop: back button, keep-awake, full screen; launch bar cut from 18 buttons to 9 with see-through panels
+
+- **Agent:** Claude Code (cloud workspace, branch `claude/desktop-controls-camera-panel`), role: implementer/QA
+- **Date:** 2026-12-31
+- **Added (user request, to match the Android app):** desktop/main.cjs: the mouse Back button (`app-command` browser-backward) and Alt+Left return to the menu (no effect on the menu itself); `powerSaveBlocker` keeps the screen on while a scene is open; the window starts full screen and remembers the choice in `userData/window.json`; minimizing pauses the film. desktop/preload.cjs: a Full screen button beside Menu (F2). `--windowed` starts in a window; smoke.mjs and notes.mjs pass it because they resize the window.
+- **Changed (user decision, "cut to 9 buttons"):** viewer/icons.js gained `addPanel` (see-through pop-up in sections, a line about each choice) and `add({ panel })`, which puts a tool into a panel instead of the bar. In viewer/anim.js the camera modes, the camera views and the picture layouts are one Camera panel (C); landing and the pilot missions are one panel; quality, hide and Effects (effects/panel.js) are one Display panel. Each camera in viewer/cameras.js has an `about` line.
+- **Trap:** `.iconbar div` styles every div in the bar as a flex row; the panel sets `display:block` itself.
+- **Verification:** Electron app under Xvfb with SwiftShader: menu, launch scene, all three panels, a preset pick and the Back command checked by script, with screenshots. tools/qualitytest.mjs now opens the Display panel. `npm test`: the yard tests need Node 25+ (`Uint8Array.fromBase64`), so they fail on Node 22 here, as they do on main.

@@ -265,7 +265,7 @@ export function createEffectsPanel(ctx) {
     const wait = setInterval(() => {
       if (!anim.bar) return;
       clearInterval(wait);
-      const b = anim.bar.add({ id: 'effects', group: 'screen', icon: 'effects', label: 'Effects', key: 'F6', onClick: () => toggle() });
+      const b = anim.bar.add({ id: 'effects', group: 'screen', panel: 'display', icon: 'effects', label: 'Effects', about: 'Adjust the smoke, flame and other launch effects.', key: 'F6', onClick: () => toggle() });
       button = (on) => b.setActive(on);
       button(!root.hidden);
     }, 300);

@@ -280,19 +280,13 @@ export function createLaunchAnim(ctx) {
       next: b('play', 'next', 'next', 'Next event', ']', () => skip(1)),
       // faster through the climb, or slow motion, for looking closely at smoke, staging and the catch
       rate: b('play', 'rate', 'speed', 'Playback speed', 'T', () => cycleRate()),
-      // camera: auto follows the film, orbit circles the vehicle, fly goes anywhere
-      auto: b('camera', 'auto', 'auto', 'Film camera', '', () => setCamera('auto')),
-      orbit: b('camera', 'orbit', 'orbit', 'Orbit the vehicle', '', () => setCamera('orbit')),
-      fly: b('camera', 'fly', 'fly', 'Fly anywhere', 'V', () => setCamera('fly')),
-      pip: b('pictures', 'pip', 'pip', 'Small second picture', 'L', () => setLayout('pip')),
-      split: b('pictures', 'split', 'split', 'Side by side', 'L', () => setLayout('split')),
-      swap: b('pictures', 'swap', 'swap', 'Swap ship and booster', 'X', () => swapPictures()),
-      hide: b('screen', 'hide', 'hide', 'Hide graphics', 'H', () => api.showGraphics(false)),
     };
-    bar.addMenu({ id: 'views', group: 'camera', icon: 'views', label: 'Camera views (1 to 0)', items: () => api.views, current: () => S.view, onPick: setView });
-    bar.addMenu({ id: 'landing', group: 'camera', icon: 'landing', label: 'Choose the landing', items: () => LANDINGS, current: () => landing, onPick: chooseLanding });
-    bar.addMenu({ id: 'pilot', group: 'camera', icon: 'stick', label: 'Fly the rocket yourself (Y)', items: pilotItems, current: () => null, onPick: pickMission });
-    if (quality) bar.addMenu({ id: 'quality', group: 'screen', icon: 'quality', label: 'Picture quality', key: 'F4', items: () => quality.levels, current: quality.current, onPick: quality.pick });
+    // camera: how it moves, the named views, and the two pictures, in one see-through panel
+    hud.camera = bar.addPanel({ id: 'camera', group: 'camera', icon: 'views', label: 'Camera', key: 'C', stay: true, sections: cameraSections });
+    // what to watch, or fly yourself
+    hud.mission = bar.addPanel({ id: 'mission', group: 'camera', icon: 'stick', label: 'Landing, or fly it yourself', sections: missionSections });
+    // quality, effects (effects/panel.js puts itself here) and hiding the graphics
+    hud.display = bar.addPanel({ id: 'display', group: 'screen', icon: 'quality', label: 'Display', sections: displaySections });
     // end-of-mission overlay
     hud.replay = chip(
       'position:absolute;top:42%;left:50%;transform:translateX(-50%);font-size:24px;font-weight:700;pointer-events:auto;cursor:pointer;user-select:none;display:none;padding:12px 26px;border-radius:6px;border:1px solid rgba(255,90,60,.55);background:rgba(8,10,14,.78);letter-spacing:.18em'
@@ -328,14 +322,82 @@ export function createLaunchAnim(ctx) {
       hud.view.style.display = mode === 'auto' && S.view !== 'film' ? 'block' : 'none';
       hud.view.textContent = named().name.toUpperCase();
     }
-    if (hud.btn) for (const m of ['auto', 'orbit', 'fly']) hud.btn[m].setActive(m === mode && (m !== 'auto' || S.view === 'film'));
+    // lit while anything but the film is chosen, so it is clear the film is not driving
+    if (hud.camera) {
+      hud.camera.setActive(mode !== 'auto' || S.view !== 'film' || S.layout !== 'pip' || !!S.pin);
+      hud.camera.refresh();
+    }
+  }
+
+  /* -------------------------------------------------------------- panels */
+  const VIEW_KEYS = VIEWS.map((_, i) => String((i + 1) % 10));
+  function cameraSections() {
+    const mode = S.fly ? 'fly' : S.free ? 'orbit' : 'auto';
+    const film = mode === 'auto' && S.view === 'film';
+    const canSwap = pairedNow() >= 0.5 && !(flown && S.flying);
+    return [
+      {
+        title: 'How the camera moves',
+        items: [
+          { id: 'film', name: 'Film', key: '1', about: VIEWS[0].about, on: film, pick: () => setCamera('auto') },
+          { id: 'orbit', name: 'Orbit the vehicle', about: 'Drag to circle it, scroll to come closer.', on: mode === 'orbit', pick: () => setCamera('orbit') },
+          { id: 'fly', name: 'Fly anywhere', key: 'V', about: 'W A S D to move, the mouse to look.', on: mode === 'fly', pick: () => setCamera('fly') },
+        ],
+      },
+      {
+        title: 'Camera presets',
+        items: VIEWS.slice(1).map((v, i) => ({
+          id: v.id, name: v.name, key: VIEW_KEYS[i + 1], about: v.about, on: mode === 'auto' && S.view === v.id, pick: () => setView(v.id),
+        })),
+      },
+      {
+        title: 'Pictures',
+        items: [
+          { id: 'pip', name: 'Small second picture', key: 'L', about: 'The other vehicle in a corner once they part.', on: S.layout === 'pip', pick: () => setLayout('pip') },
+          { id: 'split', name: 'Side by side', key: 'L', about: 'Booster and ship share the screen.', on: S.layout === 'split', pick: () => setLayout('split') },
+          { id: 'swap', name: 'Swap ship and booster', key: 'X', about: canSwap ? 'Put the other vehicle in the main picture.' : 'Once the two have separated.', on: !!S.pin, disabled: !canSwap, pick: () => swapPictures() },
+        ],
+      },
+    ];
+  }
+
+  function missionSections() {
+    const goals = Object.fromEntries(MISSIONS.map((m) => [m.id, m.goal]));
+    const ABOUT = { barge: 'The booster is caught, then the ship lands at sea.', tower: 'Two towers catch both at the same moment.' };
+    const EXTRA = { stop: 'Hand the rocket back to the film.', now: 'Fly on from this moment of the film.' };
+    return [
+      {
+        title: 'Watch the landing',
+        items: LANDINGS.map((l) => ({ id: l.id, name: l.name, about: ABOUT[l.id], on: !flown && l.id === landing, pick: () => chooseLanding(l.id) })),
+      },
+      {
+        title: 'Fly it yourself',
+        items: pilotItems().map((m) => ({ id: m.id, name: m.name, key: m.id === 'now' ? 'Y' : '', about: EXTRA[m.id] || goals[m.id], on: false, pick: () => pickMission(m.id) })),
+      },
+    ];
+  }
+
+  function displaySections() {
+    const out = [];
+    if (quality) {
+      out.push({
+        title: 'Picture quality',
+        items: quality.levels.map((l) => {
+          const [name, ...about] = l.name.split(': ');
+          return { id: l.id, name, key: l.id === quality.current() ? 'F4 next' : '', about: about.join(': ').replace(/^./, (c) => c.toUpperCase()), on: l.id === quality.current(), pick: () => quality.pick(l.id) };
+        }),
+      });
+    }
+    out.push({
+      title: 'Screen',
+      items: [{ id: 'hide', name: 'Hide graphics', key: 'H', about: 'Only the picture. H brings everything back.', pick: () => api.showGraphics(false) }],
+    });
+    return out;
   }
 
   /* ------------------------------------------------------------- pictures */
   function showLayout() {
-    if (!hud.btn) return;
-    for (const l of ['pip', 'split']) hud.btn[l].setActive(l === S.layout);
-    hud.btn.swap.setActive(!!S.pin);
+    showCamera(); // the camera panel holds the pictures too
   }
   /** 'pip' | 'split'; with no argument, the other one. */
   function setLayout(layout = S.layout === 'pip' ? 'split' : 'pip') {
@@ -406,7 +468,12 @@ export function createLaunchAnim(ctx) {
     inset.boxShadow = split ? 'none' : '0 4px 24px rgba(0,0,0,.45)';
     inset.pointerEvents = 'auto';
     inset.cursor = 'pointer';
-    hud.btn.swap.setEnabled(!!p.second);
+    // the panel says when swapping becomes possible
+    const swappable = !!p.second;
+    if (swappable !== hud.swappable) {
+      hud.swappable = swappable;
+      hud.camera.refresh();
+    }
   }
   /** One of the named launch cameras; 'film' is the edited sequence. */
   function setView(id) {
@@ -926,7 +993,14 @@ export function createLaunchAnim(ctx) {
     toggle: () => (S.playing ? doPause() : doPlay()),
     cycleRate,
     skip,
-    views: VIEWS.map(({ id, name }) => ({ id, name })),
+    views: VIEWS.map(({ id, name, about }) => ({ id, name, about })),
+    /** C: the camera panel, open or shut */
+    cameraPanel() {
+      if (!hud.camera) return;
+      showHud();
+      if (hud.camera.isOpen()) hud.camera.close();
+      else hud.camera.open();
+    },
     setView,
     get cuts() {
       return cutsNow();

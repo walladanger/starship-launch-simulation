@@ -73,9 +73,9 @@ try {
     await p.keyboard.press('F4');
     assert.equal((await q()).level, 'high');
     assert.match(await p.textContent('#toast'), /High/);
-    await p.click('[data-tool=quality]');
-    assert.equal(await p.locator('.iconbar ul:not([hidden]) button').count(), 3);
-    await p.locator('.iconbar ul:not([hidden]) button', { hasText: 'Ultra' }).click();
+    await p.click('[data-tool=display]');
+    for (const l of ['performance', 'high', 'ultra']) assert.equal(await p.locator(`.pop[data-panel=display]:not([hidden]) [data-pick=${l}]`).count(), 1);
+    await p.locator('.pop[data-panel=display] [data-pick=ultra]').click();
     assert.equal((await q()).level, 'ultra');
     await open('walk=1&fxq=0.4');
     assert.equal((await q()).level, 'ultra', 'remembered');
