@@ -28,7 +28,7 @@ export function cuesOf(bars, down = [], auto = false) {
       const [, a, b] = next;
       cue.in = Math.max(a, 0);
       cue.hold = b - a;
-      cue.taps = mine.filter(([, a2, b2]) => a2 < RAPID && b2 - a2 <= TAP).length;
+      cue.taps = mine.filter(([, a2, b2]) => b2 >= 0 && a2 < RAPID && b2 - a2 <= TAP).length;
       if (a <= SOON) {
         cue.heat = clamp(1 - a / SOON, 0, 1);
         cue.state = a > DUE ? 'soon' : down[i] || auto ? 'held' : 'now';

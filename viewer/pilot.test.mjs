@@ -189,3 +189,10 @@ test('3D keycaps: glow when close, due when the bar arrives, quick taps counted'
   // on autopilot a due key is shown pressed, never as late
   assert.equal(cuesOf(bars, [], true)[5].state, 'held');
 });
+
+test('3D keycaps: taps already over are not counted', async () => {
+  const { cuesOf } = await import('./pilot/cues.js');
+  // a list cached a moment ago: one tap already gone by, two still to come
+  const c = cuesOf([[0, -0.4, -0.2], [0, 0.1, 0.3], [0, 0.6, 0.8]]);
+  assert.equal(c[0].taps, 2);
+});
