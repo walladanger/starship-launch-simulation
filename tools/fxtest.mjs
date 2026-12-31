@@ -20,7 +20,7 @@ assert.equal(boosterThrottle(T_IGNITION - 0.1, 0.2), 0, 'no flame before ignitio
 assert.equal(cloudAt(T_DELUGE - 0.1).density, 0, 'no steam before the water starts');
 assert(cloudAt(T_IGNITION - 0.5).density > 0, 'mist before ignition');
 assert(cloudAt(12).radius > 300, 'cloud reaches the ~320 m the FAA reported');
-assert(cloudAt(3).height < 60 && cloudAt(12).height < 90, 'the launch cloud stays low, well below the top of the booster');
+assert(cloudAt(9).height > 145 && cloudAt(9).dome < -0.99, 'two smoke walls taller than the vehicle, with the middle kept low');
 let prev = cloudAt(20);
 for (let t = 25; t <= 165; t += 5) {
   const c = cloudAt(t);
