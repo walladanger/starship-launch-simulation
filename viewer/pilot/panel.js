@@ -3,6 +3,7 @@
  * and the card after it. DOM only; every number comes from pilot.reading(). */
 import { LIMITS } from './pilot.js';
 import { createLanes, LANES_CSS } from './lanes.js';
+import { createKeycaps, KEYCAPS_CSS } from './keycaps.js';
 
 const CSS = `
 .pilot{position:absolute;inset:0;pointer-events:none;font:14px/1.45 WebcastDIN,"Segoe UI",system-ui,sans-serif;color:#fff}
@@ -28,13 +29,15 @@ const CSS = `
 .pilot button{padding:9px 16px;border:0;border-radius:4px;background:rgba(255,255,255,.16);color:#fff;font:inherit;font-weight:600;cursor:pointer}
 .pilot button:hover{background:rgba(255,255,255,.28)}
 .pilot button:first-child{background:#e2492c}.pilot button:first-child:hover{background:#f0593b}
-.pilot button:focus-visible{outline:2px solid #fff;outline-offset:2px}${LANES_CSS}`;
+.pilot button:focus-visible{outline:2px solid #fff;outline-offset:2px}${LANES_CSS}${KEYCAPS_CSS}
+.pilot .top .swap{pointer-events:auto;padding:2px 9px;margin-left:auto;font-size:11px;background:rgba(255,255,255,.16)}
+.pilot .top .swap:hover{background:rgba(255,255,255,.28)}`;
 
 const NAMES = { stack: 'Starship and Super Heavy', booster: 'Super Heavy', ship: 'Starship' };
 const HOW = [
   ['Circle:', 'the white cross is your nose, the green ring is where to point it. Steer until the ring sits around the cross.'],
   ['Power bar:', 'white is your power, the green arrow is where to set it.'],
-  ['Falling bars:', 'press a key when a bar reaches it, and hold it for as long as the bar lasts.'],
+  ['Keys:', 'the key to press glows, then flashes and shakes when it is time. A key that hammers by itself wants quick taps. Press G to see falling bars instead.'],
 ];
 const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
 const far = (m) => (Math.abs(m) >= 9950 ? `${(m / 1000).toFixed(0)} km` : Math.abs(m) >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${m.toFixed(Math.abs(m) < 20 ? 1 : 0)} m`);
@@ -67,7 +70,30 @@ export function createPanel(parent) {
   parent.appendChild(root);
   const $ = (q) => root.querySelector(q);
   const ui = { name: $('.dials h2'), ring: $('.ring'), lever: $('.lever'), want: $('.want'), list: $('dl'), say: $('.say'), aim: $('.aim'), pow: $('.pow'), card: $('.card') };
+  // the key guide: 3D keycaps first, falling bars as the other view (G)
   const lanes = createLanes(root);
+  const keycaps = createKeycaps(root);
+  const VIEW = 'starship.pilot.guide';
+  let view = 'keys';
+  try { if (localStorage.getItem(VIEW) === 'bars') view = 'bars'; } catch { /* no storage, keep the default */ }
+  let guideOn = false;
+  const syncGuide = () => {
+    lanes.box.hidden = !guideOn || view !== 'bars';
+    keycaps.box.hidden = !guideOn || view !== 'keys';
+  };
+  const setView = (to) => {
+    view = to;
+    try { localStorage.setItem(VIEW, to); } catch { /* no storage */ }
+    syncGuide();
+  };
+  for (const [box, label, to] of [[lanes.box, '3D keys', 'keys'], [keycaps.box, 'Bars', 'bars']]) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'swap';
+    b.textContent = label;
+    b.onclick = () => { b.blur(); setView(to); };
+    box.querySelector('.top').append(b);
+  }
   const rows = new Map();
   let shown = '';
   function table(list) {
@@ -95,8 +121,9 @@ export function createPanel(parent) {
   function update(r, { auto, help, mirror = 1, keys }) {
     const { s, g } = r;
     ui.name.textContent = auto ? `Autopilot: ${NAMES[s.body]}` : NAMES[s.body];
-    lanes.box.hidden = !keys;
-    if (keys) lanes.update({ ...keys, now: s.t, m: mirror, auto, act: s.body === 'stack' ? { short: 'let go', long: 'let the ship go' } : { short: 'engines', long: s.lit ? 'engines off' : 'engines on' } });
+    guideOn = !!keys;
+    syncGuide();
+    if (keys) (view === 'keys' ? keycaps : lanes).update({ ...keys, now: s.t, m: mirror, auto, act: s.body === 'stack' ? { short: 'let go', long: 'let the ship go' } : { short: 'engines', long: s.lit ? 'engines off' : 'engines on' } });
     // the ring shows which way to push, not a scale of degrees all the way out
     let dx = ((((g.aim[0] - s.pitch + 180) % 360) + 360) % 360 - 180) * mirror;
     let dy = (g.aim[1] - s.side) * mirror;
@@ -158,5 +185,5 @@ export function createPanel(parent) {
     }));
     ui.card.hidden = false;
   }
-  return { root, lanes: (on) => { lanes.box.hidden = !on; }, update, say, card, show: (on) => { root.hidden = !on; }, get carded() { return !ui.card.hidden; } };
+  return { root, lanes: (on) => { guideOn = on; syncGuide(); }, switchGuide: () => setView(view === 'keys' ? 'bars' : 'keys'), get guideView() { return view; }, update, say, card, show: (on) => { root.hidden = !on; }, get carded() { return !ui.card.hidden; } };
 }

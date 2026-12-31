@@ -5,7 +5,7 @@
  *             -1..1; setLever: 0..1 or undefined; plus things to do once }
  */
 const STEER = { arrowright: [1, 0], d: [1, 0], arrowleft: [-1, 0], a: [-1, 0], arrowup: [0, 1], w: [0, 1], arrowdown: [0, -1], s: [0, -1] };
-const ONCE = { ' ': 'action', o: 'auto', backspace: 'rewind', enter: 'again', c: 'engines', f: 'help', y: 'leave' };
+const ONCE = { ' ': 'action', o: 'auto', backspace: 'rewind', enter: 'again', c: 'engines', f: 'help', y: 'leave', g: 'guide' };
 const HELD = new Set([...Object.keys(STEER), 'e', 'q']);
 const BUTTONS = { 0: 'action', 2: 'engines', 3: 'auto', 1: 'rewind', 4: 'help', 9: 'pause', 8: 'leave' }; // A X Y B, left shoulder, start, back
 

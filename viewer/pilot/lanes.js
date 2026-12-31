@@ -73,7 +73,7 @@ export function createLanes(root) {
     caps.append(d);
     return { d, t };
   });
-  for (const [k, what] of [['F', 'landing help'], ['O', 'autopilot'], ['P', 'pause'], ['Backspace', 'back 10 s'], ['Enter', 'start again'], ['Y', 'stop flying']]) {
+  for (const [k, what] of [['G', '3D keys'], ['F', 'landing help'], ['O', 'autopilot'], ['P', 'pause'], ['Backspace', 'back 10 s'], ['Enter', 'start again'], ['Y', 'stop flying']]) {
     const b = document.createElement('b');
     b.textContent = k;
     if (more.childNodes.length) more.append(' · ');

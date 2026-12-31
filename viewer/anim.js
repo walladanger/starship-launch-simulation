@@ -796,6 +796,7 @@ export function createLaunchAnim(ctx) {
     } else if (what === 'engines') wish.engines = true;
     else if (what === 'auto') S.auto = !S.auto;
     else if (what === 'help') S.help = !S.help;
+    else if (what === 'guide') hud.panel.switchGuide();
     else if (what === 'rewind') rewind();
     else if (what === 'again') hud.panel.carded ? hud.panel.root.querySelector('.card button')?.click() : again();
     else if (what === 'pause') S.playing ? doPause() : doPlay();
