@@ -67,6 +67,7 @@
 </div>
 <fieldset>
   <legend>Picture quality</legend>
+  <label><input type="radio" name="quality" value="phone" />Phone</label>
   <label><input type="radio" name="quality" value="performance" />Performance</label>
   <label><input type="radio" name="quality" value="high" checked />High</label>
   <label><input type="radio" name="quality" value="ultra" />Ultra</label>
@@ -80,7 +81,8 @@
   // the scenes read this choice (viewer/quality.js), and F4 there changes it too
   const KEY = 'starship.quality';
   const ABOUT = {
-    performance: 'Fastest. Softer smoke and clouds.',
+    phone: 'Lightest. For phones, tablets and weak graphics.',
+    performance: 'Fast. Softer smoke and clouds.',
     high: 'Sharp. Smoke softens a little if frames run slow.',
     ultra: 'Smoke as sharp as rendered video. Needs a strong card.',
   };

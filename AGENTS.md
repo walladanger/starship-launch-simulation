@@ -176,3 +176,17 @@ Append-only. Newest entries at the bottom. Never overwrite another agent's entri
 - **Date:** 2026-12-30
 - **Changed (user decision, to save paid Windows minutes):** `.github/workflows/desktop.yml` no longer runs on pull requests or pushes to `main`; `workflow_dispatch` stays. Pull requests therefore show no Windows check. Start one before merging: `gh workflow run "Windows app" --ref <branch>`.
 - **Correction to B-02 in BLOCKERS.md:** the `startup_failure` runs came from a repository Actions policy, "Owner-only manual Actions", which allowed only runs started by hand by the owner. It was not an outage or billing. The policy was gone by 2026-12-30, and automatic builds passed that day.
+
+---
+
+### ARS-20261231-001 — Android app (Capacitor), touch controls, Phone quality level
+
+- **Agent:** Claude (cloud thread), role: implementer
+- **Date:** 2026-12-31
+- **Branch:** `claude/android-capacitor` from main 112c38f
+- **Added (user requests: an Android version, Capacitor picked by the user, PlayStation and Xbox controllers on Android):** (1) `mobile/`: Capacitor 9.2 project (`android/` from Capacitor's template, `shell/` start menu and Android extras, `build-web.mjs`, `gradle.mjs`, `test/`). (2) `viewer/input/touch.js`: on-screen stick and buttons that press the same keys a keyboard would, for pilot, walk and the fly camera, plus pinch to zoom. (3) Phone quality level, first in `LEVELS`, sized for the user's Galaxy S24 (Adreno 750); the desktop menu lists it too. (4) `viewer/ocean/hullwash.js` uses half floats where the chip cannot smooth full floats. (5) `.github/workflows/android.yml`, started by hand, on the local runner (label `android`) or GitHub's.
+- **Decisions:** touch sends synthetic key events rather than editing `pilot/controls.js`, so it does not clash with `claude/gamepad-controls` (controllers) or `claude/pilot-3d-keycaps`, and the key guide stays true for touch. The stick is eight-way, like the keys. Landscape only on Android. Debug APK signed with Android's test key.
+- **Trap:** `MainActivity` must not override `dispatchKeyEvent` or `dispatchGenericMotionEvent`, or Bluetooth controllers stop reaching the page's Gamepad API (guarded by `mobile/test/config.test.mjs`).
+- **Trap:** `mobile/android/app/src/main/assets/public/` holds a copy of the 25 MB viewer after `npm run sync`; it is gitignored and must stay so.
+- **Not verified:** no APK was built in this session (Google's Android downloads were blocked there), and nothing ran on a phone. Controller input inside the Android WebView is expected to work but untested; if `navigator.getGamepads()` stays empty on the phone, add a native bridge.
+- **Verification:** `npm test` passes except the 8 tests in `viewer/yard.test.mjs`, which fail the same way on main under Node 24 (`Uint8Array.fromBase64`); `cd mobile && npm test` 5/5; `npm run build` rebuilt the bundle.

@@ -1,0 +1,23 @@
+{
+  "name": "starship-mobile",
+  "productName": "Starship",
+  "version": "0.9.3",
+  "private": true,
+  "description": "Android app for the Starship launch simulation (Capacitor)",
+  "author": "walladanger",
+  "type": "module",
+  "scripts": {
+    "web": "node build-web.mjs",
+    "sync": "node build-web.mjs && cap sync android",
+    "apk": "node build-web.mjs && cap sync android && node gradle.mjs assembleDebug",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/app": "^9.0.3",
+    "@capacitor/core": "^9.2.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.1"
+  }
+}
