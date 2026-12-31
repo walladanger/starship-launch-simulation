@@ -46,7 +46,7 @@ export const RIG_CSS = `
 @keyframes rigtap{0%{transform:translate(-50%,-100%) scale(1.18)}100%{transform:translate(-50%,-100%) scale(1)}}
 .pilot .rig .flash{position:absolute;inset:0;border-radius:4px;pointer-events:none;opacity:0;box-shadow:inset 0 0 0 2px ${COLOURS.go}}
 .pilot .rig .flash.wrong{box-shadow:inset 0 0 0 2px ${COLOURS.wrong}}
-.pilot .rig p{margin:6px 0 0;font-size:12px;line-height:1.4}
+.pilot .rig p{margin:6px 0 0;font-size:12px;line-height:1.4;max-width:344px}
 .pilot .rig p b{font-weight:600}
 @media (prefers-reduced-motion:reduce){.pilot .rig .stage.shake,.pilot .rig .tag.tap{animation:none}}`;
 

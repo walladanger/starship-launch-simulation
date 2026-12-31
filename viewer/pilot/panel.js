@@ -23,7 +23,7 @@ const CSS = `
 .pilot svg text{fill:#fff;font-size:12.5px;font-weight:600}.pilot svg .do{fill:#7fe0a0}
 .pilot .legend{display:grid;grid-template-columns:auto auto;gap:1px 10px;margin:4px 0 0;font-size:12px}
 .pilot .legend span{white-space:nowrap}.pilot .legend svg{display:inline-block;width:14px;height:14px;margin-right:6px;vertical-align:-2px}
-.pilot .card{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);box-sizing:border-box;width:min(460px,86vw);padding:22px 26px;border-radius:8px;background:rgba(8,10,14,.86);pointer-events:auto}
+.pilot .card{position:absolute;z-index:1;left:50%;top:44%;transform:translate(-50%,-50%);box-sizing:border-box;width:min(460px,86vw);padding:22px 26px;border-radius:8px;background:rgba(8,10,14,.86);pointer-events:auto}
 .pilot .card[hidden]{display:none}
 .pilot .card h2{font-size:26px;line-height:1.2;margin-bottom:6px;text-wrap:balance}
 .pilot .card p{margin:0 0 14px;font-size:15px}

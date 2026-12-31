@@ -68,13 +68,13 @@ try {
   }
 
   if (parts.includes('menu')) {
-    // F4 steps on, the icon menu lists all three, the choice survives a reload
+    // F4 steps on, the Display panel lists all four, the choice survives a reload
     await p.evaluate(() => BRAIN.setQuality('performance'));
     await p.keyboard.press('F4');
     assert.equal((await q()).level, 'high');
     assert.match(await p.textContent('#toast'), /High/);
     await p.click('[data-tool=display]');
-    for (const l of ['performance', 'high', 'ultra']) assert.equal(await p.locator(`.pop[data-panel=display]:not([hidden]) [data-pick=${l}]`).count(), 1);
+    for (const l of ['phone', 'performance', 'high', 'ultra']) assert.equal(await p.locator(`.pop[data-panel=display]:not([hidden]) [data-pick=${l}]`).count(), 1);
     await p.locator('.pop[data-panel=display] [data-pick=ultra]').click();
     assert.equal((await q()).level, 'ultra');
     await open('walk=1&fxq=0.4');
@@ -82,7 +82,7 @@ try {
     assert.equal((await q()).smoke, 0.4, 'the address wins');
     await p.keyboard.press('F4');
     await frames(2);
-    assert.equal((await q()).level, 'performance');
+    assert.equal((await q()).level, 'phone', 'after the last one, the first');
     await open('anim=1&shot=1');
     const r = await q();
     assert.deepEqual([r.level, r.pixelRatio], ['high', 1], 'recordings ignore the choice');

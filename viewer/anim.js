@@ -534,6 +534,7 @@ export function createLaunchAnim(ctx) {
       const n = document.getElementById(id);
       if (n) n.style.display = 'none';
     }
+    updateHud(S.t); // opened before the film has run, the labels would lie on top of each other
   }
 
   function syncPlay() {
@@ -942,7 +943,7 @@ export function createLaunchAnim(ctx) {
     const secs = Math.round(e.t - Math.max(flown.t0, 0));
     const took = `${Math.floor(secs / 60)} min ${secs % 60} s`;
     const text = e.kind === 'orbit' ? `It took ${took}, with ${Math.round(flown.now.shipTank * 100)}% of the ship's propellant left. The real flight reached orbit speed after 8 min 9 s.`
-      : good ? `${e.off.toFixed(1)} m from the middle, coming down at ${e.fall.toFixed(1)} m/s.` : `At ${e.kmh} km/h. Backspace takes you back 10 seconds to try that part again.`;
+      : good ? `${e.off.toFixed(1)} m from the middle, coming down at ${e.fall.toFixed(1)} m/s.` : `At ${e.kmh} km/h. ${controls.label('rewind')} takes you back 10 seconds to try that part again.`;
     const retry = good ? [] : [['Go back 10 seconds', rewind]];
     hud.panel.card(good || e.text, text, [...retry, ['Start again', again], ['Watch it', () => { seekTo(flown.t0); resumeFlight(); }], ['Back to the film', leaveFlight]]);
   }
@@ -968,10 +969,11 @@ export function createLaunchAnim(ctx) {
     if (tank <= 0 && s.body !== 'stack') return panel.say('Out of propellant', true);
     if (S.t < soon && S.t >= soon - 3) return panel.say('Too low to let the ship go: wait until 25 km', true);
     if (r.load > 13000 && s.body === 'stack') return panel.say('Too much side load: ease off', true);
-    if (g.act && !S.auto) return panel.say('Press Space to let the ship go', true);
-    const go = s.body === 'stack' ? 'C' : 'Space';
-    if (g.lit && !s.lit && !s.held && !S.auto) return panel.say(g.phase === 'back' ? 'Press Space: engines on, burn back' : `Press ${go}: engines on`, true);
-    if (g.lit === false && s.lit && !S.auto) return panel.say('Press Space: engines off', true);
+    if (g.act && !S.auto) return panel.say(`Press ${controls.label('action')} to let the ship go`, true);
+    // named after what is in their hands: Space, ✕ or A
+    const go = controls.label(s.body === 'stack' ? 'engines' : 'action');
+    if (g.lit && !s.lit && !s.held && !S.auto) return panel.say(g.phase === 'back' ? `Press ${go}: engines on, burn back` : `Press ${go}: engines on`, true);
+    if (g.lit === false && s.lit && !S.auto) return panel.say(`Press ${go}: engines off`, true);
     panel.say(g.say);
   }
 

@@ -212,3 +212,15 @@ Append-only. Newest entries at the bottom. Never overwrite another agent's entri
 - **Changed (user decision, "cut to 9 buttons"):** viewer/icons.js gained `addPanel` (see-through pop-up in sections, a line about each choice) and `add({ panel })`, which puts a tool into a panel instead of the bar. In viewer/anim.js the camera modes, the camera views and the picture layouts are one Camera panel (C); landing and the pilot missions are one panel; quality, hide and Effects (effects/panel.js) are one Display panel. Each camera in viewer/cameras.js has an `about` line.
 - **Trap:** `.iconbar div` styles every div in the bar as a flex row; the panel sets `display:block` itself.
 - **Verification:** Electron app under Xvfb with SwiftShader: menu, launch scene, all three panels, a preset pick and the Back command checked by script, with screenshots. tools/qualitytest.mjs now opens the Display panel. `npm test`: the yard tests need Node 25+ (`Uint8Array.fromBase64`), so they fail on Node 22 here, as they do on main.
+
+---
+
+### ARS-20261231-002 — 0.9.4: PRs 47, 49 and 50 joined with main, and tested in a browser
+
+- **Agent:** Claude (cloud thread, branch `claude/project-thread-bkty84`), role: implementer/QA
+- **Date:** 2026-12-31
+- **Context:** the user asked to finish what was unfinished and push everything. The three branches conflicted only in this file (all entries kept) and in the built viewer (rebuilt).
+- **Fixed, found by opening the joined version in a browser:** (1) the 3D key guide's help line did not wrap, so the guide stretched over the briefing; it now keeps to 344 px, and cards lie on top of it. (2) "Press Space" and "Backspace takes you back" named the keyboard even with a controller in use; they now use `controls.label()`. (3) The launch graphics drew their labels on top of each other if shown before the film had run (`C` first); `showHud` now fills them in.
+- **Tests:** new `tools/pilottest.mjs` (panels, keyboard, faked Xbox and PlayStation controllers, briefing by controller). `tools/qualitytest.mjs` knows the Phone level, which `F4` reaches after Ultra.
+- **Trap:** each software-drawn browser page takes about 3 GB. More than two heavy tests at once on a 16 GB machine ends in "Target crashed".
+- **Not tested:** a real controller, rumble in the hand, Bluetooth.
