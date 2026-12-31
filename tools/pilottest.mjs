@@ -87,18 +87,18 @@ try {
 
   if (parts.includes('keys')) {
     // flying, C is the engines
-    await open('pilot=barge');
+    await open('pilot=catch'); // the open sea takes 10 s a frame in software
     await p.keyboard.press('Enter');
     await p.waitForSelector('.pilot .card', { state: 'hidden' });
     assert.ok(await p.evaluate('BRAIN.anim.piloting'));
     assert.equal(await guide(), 'rig keycaps');
     await p.keyboard.press('c');
     assert.ok(!(await panelOpen()), 'flying, C is not the camera');
-    await p.keyboard.down('ArrowLeft');
+    await p.keyboard.down('e');
     await frames(3);
     assert.equal(await p.evaluate(() => [...document.querySelectorAll('.keycaps .tag.wrong')].length), 1, 'a key nobody asked for turns red');
     await snap('keyboard');
-    await p.keyboard.up('ArrowLeft');
+    await p.keyboard.up('e');
     await p.keyboard.press('g');
     assert.equal(await guide(), 'lanes', 'G shows the falling bars');
     await p.keyboard.press('g');
@@ -107,7 +107,7 @@ try {
 
   if (parts.includes('pads')) {
     // each controller takes over once it is touched, and shows its own guide
-    await open('pilot=barge');
+    await open('pilot=catch');
     await p.keyboard.press('Enter');
     for (const [i, id, kind, south] of [[0, 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)', 'xbox', 'A'], [1, 'DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)', 'playstation', '✕']]) {
       await p.evaluate(([a, n]) => plug(a, n), [i, id]);
