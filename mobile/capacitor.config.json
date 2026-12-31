@@ -1,9 +1,0 @@
-{
-  "appId": "io.github.walladanger.starship",
-  "appName": "Starship",
-  "webDir": "www",
-  "android": {
-    "webContentsDebuggingEnabled": false
-  },
-  "plugins": {}
-}

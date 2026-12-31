@@ -405,14 +405,13 @@ Invoke usually need one to finish the film.
 and smoke, with one command and no windows. A test so far: liftoff only. See
 `tools/film/README.md`.
 
-## Android app (`mobile/`)
+## Android app
 
-The same viewer in an Android app made with Capacitor, with a touch start menu,
-the back gesture, and a Menu button in each scene. Pair a PlayStation or Xbox
-controller in Android's Bluetooth settings and it flies the rocket as on
-Windows. Build: `cd mobile && npm ci && npm run apk` (Node 24, JDK 21, Android
-SDK), or `gh workflow run "Android app" --ref <branch>` on the local runner.
-See `mobile/README.md`, including how to add phone features (Capacitor plugins).
+The Android app lives in its own repo,
+[walladanger/Starship-Launch-Android](https://github.com/walladanger/Starship-Launch-Android).
+It is a Capacitor app around this same `starship-viewer.html`, copied in by its
+`sync-viewer.mjs`, so viewer changes (touch controls, quality levels,
+controllers) are made here and then synced there.
 
 ## Web demo and recordings
 - `python3 tools/webdemo/build.py <outdir>` turns `starship-viewer.html` into a

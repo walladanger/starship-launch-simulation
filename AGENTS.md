@@ -179,14 +179,13 @@ Append-only. Newest entries at the bottom. Never overwrite another agent's entri
 
 ---
 
-### ARS-20261231-001 — Android app (Capacitor), touch controls, Phone quality level
+### ARS-20261231-001 — Touch controls and a Phone quality level, for the Android app
 
 - **Agent:** Claude (cloud thread), role: implementer
 - **Date:** 2026-12-31
 - **Branch:** `claude/android-capacitor` from main 112c38f
-- **Added (user requests: an Android version, Capacitor picked by the user, PlayStation and Xbox controllers on Android):** (1) `mobile/`: Capacitor 9.2 project (`android/` from Capacitor's template, `shell/` start menu and Android extras, `build-web.mjs`, `gradle.mjs`, `test/`). (2) `viewer/input/touch.js`: on-screen stick and buttons that press the same keys a keyboard would, for pilot, walk and the fly camera, plus pinch to zoom. (3) Phone quality level, first in `LEVELS`, sized for the user's Galaxy S24 (Adreno 750); the desktop menu lists it too. (4) `viewer/ocean/hullwash.js` uses half floats where the chip cannot smooth full floats. (5) `.github/workflows/android.yml`, started by hand, on the local runner (label `android`) or GitHub's.
-- **Decisions:** touch sends synthetic key events rather than editing `pilot/controls.js`, so it does not clash with `claude/gamepad-controls` (controllers) or `claude/pilot-3d-keycaps`, and the key guide stays true for touch. The stick is eight-way, like the keys. Landscape only on Android. Debug APK signed with Android's test key.
-- **Trap:** `MainActivity` must not override `dispatchKeyEvent` or `dispatchGenericMotionEvent`, or Bluetooth controllers stop reaching the page's Gamepad API (guarded by `mobile/test/config.test.mjs`).
-- **Trap:** `mobile/android/app/src/main/assets/public/` holds a copy of the 25 MB viewer after `npm run sync`; it is gitignored and must stay so.
-- **Not verified:** no APK was built in this session (Google's Android downloads were blocked there), and nothing ran on a phone. Controller input inside the Android WebView is expected to work but untested; if `navigator.getGamepads()` stays empty on the phone, add a native bridge.
-- **Verification:** `npm test` passes except the 8 tests in `viewer/yard.test.mjs`, which fail the same way on main under Node 24 (`Uint8Array.fromBase64`); `cd mobile && npm test` 5/5; `npm run build` rebuilt the bundle.
+- **Context:** the user asked for an Android version (Capacitor, by the user's pick) and keeps it in its own repo, `walladanger/Starship-Launch-Android`, which carries a synced copy of `starship-viewer.html`. The parts every app shares are here.
+- **Added:** (1) `viewer/input/touch.js`: on-screen stick and buttons that press the same keys a keyboard would, for pilot, walk and the fly camera, plus pinch to zoom; shown on touch screens or after the first touch, `?touch=1`/`?touch=0` to force. (2) Phone quality level, first in `LEVELS`, sized for the user's Galaxy S24 (Adreno 750); the desktop menu lists it too. (3) `viewer/ocean/hullwash.js` uses half floats where the chip cannot smooth full floats (many phone chips draw those black); unchanged on desktop.
+- **Decisions:** touch sends synthetic key events rather than editing `pilot/controls.js`, so it does not clash with `claude/gamepad-controls` (controllers) or `claude/pilot-3d-keycaps`, and the key guide stays true for touch. The stick is eight-way, like the keys.
+- **Not verified:** nothing ran on a phone or in a browser in this session; unit tests cover the stick mapping and that the buttons press keys the pilot controls listen for.
+- **Verification:** `npm test` passes except the 8 tests in `viewer/yard.test.mjs`, which fail the same way on main under Node 24 (`Uint8Array.fromBase64`); `npm run build` rebuilt the bundle.
