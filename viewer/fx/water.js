@@ -60,7 +60,7 @@ export function dropletAt(i, t, o, how = NORMAL) {
   const size = (rope ? 0.4 + 0.8 * h3 : 0.05 + 0.13 * h3) * how.size;
   // out of the trench: the tall fan (two in three towards the flats), or the
   // white water on the ramps. On the deck: the crown round the rocket, or over the edge
-  const kind = h1 < 0.62 ? 'fan' : h1 < 0.80 ? 'ramp' : h1 < 0.90 ? 'crown' : 'edge';
+  const kind = h1 < 0.56 ? 'fan' : h1 < 0.72 ? 'ramp' : h1 < 0.90 ? 'crown' : 'edge';
   const flats = hash(s + 6) < 0.6;
   const e = flats ? 1 : -1;
   const fire = born > T_BLAST && born < T_CLEAR;
@@ -84,8 +84,8 @@ export function dropletAt(i, t, o, how = NORMAL) {
   } else if (kind === 'crown') {
     const th = hash(s + 7) * Math.PI * 2;
     p = [5.7 * Math.cos(th), JET.deck, 5.7 * Math.sin(th)];
-    const out = (2.6 + 2.6 * h2) * push;
-    v = [out * Math.cos(th), (10 + 6 * h3) * push * Math.sqrt(how.height), out * Math.sin(th)];
+    const out = (3.2 + 4.0 * h2) * push;
+    v = [out * Math.cos(th), (13 + 8.5 * h3) * push * Math.sqrt(how.height), out * Math.sin(th)];
   } else {
     const k = hash(s + 7) * 47; // round the edge of the table: 21 by 26 m
     const long = k < 21;

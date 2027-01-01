@@ -38,9 +38,9 @@ assert(waterRows(T_CATCH_BURN - 1, 2000).length > 500 && waterRows(200, 2000).le
 // vapour is dragged down, never up, and is gone at liftoff
 for (let t = T_IGNITION; t < 1; t += 0.05) assert(mistAt(t + 0.05).top <= mistAt(t).top, 'the vapour only comes down');
 assert(mistAt(T_IGNITION - 0.1).top > 100 && mistAt(-1.5).top < 95 && mistAt(0.3).top < 1, 'pulled down between ignition and liftoff');
-// shockwaves: from ignition until the rocket is far up
+// shockwaves: only at launch, until the rocket has left the pad
 assert.equal(wavesAt(-4, 18, 0, 0).power, 0);
-assert(wavesAt(3, 18, 1, 1).power > 0.95 && wavesAt(40, 2500, 1, 1).power === 0 && wavesAt(390, 40, 0.8, 3 / 33).power < 0.3);
+assert(wavesAt(3, 18, 1, 1).power > 0.95 && wavesAt(18, 800, 1, 1).power === 0 && wavesAt(390, 40, 0.8, 3 / 33).power === 0);
 const reach = (rows) => Math.max(...rows.map((d) => Math.hypot(d[0], d[2])));
 // the trench: one shape for ground, model and shaders
 const [ts, tq] = toTrench(...fromTrench(17, -3));

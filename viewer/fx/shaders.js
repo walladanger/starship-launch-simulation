@@ -801,15 +801,17 @@ uniform vec3 uWaveC; // where they come from
 float hash(float n) { return fract(sin(n * 127.1 + 311.7) * 43758.5453); }
 float nwave(float x) { return x < 0.0 || x > 1.0 ? 0.0 : (1.0 - 2.0 * x) * smoothstep(0.0, 0.10, x) * smoothstep(1.0, 0.75, x); }
 // air pressure r metres out in direction n: sharp crests, each followed by a
-// dip, one after another; no two alike, and none a full circle
+// dip. They come in short bursts with quiet between, no two alike, and run out
+// sideways: what goes up is left out
 float wave(float r, vec3 n) {
   float tau = uWave.y - r / uWaveB.z - uWaveB.x; // when this air was pushed
   if (tau < 0.0) return 0.0;
   float k = tau * uWaveB.y, id = floor(k), h = hash(id), g = hash(id + 71.0);
   float patchy = smoothstep(-0.5, 0.9, sin(dot(n, vec3(3.1, 4.3, 2.7)) + h * 40.0) + 0.6 * sin(dot(n, vec3(-6.3, 5.1, 7.7)) + g * 40.0));
-  float p = nwave((k - id - 0.45 * g) / 0.42) * (0.25 + 0.95 * h * h) * patchy;
-  for (int i = 0; i < 3; i++) p += uWave.w * 1.9 * nwave((tau - float(i) * 0.45) * 13.0);
-  return p / (1.0 + r / 170.0);
+  float burst = smoothstep(0.25, 0.60, hash(floor(id / uWaveB.y * 2.6) + 13.0)) * step(0.30, h);
+  float p = nwave((k - id - 0.58 * g) / 0.42) * (0.25 + 0.95 * h * h) * patchy * burst;
+  for (int i = 0; i < 3; i++) p += uWave.w * 1.5 * nwave((tau - float(i) * 0.45) * 13.0);
+  return p * smoothstep(0.68, 0.38, abs(n.y)) / (1.0 + r / 170.0);
 }
 float dist(vec2 uv) { return exp2(texture(tDepth, uv).r / uLogFar); }
 bool bad(vec4 v) { return any(isnan(v)) || any(isinf(v)); }
@@ -837,8 +839,9 @@ void main() {
     float a = dot(uWaveC - uCam, rd);
     vec3 v = uCam + rd * a - uWaveC;
     float b = length(v);
-    if (a > 0.0 && a < far) {
-      limb = wave(b, v / max(b, 1.0)) * uWave.x * (a < near ? 1.0 : sum.a);
+    float puff = smoothstep(0.35, 0.90, 1.0 - sum.a); // only where there is smoke or dust to show them
+    if (a > 0.0 && a < far + 150.0 && puff > 0.0) {
+      limb = wave(b, v / max(b, 1.0)) * uWave.x * puff * smoothstep(220.0, 90.0, abs(near - a));
       vec2 out2 = vec2(dot(v, uCx) / dot(uCx, uCx), dot(v, uCy) / dot(uCy, uCy)) / a;
       uv += normalize(out2 + 1e-6) * limb * 0.0042 * min(260.0 / a, 1.5) / vec2(length(uCx) / length(uCy), 1.0);
       mist = max(-limb, 0.0) * exp(-b / 120.0) * uWave.z;
@@ -846,7 +849,7 @@ void main() {
     // and where they sweep over smoke and ground
     vec3 at = uCam + rd * mix(near, far, step(0.6, sum.a)) - uWaveC;
     float r = length(at);
-    if (r < 1500.0) face = wave(r, at / max(r, 1.0)) * uWave.x * uWaveB.w * mix(1.0, 0.5, sum.a);
+    if (r < 1500.0) face = wave(r, at / max(r, 1.0)) * uWave.x * uWaveB.w * puff;
   }
   vec4 s = texture(tScene, uv);
   if (bad(s)) s = vec4(0.0, 0.0, 0.0, 1.0);

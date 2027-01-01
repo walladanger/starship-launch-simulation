@@ -17,7 +17,7 @@ import { T_IGNITION } from './launchState.js';
 /** The deluge's main jets: where they leave the deflector (s along the trench, y),
  *  outward and upward speeds towards the flats and towards the tanks, and the
  *  height of the deck. Drops (water.js) and spray (below) share them. */
-export const JET = { s: 13, y: -7.5, vs: [21, 10.5], vy: [30, 25], deck: 16.9 };
+export const JET = { s: 13, y: -7.5, vs: [21, 10.5], vy: [31.5, 26.5], deck: 16.9 };
 const J = JET;
 
 const clamp01 = (x) => Math.min(Math.max(x, 0), 1);
@@ -97,7 +97,7 @@ float mistTop(vec2 q, out float dens, out vec2 flow) {
   float pad = sqrt(sat(1.0 - rr)) * (1.0 - 0.45 * sat(rr)) * uMist.z * step(0.001, uMist.x);
   // thin round the mount, and beaten down by the water once it runs
   float gust = texture(uNoise, vec3(q / 88.0, 0.47 + uTime * 0.006)).b;
-  pad *= mix(0.24, 1.0, smoothstep(0.0, 1.0, (length(q) * (0.45 + 1.1 * gust) - 22.0) / 62.0)) * (1.0 - 0.72 * uSpray.x);
+  pad *= mix(0.24, 1.0, smoothstep(0.0, 1.0, (length(q) * (0.45 + 1.1 * gust) - 20.0) / mix(62.0, 34.0, uSpray.x))) * (1.0 - 0.28 * uSpray.x);
   float away = length(max(abs(q - FARM) - FARMH, 0.0));
   // tongues of fog instead of the straight edge of the tank rows
   float tongue = texture(uNoise, vec3(q / 120.0, 0.83 + uTime * 0.003)).b * 0.6 + texture(uNoise, vec3(q / 47.0, 0.29)).b * 0.4;
@@ -105,7 +105,7 @@ float mistTop(vec2 q, out float dens, out vec2 flow) {
   // banks and hollows
   float bank = texture(uNoise, vec3((q - u * uTime * 1.1) / 150.0, 0.37 + uTime * 0.004)).b;
   float k = smoothstep(-3.0, 3.0, pad - farm);
-  dens = mix(uMist.w * 0.62, uMist.x * (1.0 - 0.6 * uSpray.x), k);
+  dens = mix(uMist.w * 0.62, uMist.x * (1.0 - 0.15 * uSpray.x), k);
   flow = normalize(mix(LEE, u, k) + 1e-4);
   return max(pad, farm) * (0.50 + 1.05 * smoothstep(0.32, 0.66, bank));
 }
@@ -175,11 +175,11 @@ const vec4 JET = vec4(${J.vs[1].toFixed(2)}, ${J.vs[0].toFixed(2)}, ${J.vy[1].to
 float sprayAt(vec3 p, out vec4 S, out float ring) {
   vec2 u = vec2(cos(uWallDir), sin(uWallDir));
   float along = dot(p.xz, u), s = abs(along), r = length(p.xz), side = step(0.0, along);
-  float v = sqrt(uSpray.x), up = sqrt(uSpray.z), wide = 6.5 + 0.26 * max(s - 30.0, 0.0);
+  float v = sqrt(uSpray.x), up = sqrt(uSpray.z), wide = 7.0 + 0.36 * max(s - 24.0, 0.0);
   float a = max(s - ${J.s.toFixed(1)}, 0.0) / max(mix(JET.x, JET.y, side) * v * uSpray.w, 0.5);
   S = vec4(s, side, ${J.y.toFixed(1)} + mix(JET.z, JET.w, side) * v * up * a - 4.905 * a * a - p.y, abs(dot(p.xz, vec2(-u.y, u.x))) / wide);
-  float b = max(r - 5.6, 0.0) / 4.4, top = smoothstep(0.62, 1.0, uSpray.x);
-  ring = r > 4.6 && p.y > 14.0 ? ${J.deck.toFixed(1)} + 15.0 * top * up * b - 4.905 * b * b - p.y : -1e3;
+  float b = max(r - 5.6, 0.0) / 6.0, top = smoothstep(0.62, 1.0, uSpray.x);
+  ring = r > 4.6 && p.y > 14.0 ? ${J.deck.toFixed(1)} + 21.0 * top * up * b - 4.905 * b * b - p.y : -1e3;
   float sheet = max(p.y - 8.0, max(s - 80.0, (S.w - 1.4) * wide)), deck = max(r - 19.0, p.y - ${J.deck.toFixed(1)});
   return min(min(max((S.w - 1.4) * wide, -S.z - 0.35 * (5.0 + 0.36 * s)), -ring - 5.3), min(sheet, deck));
 }
@@ -202,7 +202,7 @@ float sprayDensity(vec3 p, bool fine) {
     foam = texture(uNoise, vec3((s - uTime * 19.0) / 26.0, p.y / 9.0 - uTime * 0.5, across / 11.0)).b * 0.6 + texture(uNoise, vec3((s - uTime * 21.0) / 9.0, p.y / 4.0, across / 4.5)).g * 0.4;
   }
   float skin = smoothstep(0.0, 1.0 + 0.05 * s, S.z), deep = smoothstep(0.8, 6.0 + 0.10 * s, S.z);
-  float fan = skin * mix(smoothstep(0.30, 0.58, rope) * 1.7, smoothstep(0.40, 0.68, rain) * 0.55 * exp(-max(S.z - 10.0, 0.0) / 26.0), deep)
+  float fan = skin * mix(smoothstep(0.30, 0.58, rope) * 1.7, smoothstep(0.43, 0.63, rain) * 0.82 * exp(-max(S.z - 12.0, 0.0) / 30.0), deep)
             * (1.0 - smoothstep(0.40, 1.0, S.w + (n - 0.5) * 1.2)) * smoothstep(12.0, 16.0, s) / (1.0 + max(s - 30.0, 0.0) / 55.0);
   // white water up the ramps and over the lips
   float past = max(s - TRENCH_L, 0.0), b = past / 13.0;
@@ -214,8 +214,12 @@ float sprayDensity(vec3 p, bool fine) {
   // the deck: crown round the rocket, curtains over the four edges
   float top = smoothstep(0.62, 1.0, uSpray.x), crown = 0.0, fall = 0.0;
   if (top > 0.0) {
-    ring += (n - 0.5) * 9.0;
-    crown = smoothstep(0.0, 2.0, ring) * exp(-max(ring, 0.0) / 5.0) * smoothstep(4.6, 6.4, length(p.xz)) * smoothstep(0.32, 0.60, rope);
+    // separate jets, tall and short, not one dome
+    vec2 n2 = p.xz / max(length(p.xz), 0.1);
+    float jet = fine ? texture(uNoise, vec3(n2 * 0.42 + 0.3, uTime * 0.030)).b * 0.5 + texture(uNoise, vec3(n2 * 1.30 + 0.1, 0.4 + uTime * 0.045)).b * 0.5 : 0.5;
+    jet = smoothstep(0.38, 0.62, jet);
+    ring += (n - 0.5) * 11.0 - 13.0 * (1.0 - jet);
+    crown = smoothstep(0.0, 2.0, ring) * (0.15 + 0.85 * exp(-max(ring, 0.0) / 8.0)) * smoothstep(4.6, 6.4, length(p.xz)) * smoothstep(0.34, 0.60, rope) * (0.25 + 0.75 * jet);
     float d = max(abs(along) - 10.8, abs(across) - 13.3), h = ${J.deck.toFixed(1)} - p.y;
     if (h > 0.0 && p.y > 0.0) {
       float out1 = 0.4 + 0.75 * sqrt(h), thick = 0.35 + 0.10 * h;
@@ -224,7 +228,7 @@ float sprayDensity(vec3 p, bool fine) {
       fall = exp(-pow((d - out1) / thick, 2.0)) * smoothstep(0.40 + 0.010 * h, 0.62, tear) * (1.0 - 0.03 * h);
     }
   }
-  return uSpray.y * (1.45 * fan + 2.6 * sheet + top * (0.55 * crown + 1.1 * fall));
+  return uSpray.y * (1.45 * fan + 2.6 * sheet + top * (0.62 * crown + 1.3 * fall));
 }
 
 float mistDensity(vec3 p, bool fine) {

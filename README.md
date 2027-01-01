@@ -187,10 +187,11 @@ is in `reports/Starship launch plume deluge and sound.md`:
 - **Water** follows a Pad 2 test filmed on 12 April 2026: a long fan, a short one and
   spray in the middle. This pad starts it 8 s before liftoff; Pad 2 starts at 17 s.
 - **Fire** leaves both sides of the mount until the rocket has climbed away.
-- **Shockwaves** are a train of thin arcs at 350 m/s from the noisiest part of the jet
-  (`wavesAt`), drawn in the last pass (`COMPOSITE_FRAG`) by bending and shading the
-  picture. The 20 m spacing is an estimate. They are drawn stronger than a normal
-  camera would show.
+- **Shockwaves** are thin arcs at 350 m/s from just above the pad, at launch only and
+  only where there is smoke or dust to show them (`wavesAt`), drawn in the last pass
+  (`COMPOSITE_FRAG`) by bending and shading the picture. The 20 m spacing is an
+  estimate. By choice they are only just visible, come in irregular bursts and run
+  sideways, not up.
 
 Smoke never loops. Each layer of billows rides the cloud's own growth and is
 wound up by eddies, and is swapped for a fresh one only after the gas has been

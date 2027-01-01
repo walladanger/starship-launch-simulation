@@ -111,19 +111,18 @@ export function cloudAt(t) {
   };
 }
 
-/** Pressure waves thrown off by the exhaust, seen as arcs running outward
- *  through air and smoke. Flight 12 was filmed at 120 pictures a second showing
- *  them. y: height they come from, the noisiest stretch of a jet this size being
- *  about 120 m below the engines, or the pad if that is nearer. from: when the
- *  engines started. power: 0 once the rocket is far up. */
+/** Pressure waves thrown off by the exhaust at launch, seen as faint arcs running
+ *  sideways through smoke and dust, never in clear air. Flight 12 was filmed at 120
+ *  pictures a second showing them. y: height they come from, just above the pad.
+ *  from: when the engines started. power: 0 once the rocket has left the pad, and
+ *  for the catch. */
 export const WAVE = { speed: 350, spacing: 20 }; // m/s and m between crests, estimated from Falcon 9 photos
 export function wavesAt(t, alt, thr, share) {
-  const back = t > 100;
   return {
-    y: Math.max(alt - 120, 12),
-    from: back ? T_CATCH_BURN - 12 : T_IGNITION + 0.15,
-    power: thr * Math.sqrt(share) * (1 - ss(300, 2200, alt)),
-    start: back ? 0 : 1, // the thumps as each ring of engines lights
+    y: 12,
+    from: T_IGNITION + 0.15,
+    power: t > 100 ? 0 : thr * Math.sqrt(share) * (1 - ss(150, 700, alt)),
+    start: 1, // the thumps as each ring of engines lights
   };
 }
 

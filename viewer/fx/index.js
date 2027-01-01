@@ -180,7 +180,7 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
 
     const A = TUNE.waves;
     const wv = wavesAt(t, e[13], A.on && b.on ? b.thr : 0, b.on ? b.share : 0);
-    U.uWave.value.set(3 * wv.power * A.strength, t, A.mist, wv.start * A.start);
+    U.uWave.value.set(2.6 * wv.power * A.strength, t, A.mist, wv.start * A.start);
     U.uWaveB.value.set(wv.from, (WAVE.speed * A.speed) / (WAVE.spacing * A.spacing), WAVE.speed * A.speed, A.smoke);
     U.uWaveC.value.set(e[12], wv.y, e[14]);
 
