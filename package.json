@@ -10,7 +10,8 @@
     "shots": "node viewer/capture.mjs plan --plan viewer/shots.json",
     "render-kit": "node scripts/build-video-render-kit.mjs",
     "render-kit:validate": "node scripts/validate-video-render-kit.mjs",
-    "render-kit:test": "node --test scripts/video-render-kit.test.mjs"
+    "render-kit:test": "node --test scripts/video-render-kit.test.mjs",
+    "demo:keys": "node tools/build-keycaps-demo.mjs"
   },
   "dependencies": {
     "@fontsource/barlow": "^5.3.1",

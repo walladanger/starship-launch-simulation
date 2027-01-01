@@ -1,5 +1,6 @@
 // Runs beside each page. On the menu it exposes three calls; on the viewer it
-// adds the loading notice, the frame-rate readout and the Menu button.
+// adds the loading notice, the frame-rate readout, the Menu and Full screen
+// buttons, and pauses the film when the window is minimized.
 const { contextBridge, ipcRenderer, webFrame } = require('electron');
 
 const onMenu = location.pathname.endsWith('/menu.html');
@@ -64,9 +65,23 @@ function addOverlay() {
   menu.textContent = 'Menu (F2)';
   menu.onclick = () => ipcRenderer.send('show-menu');
 
-  bar.append(fps, menu);
+  const full = document.createElement('button');
+  full.id = 'desktopFull';
+  full.style.cssText = chip + ';cursor:pointer';
+  const label = (on) => { full.textContent = on ? 'Exit full screen (F11)' : 'Full screen (F11)'; };
+  ipcRenderer.invoke('is-full-screen').then(label);
+  ipcRenderer.on('full-screen', (_e, on) => label(on));
+  full.onclick = () => {
+    ipcRenderer.send('toggle-full-screen');
+    full.blur(); // the keyboard flies the camera, so the button must not keep Space
+  };
+  menu.addEventListener('click', () => menu.blur());
+
+  bar.append(fps, menu, full);
   document.body.append(bar);
   watchGraphics(fps);
+  ipcRenderer.on('app-hidden', () =>
+    webFrame.executeJavaScript('window.BRAIN?.anim?.state?.playing && BRAIN.anim.pause()'));
   ipcRenderer.on('toggle-fps', () => {
     fps.style.display = fps.style.display === 'none' ? '' : 'none';
   });

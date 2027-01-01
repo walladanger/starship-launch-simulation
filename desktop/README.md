@@ -14,10 +14,13 @@ Run `npm run build` in the repository root first if `viewer/` has changed.
 
 | Key | Action |
 |---|---|
-| F2 | Start menu |
+| F2, Alt+← or the mouse Back button | Start menu |
 | F3 | Show or hide the frame rate |
-| F11 | Full screen |
+| F11 | Full screen (the app starts full screen and remembers your choice; the button beside Menu does the same) |
+| C | Camera panel in the launch scenes: how the camera moves, the presets, the pictures |
 | N | Add a note, in any scene |
+
+The screen stays on while a scene is open, and minimizing the window pauses the film.
 
 ## Notes
 
