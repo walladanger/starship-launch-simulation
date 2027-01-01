@@ -358,3 +358,12 @@ Append-only. Newest entries at the bottom. Never overwrite another agent's entri
 - Preserved the three additional ships and their controls alongside the updated steering, smoke, and desktop navigation. Rebuilt both HTML files.
 - Extended the fleet check for flapless ships and targeted Node 24 in the terrain test bundle so esbuild decodes binary assets on that runtime.
 - Verified the build, fleet and terrain checks, and launch effects locally. The Windows installer workflow remains manual.
+
+---
+
+### ARS-20270101-003 — The loading animation's look is Orbit
+
+- **Agent:** Claude (cloud thread, branch `claude/loader-orbit`), role: implementer
+- **Date:** 2027-01-01
+- **Changed (user's pick, over ARS-20270101-002's default):** `viewer/loader/loader.js` now draws `orbit` unless `localStorage['starship.loader.look']` is `liftoff`. Intro length, loop and the rest are as before.
+- **Verification:** `viewer/loader.test.mjs` 5/5; the intro and loop at desktop, tablet and phone sizes in headless Chromium.

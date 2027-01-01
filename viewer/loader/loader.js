@@ -85,7 +85,7 @@
     let canvas = null;
     let g = null;
     let S = 0; // canvas side in pixels
-    let look = 'liftoff';
+    let look = 'orbit';
     let intro = false;
     let calm = false; // the system asks for less motion
     let t0 = 0;
@@ -427,13 +427,17 @@
       if (m.type === 'start') {
         canvas = m.canvas;
         g = canvas.getContext('2d');
-        look = m.look === 'orbit' ? 'orbit' : 'liftoff';
+        look = m.look === 'liftoff' ? 'liftoff' : 'orbit';
         intro = !!m.intro;
         calm = !!m.calm;
         // a loop starts as if the intro had just finished
         t0 = now() - (intro ? 0 : 1000 * (HOLD + 0.5));
         last = now();
-        if (!intro) climb = 3;
+        if (!intro) {
+          // a loop opens mid-flight, with its trail or plume already drawn out
+          climb = 3;
+          for (let k = 0; k < 150; k++) (look === 'orbit' ? stepOrbit : stepLiftoff)(HOLD + 0.5 + k / 60, 1 / 60);
+        }
         S = canvas.width = canvas.height = m.size;
         raf(frame);
       } else if (m.type === 'size' && canvas && m.size !== S) {
@@ -509,7 +513,8 @@
 
   function start(canvas, intro) {
     const calm = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    const look = get('localStorage', LOOK_KEY) === 'orbit' ? 'orbit' : 'liftoff';
+    // Orbit is the app's look (the user's pick, Jan 1 2027); 'liftoff' in storage brings the launch back
+    const look = get('localStorage', LOOK_KEY) === 'liftoff' ? 'liftoff' : 'orbit';
     const msg = { type: 'start', look, intro, calm, size: sizeNow() };
     try {
       if (!canvas.transferControlToOffscreen || typeof Worker !== 'function') throw new Error('no worker');
