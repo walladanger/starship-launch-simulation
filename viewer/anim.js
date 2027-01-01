@@ -15,6 +15,7 @@ import { createWebcast } from './webcast.js';
 import { chaseCam, otherVehicle, pairedAt, pictureRects } from './director.js';
 import { createIconBar } from './icons.js';
 import { FLIGHT, BODY, SCALE, SOLO, landings, landing, setLanding, T_START, T_END, boosterAt, shipAt, flightAt, clockAt, showTimeOf, smooth, missions, flown, startFlying, stopFlying, canTakeOver } from './flight.js';
+import { kick } from './flights/tomorrow.js';
 import { VIEWS } from './cameras.js';
 import { SHIP } from './ships/active.js';
 import { SITE } from './flights/hop.js';
@@ -267,7 +268,7 @@ function soloFrame(t, { clock, ship: s }) {
 }
 
 export function createLaunchAnim(ctx) {
-  const { booster, ship, boiloff, earth, tower, tower2, olm, water, applyCam, view, dirtyFn, shakeFn, fx, setFly, flyHeight, flyVehicle, placeCam, sea, quality, fireball, ions } = ctx;
+  const { booster, ship, boiloff, earth, tower, tower2, olm, water, applyCam, view, dirtyFn, shakeFn, fx, setFly, flyHeight, flyVehicle, placeCam, sea, quality, fireball, ions, exotics } = ctx;
 
   const S = { playing: false, t: T_START, dur: T_END, free: !!ctx.free, ended: false, rate: 1, fly: false, layout: 'pip', pin: null, view: 'film', flying: false, help: true };
 
@@ -713,6 +714,7 @@ export function createLaunchAnim(ctx) {
     ship.pose?.(s.fx ? { ...s, t } : { open: s.open, heat: s.heatOut, rings: s.rings, legsDown: s.legsDown });
     if (flaps) for (const [pivot, side, aft] of flaps) pivot.rotation.y = side * flapAngle(s, t, aft);
     ions?.update(t, s, shipAt);
+    exotics?.update(t, s);
   }
 
   function apply(t) {
@@ -741,7 +743,7 @@ export function createLaunchAnim(ctx) {
       fx.update({
         t,
         booster: { alt: b.alt, thr: b.thr, lit: b.lit, hover: b.hover, gim: b.gim, pitchAt: (x) => boosterAt(x).pitch * D2R },
-        ship: { alt: s.alt, thr: s.thr, lit: s.lit, heat: s.heat, shock: s.shock, wind: s.wind, hover: s.hover, gim: s.gim, trim: s.trim, yaw: rollAt(t), tint: s.tint || (s.green ? { rgb: [0.28, 1, 0.34], share: s.green } : null), lamp: !SOLO && (landing === 'tower' || !!s.flown),
+        ship: { alt: s.alt, thr: s.thr, flame: s.flame, flash: s.fx?.pulse === undefined ? undefined : kick(t, s.fx.pulse).flash, lit: s.lit, heat: s.heat, shock: s.shock, wind: s.wind, hover: s.hover, gim: s.gim, trim: s.trim, yaw: rollAt(t), tint: s.tint || (s.green ? { rgb: [0.28, 1, 0.34], share: s.green } : null), lamp: !SOLO && (landing === 'tower' || !!s.flown),
           pitchAt: (x) => shipAt(x).pitch * D2R, leanAt: s.hover ? (x) => shipAt(x).lean * D2R : null,
         },
         altAt: (x) => boosterAt(x).alt,

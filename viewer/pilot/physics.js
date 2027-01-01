@@ -54,13 +54,16 @@ export function fitBodies({ booster, ship, dia, push: each = SEA_NOW }) {
   const { jet } = ship;
   ION_SHIP = !!ship.ions;
   BREATHES = jet?.air ? { ...jet, share: jet.ve / jet.air } : null;
-  SEA_ENGINE = jet ? { sl: jet.thrust, vac: jet.thrust, flow: jet.thrust / jet.ve } : RAPTOR;
+  // its thrust is shared by all its chambers, which always burn together
+  const share = jet && jet.thrust / sum(ship.engines.map((r) => r[0]));
+  SEA_ENGINE = jet ? { sl: share, vac: share, flow: share / jet.ve } : RAPTOR;
+  TOGETHER = !!jet;
   LOWEST = jet ? 0.08 : 0.4;
   push = jet ? 1 : each / SEA_NOW;
   const of = (stage, kind) => stage.engines.filter((r) => (r[3] === 'vac') === (kind === 'vac')).map((r) => r[0]);
   RINGS = { booster: booster ? of(booster, 'sea') : [3, 10, 20], sea: of(ship, 'sea'), vac: sum(of(ship, 'vac')) };
   // engines a ship may land on: three, or more if it takes more to stop it
-  RINGS.land = jet ? 1 : Math.max(3, Math.ceil((2.2 * G0 * (ship.dry + 0.055 * ship.prop)) / each));
+  RINGS.land = Math.max(3, Math.ceil((2.2 * G0 * (ship.dry + 0.055 * ship.prop)) / each));
 }
 const SEA_NOW = 2.25e6;
 let ION_SHIP = false; // pushes itself sideways and round with small engines all over the hull
@@ -68,6 +71,7 @@ let push = 1; // thrust of one engine against the Raptor below
 let RINGS = { booster: [3, 10, 20], sea: [3], vac: 3, land: 3 };
 const RAPTOR = { sl: 2.25e6, vac: 2.45e6, flow: 2.45e6 / (350 * G0) };
 let SEA_ENGINE = RAPTOR;
+let TOGETHER = false;
 let BREATHES = null; // an engine that burns air while it is low and slow, and so needs less of its own
 const saving = (s) => (BREATHES && s.y < BREATHES.ceiling + 3000 && Math.hypot(s.vx, s.vy, s.vz) < BREATHES.switchAt ? BREATHES.share : 1);
 const VAC_ENGINE = { sl: 1.6e6, vac: 2.75e6, flow: 2.75e6 / (380 * G0) };
@@ -99,6 +103,7 @@ export function enginesFor(body, lever, y) {
   if (body === 'ship') {
     const most = sum(sea);
     if (y > 40000) return { lit: vac ? [...sea.map(() => 1), 1] : sea.map(() => 1), thr: lerp(LOWEST, 1, clamp(lever)), sea: most, vac, n: most + vac };
+    if (TOGETHER) return { lit: sea.map(() => 1), thr: LOWEST * (1 / LOWEST) ** clamp(lever), sea: most, vac: 0, n: most };
     const want = LOWEST * (Math.min(most, RINGS.land) / LOWEST) ** clamp(lever);
     const n = Math.max(Math.ceil(want - 1e-9), 1);
     return { lit: vac ? [...filled(sea, n), 0] : filled(sea, n), thr: clamp(want / n, LOWEST, 1), sea: n, vac: 0, n };

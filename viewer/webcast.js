@@ -33,7 +33,7 @@ const RINGS = {
 };
 /** The same for any other layout: true to scale, in a circle of radius 60. */
 function dotsOf(stage) {
-  const size = (r) => (r[3] === 'vac' ? 1.15 : 0.62);
+  const size = (r) => ({ vac: 1.15, light: 1.27 }[r[3]] || 0.62);
   const k = 54 / Math.max(...stage.engines.map((r) => r[1] + size(r)));
   return stage.engines.map((r) => [r[0], r[1] * k, Math.max(size(r) * k, 2.4), 90 - (r[2] * 180) / Math.PI]);
 }

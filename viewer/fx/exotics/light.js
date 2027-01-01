@@ -24,7 +24,7 @@ export function light(geometry, body, { more = {}, soft = 1, flat = false, verte
     decl += `uniform ${typeof v === 'number' ? 'float' : v.isVector2 ? 'vec2' : v.isVector4 ? 'vec4' : 'vec3'} ${k};\n`;
   }
   const mat = new THREE.ShaderMaterial({
-    uniforms: u, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, side: back ? THREE.BackSide : THREE.DoubleSide,
+    uniforms: u, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, premultipliedAlpha: true, side: back ? THREE.BackSide : THREE.DoubleSide,
     vertexShader: `${HEAD}\n${decl}${NOISE}
       void main() {
         vec3 p = position; vUv = uv; ${vertex}

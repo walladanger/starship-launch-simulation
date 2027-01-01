@@ -18,6 +18,7 @@ const LEGS = (c, F) => 1 - ramp(4, 9, c) + ramp(F - 6, F - 1, c);
 const E = (time, label, stage) => ({ time, label, stage, shipStage: stage, vehicle: 'ship' });
 const pads = [[SITE.pad, SITE.z], [SITE.stand, SITE.z]];
 
+export const BURST = 24; // metres below the plate where a bead goes off
 /** Thunderhead's pulses, one a second of show time. u: seconds since the last
  *  one, n: its number, up: metres the plate has jumped, flash: 1 as it goes off. */
 export function kick(t, power = 1) {
@@ -49,7 +50,7 @@ function lapseOf({ A, B, E: off, C, F, T }, flip, space) {
  * close to the engine, orbit, the fall and the landing. big: size against the 62 m
  * of Heliotrope; close: the engine shot; space: shots in orbit; wide: how far back
  * for the fall. */
-function filmOf(s, end, { big, tall, close, space, wide = 340, low = 2.5 }) {
+function filmOf(s, end, { big, tall, close, space, wide = 340, low = 2.5, tail }) {
   const d = (x) => x * big;
   const [sx, px, z] = [SITE.stand, SITE.pad, SITE.z];
   return [
@@ -67,7 +68,9 @@ function filmOf(s, end, { big, tall, close, space, wide = 340, low = 2.5 }) {
     [s.C + 30, { az: 58, el: 14, dist: wide, fov: 38, follow: 'ship' }],
     [s.C + 50, { az: 108, el: 16, dist: wide * 0.9, fov: 38, follow: 'ship' }],
     [s.F - 1, { az: 20, el: 8, dist: d(270), fov: 34, follow: 'ship' }],
-    [s.F + 0.38 * (s.T - s.F), { az: 38, el: 2, dist: d(640), look: 2.8 * tall, fov: 38, tx: px, tz: z, cut: true }],
+    // a ship that comes down tail first brakes from much higher up
+    ...(tail ? [[s.F + 0.5 * (s.T - s.F), { az: 30, el: -7, dist: d(230), fov: 36, follow: 'ship' }], [s.T - 5.2, { az: 38, el: 2, dist: d(460), look: 1.5 * tall, fov: 36, tx: px, tz: z, cut: true }]]
+      : [[s.F + 0.38 * (s.T - s.F), { az: 38, el: 2, dist: d(640), look: 2.8 * tall, fov: 38, tx: px, tz: z, cut: true }]]),
     [s.T - 2, { az: 36, el: 2, dist: d(330), look: 0.8 * tall, fov: 32, tx: px, tz: z }],
     [s.T + 5, { az: 28, el: 3, dist: d(240), look: 0.45 * tall, fov: 32, tx: px, tz: z }],
     [end, { az: 14, el: 5, dist: d(200), look: 0.42 * tall, fov: 32, tx: px, tz: z }],
@@ -87,13 +90,14 @@ function orbiter({ id, body }, foot, o) {
   const { end, clockAt, showAt } = timeLapse(lapseOf(fly, T - F, o.space || 20));
   const s = Object.fromEntries(Object.entries({ A, B, E: off, cut, C, F, T }).map(([k, c]) => [k, showAt(c)]));
   const { tail } = o.fly;
+  const engines = body.ship.engines.reduce((n, r) => n + r[0], 0);
   const dressed = (k) => ({ roll: Math.PI / 2, legsDown: k.legs, ...o.looks({ ...k, f: fly }) });
   function shipAt(t) {
     const c = clockAt(t);
     const { ship, q } = fly.stateAt(c);
     const more = dressed({ c, t, q, alt: ship.alt, v: ship.kmh / 3.6, thr: ship.thr, heat: ship.heat, legs: LEGS(c, F), ground: c <= 0 || c >= T });
     // tail first, the fire stands under the base instead of round the belly
-    return { ...ship, heat: tail ? 0 : ship.heat, ...more, fx: { ...more.fx, bow: tail ? ship.heat : 0 } };
+    return { ...ship, engines: ship.engines && engines, heat: tail ? 0 : ship.heat, ...more, fx: { ...more.fx, bow: tail ? ship.heat : 0 } };
   }
   return {
     id, ending: 'real', start: -12, end, touchdown: T, top: s.A, turn: s.F, clockAt, shipAt, pitchOf: (t) => fly.pitchAt(clockAt(t)), site: SITE, tall: true, rest, base, fly, shows: s,
@@ -117,7 +121,7 @@ function orbiter({ id, body }, foot, o) {
         return dressed({ c: v.t, t: v.t, q: v.q, alt: v.y, v: w, thr: t1, heat: 0, legs, hand: true, topped: v.topped, ground: !!v.held || !!(v.end && v.end.kind !== 'orbit') });
       },
     },
-    film: filmOf(s, end, { tall: height, ...o.film(s) }),
+    film: filmOf(s, end, { tall: height, tail, ...o.film(s) }),
   };
 }
 
@@ -172,10 +176,10 @@ const PLANS = {
       ],
       space: spaceShots(s, [
         [s.A + 2.1, { az: 128, el: 30, dist: 190, at: 0.6 }],
-        [s.B - 6, { az: 84, el: 22, dist: 230 }],
-        [s.B + 1, { az: 58, el: 10, dist: 320, at: 0.1 }],
-        [(s.B + s.E) / 2, { az: 110, el: 4, dist: 300, at: 0 }],
-        [s.cut - 0.1, { az: 176, el: 20, dist: 300 }],
+        [s.B - 6, { az: 150, el: 16, dist: 220 }],
+        [s.B + 1, { az: 168, el: 10, dist: 300, at: 0.1 }],
+        [(s.B + s.E) / 2, { az: 200, el: 6, dist: 290, at: 0 }],
+        [s.cut - 0.1, { az: 222, el: 18, dist: 300 }],
         [s.cut, { az: 40, el: 18, dist: 240, cut: true }],
       ]),
       wide: 420, low: 2,
@@ -200,8 +204,8 @@ const PLANS = {
       ],
       space: spaceShots(s, [
         [s.A + 2.1, { az: 120, el: 20, dist: 150 }],
-        [s.B - 4, { az: 84, el: 8, dist: 90, at: 0.3 }],
-        [(s.B + s.E) / 2, { az: 128, el: -8, dist: 120, at: 0.2 }],
+        [s.B - 4, { az: 146, el: 8, dist: 100, at: 0.3 }],
+        [(s.B + s.E) / 2, { az: 158, el: -6, dist: 120, at: 0.2 }],
         [s.cut - 0.1, { az: 186, el: 24, dist: 190 }],
         [s.cut, { az: 40, el: 18, dist: 170, cut: true }],
       ]),

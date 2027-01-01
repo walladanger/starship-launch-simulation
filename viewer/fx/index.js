@@ -9,8 +9,9 @@ import { bakeFields } from './bake.js';
 import { buildDebris } from './debris.js';
 import { buildWater, waterRows, sprayAt } from './water.js';
 import { TUNE, onTune } from './tuning.js';
+import { BURST } from '../flights/tomorrow.js';
 
-const NOZZLE = { sea: 0.62, vac: 1.15, mag: 2.5 }; // exit radius, metres; mag: a flame held by magnet rings
+const NOZZLE = { sea: 0.62, vac: 1.15, mag: 2.5, cell: 0.56, light: 1.27 }; // exit radius, metres; mag: a flame held by magnet rings
 const GLOW = { heat: [1, 0.42, 0.24], held: [0.25, 1, 0.62] };
 /** Engine rings as the catalogue has them -> [count, ring radius, start angle, nozzle exit radius] */
 const plumeRings = (stage) => stage.engines.map(([n, r, a, kind, steers]) => Object.assign([n, r, a, NOZZLE[kind]], { steers }));
@@ -192,7 +193,7 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
     const es = engineGimbals(gs, t + 40, s.ship.hover || 0, SHIP_RINGS[0][2]);
     const thrB = boosterThrottle(t, s.booster.thr);
     const b = solo ? { on: false } : setPlume(0, booster.group, BOOSTER_RINGS, s.booster.alt, thrB, s.booster.lit, gb, eb);
-    const h = setPlume(1, ship.group, SHIP_RINGS, s.ship.alt, s.ship.thr, s.ship.lit, gs, es);
+    const h = setPlume(1, ship.group, SHIP_RINGS, s.ship.alt, s.ship.thr * (s.ship.flame ?? 1), s.ship.lit, gs, es);
     steer(booster.gimbals, b.on ? gb : [0, 0], b.on ? eb : STILL);
     steer(ship.gimbals, h.on ? gs : [0, 0], h.on ? es : STILL);
 
@@ -252,6 +253,15 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
     if (heat > 0) lamp.color.setRGB(...(s.ship.shock ? GLOW.held : GLOW.heat));
     else lamp.color.copy(U.uGlow.value);
     lampShip.color.copy(U.uGlow.value);
+    if (s.ship.flash !== undefined) { // blasts under a plate: for a moment they light everything
+      const f = F.on ? s.ship.flash * F.bright : 0;
+      lamp.position.set(0, -BURST, 0).applyMatrix4(ship.group.matrixWorld);
+      lamp.position.y = Math.max(lamp.position.y, 5);
+      lamp.intensity = e[13] < 3000 ? 60000 * f * F.glowGround : 0;
+      lamp.color.setRGB(0.8, 0.7, 1);
+      U.uJet.value[1].set(lamp.position.x, lamp.position.y, lamp.position.z, 260 * f * F.glowSmoke);
+      U.uJetB.value[1].set(0, -1, 0, 20);
+    }
 
     debris.update(solo ? 1e4 : t, s.altAt, TUNE.debris);
     water.update(solo ? 1e4 : t, near && !solo ? Math.min(hit * b.thr, 1) * 0.5 : 0, TUNE.water);
