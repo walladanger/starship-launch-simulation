@@ -158,7 +158,10 @@ try {
     BRAIN.anim.pause();
     BRAIN.anim.seek(9);
   });
-  await page.waitForFunction(() => BRAIN.fx.gas && !BRAIN.fx.gas.behind, null, { polling: 1000 });
+  await resize(400, 240); // a few steps a frame, and small frames come faster
+  await page.waitForFunction(() => BRAIN.fx.gas && !BRAIN.fx.gas.behind, null, { polling: 1000, timeout: 600000 });
+  await resize(W, H);
+  await page.waitForFunction(() => innerWidth > 800, null, { timeout: 60000 });
   await page.waitForTimeout(1500);
   step('smoke worked out');
   const cloud = await page.evaluate(() => {
