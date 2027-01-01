@@ -326,3 +326,13 @@ Append-only. Newest entries at the bottom. Never overwrite another agent's entri
 - **Added (user request: "add some more halo or glow effect", brightness unchanged):** `viewer/fx/ions.js` puts a soft glare round every firing ion engine, as a lens does: camera-facing discs of light, hidden only where the engine itself is hidden. No trail, nothing when idle, and less of it close up.
 - **Added:** the desktop start screen uses `viewer/input/padnav.js`. That file now also moves sliders (left and right), steps through lists and scrolls with the right stick. The Android copy `shell/padnav.js` lacks these three.
 - **Verification:** 256 unit tests; `desktop/test/home.mjs` walks the start screen with a stand-in controller. No real controller or graphics card was available.
+
+---
+
+### ARS-20270101-003 — Controllers that are neither Xbox nor PlayStation
+
+- **Agent:** Claude Code (cloud, branch `claude/generic-controller`), role: implementer
+- **Date:** 2027-01-01
+- **Added (user request: "more detail to the generic controller. It can't say Xbox or PlayStation but it can be a lot better"):** in `viewer/input/gamepad.js`, a `nintendo` make (057e: B at the bottom, A on the right, L R ZL ZR, − +); `vendorOf`, `modelOf` and `padName(kind, id)`, so other makers' pads go by their own name ("8BitDo Pro 2", "Logitech Dual Action", "PowerA controller"); a table of makers by USB vendor number, with those known to print A B X Y where Xbox does; for every other pad the face buttons are named by where they sit (Bottom, Right, Left, Top), since their letters vary. `lastId(kind)` remembers the last pad of each make, so `glyph()` and the 3D guide are exact without being handed the pad.
+- **3D guide (`viewer/pilot/pad3d.js`):** Nintendo and other pads get `details()`: a face plate with a blue rim, a home button with a lit ring, four player lights, ridged thumb pads, dimpled grips and the pad's own name printed on it; face buttons of unknown letters show four dots in a diamond with their own filled. Xbox and PlayStation models are unchanged. The key guide demo (`npm run demo:keys`) shows a Nintendo pad and an 8BitDo beside them.
+- **Verification:** new `viewer/gamepad.test.mjs` (6 tests) and `viewer/input.test.mjs` pass; `npm test` otherwise fails only the 17 tests that fail the same way on unchanged main under Node 22 (`Uint8Array.fromBase64`). Bundle and demo rebuilt. Not looked at in a browser: none here.

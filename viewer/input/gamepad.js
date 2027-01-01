@@ -1,4 +1,5 @@
-/* Game controllers: PlayStation and Xbox pads, by cable or by Bluetooth.
+/* Game controllers: PlayStation, Xbox, Nintendo and other pads, by cable or
+ * by Bluetooth.
  *
  * The operating system pairs a Bluetooth pad (Windows Settings > Bluetooth, or
  * Android Settings > Connected devices); after that the browser engine lists
@@ -15,39 +16,115 @@
  *                       since the last poll }, l2, r2: 0..1, lx, ly, rx, ry: -1..1 }
  *   pads.rumble('liftoff')                  // see FEEL
  *   glyph('playstation', 'south') -> '✕'
+ *   padName(kind, id) -> 'Xbox controller', '8BitDo Pro 2', 'Nintendo Pro Controller'
  */
 
 /** Button names in the order of the standard layout (w3c.github.io/gamepad). */
 export const BUTTONS = ['south', 'east', 'west', 'north', 'l1', 'r1', 'l2', 'r2', 'select', 'start', 'l3', 'r3', 'up', 'down', 'left', 'right', 'home', 'touchpad'];
 
-/** What is printed on each button, by make. */
+/** What is printed on each button, by make. A Nintendo pad has B at the bottom
+ *  and A on the right, the other way round from Xbox. */
 const GLYPHS = {
   playstation: { south: '✕', east: '○', west: '□', north: '△', l1: 'L1', r1: 'R1', l2: 'L2', r2: 'R2', select: 'Share', start: 'Options', l3: 'L3', r3: 'R3', home: 'PS', touchpad: 'Touch pad' },
   xbox: { south: 'A', east: 'B', west: 'X', north: 'Y', l1: 'LB', r1: 'RB', l2: 'LT', r2: 'RT', select: 'View', start: 'Menu', l3: 'LS', r3: 'RS', home: 'Xbox' },
-  generic: { south: 'A', east: 'B', west: 'X', north: 'Y', l1: 'L1', r1: 'R1', l2: 'L2', r2: 'R2', select: 'Select', start: 'Start', l3: 'L3', r3: 'R3', home: 'Home' },
+  nintendo: { south: 'B', east: 'A', west: 'Y', north: 'X', l1: 'L', r1: 'R', l2: 'ZL', r2: 'ZR', select: '−', start: '+', l3: 'L3', r3: 'R3', home: 'Home', touchpad: 'Capture' },
+  // a pad from another maker that prints A B X Y where Xbox does
+  lettered: { south: 'A', east: 'B', west: 'X', north: 'Y', l1: 'L1', r1: 'R1', l2: 'L2', r2: 'R2', select: 'Select', start: 'Start', l3: 'L3', r3: 'R3', home: 'Home' },
+  // anything else: the letters vary from maker to maker, so the face buttons
+  // are named by where they sit, which is right on every pad
+  generic: { south: 'Bottom', east: 'Right', west: 'Left', north: 'Top', l1: 'L1', r1: 'R1', l2: 'L2', r2: 'R2', select: 'Select', start: 'Start', l3: 'L3', r3: 'R3', home: 'Home' },
 };
 const ARROWS = { up: 'D-pad up', down: 'D-pad down', left: 'D-pad left', right: 'D-pad right' };
-const NAMES = { playstation: 'PlayStation controller', xbox: 'Xbox controller', generic: 'Controller' };
+const NAMES = { playstation: 'PlayStation controller', xbox: 'Xbox controller', nintendo: 'Nintendo controller', generic: 'Controller' };
+
+/** Other makers, by USB vendor number. lettered: prints A B X Y where an
+ *  Xbox pad does. 8BitDo is not: its pads change letters with their mode. */
+const MAKERS = {
+  '2dc8': { name: '8BitDo' },
+  '046d': { name: 'Logitech', lettered: true },
+  '0e6f': { name: 'PDP', lettered: true },
+  '20d6': { name: 'PowerA', lettered: true },
+  '24c6': { name: 'PowerA', lettered: true },
+  '1532': { name: 'Razer', lettered: true },
+  '28de': { name: 'Steam', lettered: true },
+  '18d1': { name: 'Stadia', lettered: true },
+  '0955': { name: 'NVIDIA Shield', lettered: true },
+  '1949': { name: 'Amazon Luna', lettered: true },
+  '0738': { name: 'Mad Catz', lettered: true },
+  '1038': { name: 'SteelSeries', lettered: true },
+  '0b05': { name: 'ASUS ROG', lettered: true },
+  '3537': { name: 'GameSir' },
+  '0f0d': { name: 'HORI' },
+  '2e24': { name: 'Hyperkin' },
+  '2563': { name: 'ShanWan' },
+  '0079': { name: 'DragonRise' },
+};
+/** Names that say nothing about the pad. */
+const VAGUE = /^(usb |wireless |bluetooth |generic |2\.4g )*(gamepad|game ?pad|joystick|controller|wireless controller|usb joystick|twin usb joystick)$/i;
+
+/** The USB vendor number in the name the browser gives a pad: Chromium writes
+ *  "Vendor: 2dc8", Firefox starts with "2dc8-6006-". */
+export function vendorOf(id = '') {
+  const m = /vendor:\s*([0-9a-f]{1,4})/i.exec(id) || /^([0-9a-f]{1,4})-[0-9a-f]{1,4}-/i.exec(id);
+  return m ? m[1].toLowerCase().padStart(4, '0') : '';
+}
 
 /** Which make a pad is, from the name the browser gives it. Sony's USB vendor
- *  number is 054c and Microsoft's is 045e; Bluetooth pads report the same. */
+ *  number is 054c, Microsoft's 045e and Nintendo's 057e; Bluetooth pads report
+ *  the same. */
 export function kindOf(id = '') {
   const s = id.toLowerCase();
   if (/045e|microsoft|xbox|xinput/.test(s)) return 'xbox'; // first: Xbox pads are also "Wireless Controller"
-  if (/054c|sony|playstation|dualsense|dualshock|wireless controller|\bps[345]\b/.test(s)) return 'playstation';
+  if (/054c|sony|playstation|dualsense|dualshock|\bps[345]\b/.test(s)) return 'playstation';
+  if (/057e|nintendo|pro controller|joy-?con|switch/.test(s)) return 'nintendo';
+  if (/wireless controller/.test(s) && !MAKERS[vendorOf(id)]) return 'playstation'; // what Sony pads call themselves
   return 'generic';
 }
+
+/** The pad's own name, tidied: "8BitDo Pro 2", "Logitech Dual Action",
+ *  "PowerA controller". '' when the browser says nothing useful. */
+export function modelOf(id = '') {
+  const maker = MAKERS[vendorOf(id)];
+  let name = id
+    .replace(/\((standard gamepad\s*)?vendor:.*?\)/i, '')
+    .replace(/\(standard gamepad\)|\(xinput standard gamepad\)/i, '')
+    .replace(/^[0-9a-f]{1,4}-[0-9a-f]{1,4}-/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!name || VAGUE.test(name)) name = '';
+  if (maker && !name.toLowerCase().includes(maker.name.toLowerCase().split(' ')[0])) name = name ? `${maker.name} ${name}` : `${maker.name} controller`;
+  return name;
+}
+
+/** Which table of printed labels fits a generic pad. */
+const tableOf = (kind, id) => (kind === 'generic' && MAKERS[vendorOf(id)]?.lettered ? 'lettered' : kind);
+
+/** The browser's name for the pad of each make last used, so labels and the 3D
+ *  guide can be exact without being handed it. */
+const seen = {};
+export const lastId = (kind) => seen[kind] || '';
+
 /** The DualSense calls its Share button Create. Product numbers 0ce6 and 0df2
  *  are the DualSense and DualSense Edge. */
 const isDualSense = (id = '') => /dualsense|0ce6|0df2/i.test(id);
 
-/** The label to show for a button: glyph('xbox', 'south') -> 'A'. */
-export function glyph(kind, button, id = '') {
+/** The label to show for a button: glyph('xbox', 'south') -> 'A'. id, the
+ *  browser's name for the pad, makes it exact for some pads. */
+export function glyph(kind, button, id = lastId(kind)) {
   if (ARROWS[button]) return ARROWS[button];
   if (kind === 'playstation' && button === 'select' && isDualSense(id)) return 'Create';
-  return (GLYPHS[kind] || GLYPHS.generic)[button] || button;
+  return (GLYPHS[tableOf(kind, id)] || GLYPHS.generic)[button] || button;
 }
-export const padName = (kind) => NAMES[kind] || NAMES.generic;
+/** Does this pad print letters, so the face buttons need no drawing of where
+ *  they sit? */
+export const lettered = (kind, id = lastId(kind)) => kind !== 'generic' || tableOf(kind, id) === 'lettered';
+/** What to call a pad: "Xbox controller", or for another make its own name. */
+export function padName(kind, id = lastId(kind)) {
+  const model = modelOf(id);
+  if (kind === 'generic' && model) return model;
+  if (kind === 'nintendo' && model) return /nintendo/i.test(model) ? model : `Nintendo ${model}`;
+  return NAMES[kind] || NAMES.generic;
+}
 
 const DEAD = 0.14; // stick travel that counts as resting
 /** Stick to -1..1 with a dead zone and a gentle start, so small corrections
@@ -62,7 +139,7 @@ export function readPad(pad) {
   BUTTONS.forEach((name, i) => { down[name] = !!b[i]?.pressed; });
   const kind = kindOf(pad.id);
   return {
-    kind, name: padName(kind), id: pad.id, index: pad.index, standard: pad.mapping === 'standard',
+    kind, name: padName(kind, pad.id), id: pad.id, index: pad.index, standard: pad.mapping === 'standard',
     down, l2: b[6]?.value || 0, r2: b[7]?.value || 0,
     lx: a[0] || 0, ly: a[1] || 0, rx: a[2] || 0, ry: a[3] || 0,
   };
@@ -119,13 +196,14 @@ export function createPads({ onChange = () => {}, nav = globalThis.navigator, st
   if (typeof window !== 'undefined' && window.addEventListener) {
     window.addEventListener('gamepadconnected', (e) => {
       const kind = kindOf(e.gamepad.id);
+      seen[kind] = e.gamepad.id;
       if (current === null) current = e.gamepad.index;
-      onChange({ kind, name: padName(kind), connected: true, standard: e.gamepad.mapping === 'standard' });
+      onChange({ kind, name: padName(kind, e.gamepad.id), connected: true, standard: e.gamepad.mapping === 'standard' });
     });
     window.addEventListener('gamepaddisconnected', (e) => {
       const kind = kindOf(e.gamepad.id);
       if (current === e.gamepad.index) current = null;
-      onChange({ kind, name: padName(kind), connected: false });
+      onChange({ kind, name: padName(kind, e.gamepad.id), connected: false });
     });
   }
 
@@ -138,6 +216,7 @@ export function createPads({ onChange = () => {}, nav = globalThis.navigator, st
     if (!pads.length) { current = null; before.clear(); return null; }
     const read = pads.map((pad) => {
       const p = readPad(pad);
+      seen[p.kind] = p.id;
       const was = before.get(p.index);
       p.fresh = {};
       for (const n of BUTTONS) p.fresh[n] = !!was && p.down[n] && !was[n];
