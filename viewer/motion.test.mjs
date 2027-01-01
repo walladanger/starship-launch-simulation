@@ -74,10 +74,10 @@ test('the first reading counts as level, and recenter takes a new one', () => {
   const win = fakeWindow();
   const m = createMotion({ win, smooth: 1 });
   assert.equal(m.on, false);
-  assert.deepEqual(m.read(), { x: 0, y: 0, turn: 0 });
+  assert.deepEqual(m.read(), { x: 0, y: 0, turn: 0, swing: 0 });
   win.fire('deviceorientation', { beta: 50, gamma: 0 });
   assert.equal(m.on, true);
-  assert.deepEqual(m.read(), { x: 0, y: 0, turn: 0 });
+  assert.deepEqual(m.read(), { x: 0, y: 0, turn: 0, swing: 0 });
   // upright phone, right edge down 25 degrees: steer right
   win.fire('deviceorientation', { beta: 50, gamma: 25 });
   assert.ok(m.read().x > 0.5, JSON.stringify(m.read()));
@@ -94,7 +94,7 @@ test('turning the screen to landscape takes a new level', () => {
   win.fire('deviceorientation', { beta: 10, gamma: -60 });
   win.turnScreen(90);
   win.fire('deviceorientation', { beta: 10, gamma: -60 });
-  assert.deepEqual(m.read(), { x: 0, y: 0, turn: 0 });
+  assert.deepEqual(m.read(), { x: 0, y: 0, turn: 0, swing: 0 });
 });
 
 test('iPhones ask before sending readings; others need not', async () => {
@@ -102,4 +102,97 @@ test('iPhones ask before sending readings; others need not', async () => {
   assert.equal(await createMotion({ win }).ask(), true);
   win.DeviceOrientationEvent = { requestPermission: async () => 'denied' };
   assert.equal(await createMotion({ win }).ask(), false);
+});
+
+test('a tap goes Off, Assist, Tilt, Full and round again, and is kept', async () => {
+  const { nextLevel, loadLevel, saveLevel, ORDER, LEVELS } = await import('./input/motion.js');
+  assert.deepEqual(ORDER, ['off', 'assist', 'tilt', 'full']);
+  assert.equal(nextLevel('off'), 'assist');
+  assert.equal(nextLevel('full'), 'off');
+  const store = new Map();
+  const s = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+  assert.equal(loadLevel(s), 'off', 'off until someone turns it on');
+  saveLevel('full', s);
+  assert.equal(loadLevel(s), 'full');
+  s.setItem('starship.motion', 'nonsense');
+  assert.equal(loadLevel(s), 'off');
+  assert.ok(LEVELS.assist.share < 1 && LEVELS.assist.dead > TILT.dead, 'assist is gentler');
+  assert.ok(LEVELS.full.swing && LEVELS.full.buzz && !LEVELS.tilt.swing);
+});
+
+test('a swung camera keeps right on the screen right for the ship', async () => {
+  const { unswing } = await import('./input/motion.js');
+  const same = unswing({ x: 0.5, y: -0.2 }, 0);
+  near(same.x, 0.5); near(same.y, -0.2);
+  // camera swung a quarter turn: right on the screen is what "away" was
+  const q = unswing({ x: 1, y: 0 }, 90);
+  near(q.x, 0, 1e-9); near(q.y, 1);
+  const len = Math.hypot(...Object.values(unswing({ x: 0.6, y: 0.8 }, 37)));
+  near(len, 1);
+});
+
+test('levels change what a tilt does, and changing level takes a new level', () => {
+  const win = fakeWindow();
+  const m = createMotion({ win, smooth: 1 });
+  let told = null;
+  m.onMode((lv) => { told = lv.id; });
+  assert.equal(m.mode.id, 'off');
+  win.fire('deviceorientation', { beta: 50, gamma: 0 });
+  win.fire('deviceorientation', { beta: 50, gamma: 12 });
+  const tilt = m.read(LEVELS_OF(m).tilt).x;
+  const assist = m.read(LEVELS_OF(m).assist).x;
+  assert.ok(tilt > assist && assist >= 0, `${tilt} ${assist}`);
+  m.setMode('assist');
+  assert.equal(told, 'assist');
+  assert.equal(m.read(m.mode).x, 0, 'recentred on the change');
+});
+const LEVELS_OF = () => LEVELS_ALL;
+import { LEVELS as LEVELS_ALL } from './input/motion.js';
+
+test('turning the phone flat swings the camera only at Full, up to a limit', async () => {
+  const { SWING_MAX, LEVELS } = await import('./input/motion.js');
+  const win = fakeWindow();
+  const m = createMotion({ win, smooth: 1 });
+  win.fire('deviceorientation', { beta: 0, gamma: 0 }); // flat, screen up
+  // a second of turning clockwise seen from above at 45 deg/s
+  for (let i = 1; i <= 60; i++) win.fire('devicemotion', { rotationRate: { alpha: -45, beta: 0, gamma: 0 }, timeStamp: i * 1000 / 60 });
+  assert.ok(m.swing > 40 && m.swing < 50, `swing ${m.swing}`);
+  assert.equal(m.read(LEVELS.tilt).swing, 0);
+  assert.ok(m.read(LEVELS.full).swing > 40);
+  for (let i = 61; i <= 400; i++) win.fire('devicemotion', { rotationRate: { alpha: -90, beta: 0, gamma: 0 }, timeStamp: i * 1000 / 60 });
+  assert.equal(m.swing, SWING_MAX);
+  m.recenter();
+  assert.equal(m.swing, 0);
+});
+
+test('the phone buzzes briefly for the moments a controller rumbles', async () => {
+  const { buzzPattern } = await import('./pilot/controls.js');
+  assert.equal(buzzPattern('tap'), 0);
+  assert.equal(buzzPattern('nothing'), 0);
+  assert.ok(buzzPattern('crash') >= 300 && buzzPattern('crash') <= 450);
+  assert.ok(buzzPattern('ignite') <= 160, 'not three seconds of buzzing');
+  assert.ok(buzzPattern('stage') > 0);
+});
+
+test('the stick and the tilt add up in the pilot controls, at the level set', async () => {
+  const { createControls } = await import('./pilot/controls.js');
+  const win = fakeWindow();
+  const m = createMotion({ win, smooth: 1 });
+  win.fire('deviceorientation', { beta: 50, gamma: 0 });
+  win.fire('deviceorientation', { beta: 50, gamma: 30 }); // right edge well down
+  const pads = { poll: () => null, rumble: () => false, rumbleOn: true };
+  const buzzed = [];
+  const c = createControls({ active: () => true, onOnce: () => {}, pads, motion: m, buzz: (w) => buzzed.push(w) });
+  assert.equal(c.read().pitch, 0, 'off: the tilt does nothing');
+  win.fire('deviceorientation', { beta: 50, gamma: 0 });
+  m.setMode('tilt'); // level is how it is held now
+  assert.equal(c.read().pitch, 0);
+  win.fire('deviceorientation', { beta: 50, gamma: 30 });
+  assert.ok(c.read().pitch > 0.6, `right: ${c.read().pitch}`);
+  assert.equal(c.device, 'keyboard', 'the key guide keeps its labels');
+  c.rumble('liftoff');
+  assert.deepEqual(buzzed, []);
+  m.setMode('full');
+  c.rumble('liftoff');
+  assert.deepEqual(buzzed, ['liftoff']);
 });
