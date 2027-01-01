@@ -82,9 +82,10 @@ function land(s, plan) {
   const past = (fx - tx) * s.vx > 0 && Math.abs(fx - tx) > 200 && s.y < 18000 && s.vy < 0;
   if (!s.burning && h > stop + down * lead && !past) {
     if (ship) {
-      // belly first: leaning the nose down or up slides it back or forward
+      // belly first the air pushes square to the hull: nose up slides it tail
+      // first, nose down slides it ahead
       const drift = clamp(-(dx + s.vx * 6) * 0.05, -12, 12);
-      return { phase: 'fall', aim: [90 - drift, clamp((dz + s.vz * 6) * 0.05, -10, 10)], lever: 0.8, lit: false, say: 'Belly first, wait for the burn' };
+      return { phase: 'fall', aim: [90 + drift, clamp((dz + s.vz * 6) * 0.05, -10, 10)], lever: 0.8, lit: false, say: 'Belly first, wait for the burn' };
     }
     const back = plan.fromSpace && comeBack(s, plan);
     if (back) return back;
@@ -99,10 +100,13 @@ function land(s, plan) {
   // stay above a cone over the target until it has lined up
   if (h < 160) fall = Math.min(fall, Math.max((h - 5 - Math.max(off - 2.5, 0) * 0.9) * 0.45, off > 3 ? 0 : 1.6));
   const ay = G0 + clamp((-fall - s.vy) * 1.3, -5, full);
-  const most = Math.tan((h > 170 ? 24 : h > 60 ? 18 : off > 5 ? 13 : 6) * D2R) * ay;
+  // only gentle leans near the target, unless it is still going past it
+  const most = Math.tan((h > 170 ? 24 : h > 60 ? 18 : off > 5 || (h > 12 && Math.hypot(s.vx, s.vz) > 3) ? 13 : 6) * D2R) * ay;
+  // what such a lean still gives once it hovers, and the engines only carry it
+  const later = ship ? (most / ay) * G0 : most;
   // drift no faster towards it than can be stopped again in time
   const pull = (d, v) => {
-    const want = -Math.sign(d) * Math.min(Math.abs(d) * 0.28, Math.sqrt(0.9 * Math.min(most * 0.6, h > 150 ? 8 : 4) * Math.abs(d)));
+    const want = -Math.sign(d) * Math.min(Math.abs(d) * 0.28, Math.sqrt(0.9 * Math.min(later * 0.6, h > 150 ? 8 : 4) * Math.abs(d)));
     const low = (want - v) * 0.9;
     // higher up: the push that ends the drift right there, by the time it is low
     const left = Math.max((2 * (h - 200)) / (down + 15), 1.5);

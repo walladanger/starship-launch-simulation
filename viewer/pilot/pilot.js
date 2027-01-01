@@ -18,6 +18,7 @@ export const DT = 1 / 30;
 const D2R = Math.PI / 180;
 const clamp = (v, a = 0, b = 1) => Math.min(Math.max(v, a), b);
 const smooth = (u) => u * u * (3 - 2 * u);
+const sideOf = (v) => v.lean || v.side || 0; // the film calls it lean
 const turnBack = (a) => a - 360 * Math.round(a / 360);
 
 /** What can be flown, and where each one starts. t: show time. */
@@ -48,14 +49,14 @@ export function takeOver(show, { t: t0, keep = 'ship', who = null, home = 'barge
   function begin() {
     const v = at(t0);
     const h = 0.25;
-    const place = (t) => { const a = at(t); return fromBase(body, [t0 > 600 || (solo && aim === 'land') ? a.east : a.down, a.alt, a.z || 0], a.pitch, 0); };
+    const place = (t) => { const a = at(t); return fromBase(body, [t0 > 600 || (solo && aim === 'land') ? a.east : a.down, a.alt, a.z || 0], a.pitch, sideOf(a)); };
     const [a, b, c] = [place(t0 - h), place(t0), place(t0 + h)];
     const still = (solo || body === 'stack') && clock0 < 0;
     const seconds = show.clockAt(t0 + h) - show.clockAt(t0 - h); // the show may run a little fast here
     const speed = (k) => (still ? 0 : (c[k] - a[k]) / seconds);
     return {
-      t: t0, body, ...b, vx: speed('x'), vy: speed('y'), vz: speed('z'), pitch: turnBack(v.pitch), side: 0,
-      wp: still ? 0 : (at(t0 + h).pitch - at(t0 - h).pitch) / seconds, ws: 0,
+      t: t0, body, ...b, vx: speed('x'), vy: speed('y'), vz: speed('z'), pitch: turnBack(v.pitch), side: sideOf(v),
+      wp: still ? 0 : (at(t0 + h).pitch - at(t0 - h).pitch) / seconds, ws: still ? 0 : (sideOf(at(t0 + h)) - sideOf(at(t0 - h))) / seconds,
       lever: body === 'stack' || still ? 1 : 0.7, lit: v.thr > 0, spool: v.thr > 0 ? 1 : 0, pushP: 0, pushS: 0, gim: [0, 0], fin: [0, 0],
       // a little more to land with than the real one had: people need longer
       shipTank: apart ? Math.max(show.shipAt(t0).tank, 0.055) : 1, boosterTank: apart ? Math.max(show.boosterAt(t0).tank, 0.05) : show.boosterAt(t0).tank,
