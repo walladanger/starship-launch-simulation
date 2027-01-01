@@ -10,8 +10,10 @@ here=os.path.dirname(os.path.abspath(__file__)); out=sys.argv[1]
 os.makedirs(out,exist_ok=True)
 src=open(os.path.join(here,'..','..','starship-viewer.html'),encoding='utf8').read()
 for f in ('barge.jpg','catch.jpg'): shutil.copy(os.path.join(here,f),out)
-i=src.index('<script>',src.index('<body')); j=src.index('</script>',i)
+i=src.index('<script>\n',src.index('<body')); j=src.index('</script>',i)
 js=src[i+8:j]; head=src[:i]; print(js.count('location.search'), len(js))
+# this page has its own start screen and loading bar, so the app's loading animation stays out
+head=re.sub(r'<script>(?:(?!</script>).)*?StarshipLoader\.viewer\(\).*?</script>\n?','',head,flags=re.S)
 js=js.replace('location.search','(self.__starship||location.search)')
 open(out+'/viewer.js','w',encoding='utf8').write(js)
 head=re.sub(r'<title>.*?</title>','<title>Starship launch simulation</title>\n<meta name="claude:search" content="A 3D Starship launch simulation that runs in the browser. Watch the full flight from liftoff to landing, choose a barge landing at sea or a double catch by two launch towers, switch cameras, fly around, or walk around the launch site. Dark start screen with two large pictures. Also called a rocket launch simulator or space flight demo.">',head,flags=re.S)
