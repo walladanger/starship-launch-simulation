@@ -1,0 +1,41 @@
+name: Refresh Android feed
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'starship-viewer.html'
+      - 'starship-loader.js'
+      - 'desktop/package.json'
+      - 'desktop/scenes.cjs'
+      - 'desktop/home/play.js'
+      - 'viewer/ships/**'
+      - 'viewer/flights/**'
+      - 'viewer/android-feed.mjs'
+      - '.github/workflows/android-feed.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: android-feed
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          sparse-checkout: |
+            desktop
+            viewer
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node viewer/android-feed.mjs
+      - name: Publish missing manifest changes
+        run: |
+          git add android-feed.json
+          if ! git diff --cached --quiet; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m 'Refresh Android simulation manifest'
+            git push origin HEAD:main
+          fi

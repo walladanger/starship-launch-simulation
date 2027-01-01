@@ -8,6 +8,9 @@ import { createHash } from 'node:crypto';
 const file = name => new URL('../' + name, import.meta.url);
 const hash = name => createHash('sha256').update(readFileSync(file(name), 'utf8').replaceAll('\r\n', '\n')).digest('hex');
 const ships = SHIPS.map(ship => ({ id: ship.id, name: ship.name, groups: playFor(ship) }));
+const viewer = readFileSync(file("starship-viewer.html"), "utf8");
+if (!viewer.includes("</body>") || ships.some(ship => !viewer.includes(ship.id)))
+  throw new Error("Rebuild the viewer before publishing the catalogue");
 const used = new Set(ships.flatMap(s => s.groups.flatMap(g => g.items.map(i => i.scene))));
 if (used.size !== Object.keys(scenes).length || [...used].some(k => !Object.hasOwn(scenes, k)))
   throw new Error('Ship missions and desktop scenes disagree');
