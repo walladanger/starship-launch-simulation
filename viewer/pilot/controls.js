@@ -9,7 +9,19 @@
  * device      'keyboard', or the make of the controller used last
  * label(what) the key or button for a thing to do once, as printed on it
  */
-import { createPads, glyph, soft } from '../input/gamepad.js';
+import { createPads, glyph, soft, FEEL } from '../input/gamepad.js';
+
+/** The phone's own motor, for the moments a controller rumbles: short, since a
+ *  phone buzzes at one strength only. Android needs the VIBRATE permission. */
+export function buzzPattern(what) {
+  const f = FEEL[what];
+  if (!f || what === 'tap') return 0;
+  return Math.round(Math.min(f.ms, Math.max(f.strong, f.weak) > 0.8 ? 450 : 160));
+}
+function phoneBuzz(what) {
+  const ms = buzzPattern(what);
+  try { if (ms && typeof navigator !== 'undefined') navigator.vibrate?.(ms); } catch { /* not allowed here */ }
+}
 
 const STEER = { arrowright: [1, 0], d: [1, 0], arrowleft: [-1, 0], a: [-1, 0], arrowup: [0, 1], w: [0, 1], arrowdown: [0, -1], s: [0, -1] };
 const ONCE = { ' ': 'action', o: 'auto', backspace: 'rewind', enter: 'again', c: 'engines', f: 'help', y: 'leave', g: 'guide', x: 'crew' };
@@ -31,8 +43,10 @@ export const PAD_LAYOUT = {
 };
 const NAV = { left: 'prev', up: 'prev', right: 'next', down: 'next' };
 
-/** onPad({ kind, name, connected }) when a controller comes or goes. */
-export function createControls({ active, onOnce, onPad = () => {}, pads = createPads({ onChange: onPad }) }) {
+/** onPad({ kind, name, connected }) when a controller comes or goes.
+ *  motion: the phone's tilt (input/motion.js), added to the stick at the
+ *  level it is set to, or null. */
+export function createControls({ active, onOnce, onPad = () => {}, pads = createPads({ onChange: onPad }), motion = null, buzz = phoneBuzz }) {
   const keys = new Set();
   let device = 'keyboard';
   let padId = '';
@@ -79,6 +93,12 @@ export function createControls({ active, onOnce, onPad = () => {}, pads = create
       for (const n in PAD_LAYOUT) if (pressed(n)) onOnce(PAD_LAYOUT[n]);
       for (const n in NAV) if (pressed(n)) onOnce(NAV[n]);
     }
+    const lv = motion?.mode;
+    if (lv?.share) {
+      const m = motion.read(lv);
+      pitch += m.x * lv.share;
+      side += m.y * lv.share;
+    }
     const lim = (v) => Math.min(Math.max(v, -1), 1);
     return { pitch: lim(pitch), side: lim(side), throttle: lim(throttle), slide: slide[0] || slide[1] ? slide.map(lim) : null };
   }
@@ -97,7 +117,10 @@ export function createControls({ active, onOnce, onPad = () => {}, pads = create
   return {
     read,
     label,
-    rumble: (what) => pads.rumble(what),
+    rumble: (what) => {
+      if (motion?.mode.buzz && pads.rumbleOn) buzz(what);
+      return pads.rumble(what);
+    },
     pads,
     clear: () => keys.clear(),
     get device() { return device; },

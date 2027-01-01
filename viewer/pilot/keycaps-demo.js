@@ -1,7 +1,7 @@
 /* A page to look at the key guide without flying: a scripted loop of the
  * things it has to show, fed through the same path as a real flight (states
  * with presses -> barsOf -> cues), on the keyboard, both controller layouts
- * and the falling bars at once. Built by tools/build-keycaps-demo.mjs. */
+ * four controllers and the falling bars at once. Built by tools/build-keycaps-demo.mjs. */
 import { createKeycaps } from './keycaps.js';
 import { createPad3d } from './pad3d.js';
 import { RIG_CSS } from './rig.js';
@@ -52,11 +52,16 @@ style.textContent = `.pilot{position:relative;font:14px/1.45 "Segoe UI",system-u
 .pilot .lanes,.pilot .rig{position:static}`;
 document.head.appendChild(style);
 
+// what the browser calls two pads that are neither Xbox nor PlayStation
+const NINTENDO = 'Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)';
+const GENERIC = '8BitDo Pro 2 (STANDARD GAMEPAD Vendor: 2dc8 Product: 6006)';
 const caption = document.querySelector('#caption');
 const guides = [
   [createKeycaps(document.querySelector('#keys')), 'Space'],
   [createPad3d(document.querySelector('#xbox'), 'xbox'), glyph('xbox', 'south')],
   [createPad3d(document.querySelector('#playstation'), 'playstation'), glyph('playstation', 'south')],
+  [createPad3d(document.querySelector('#nintendo'), 'nintendo', { id: NINTENDO }), glyph('nintendo', 'south', NINTENDO)],
+  [createPad3d(document.querySelector('#generic'), 'generic', { id: GENERIC }), glyph('generic', 'south', GENERIC)],
 ];
 for (const [g] of guides) g.shown(true);
 const lanes = createLanes(document.querySelector('#bars'));
