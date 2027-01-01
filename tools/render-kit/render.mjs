@@ -6,6 +6,7 @@
  *   node render.mjs --size 3840x2160 --fps 30    4K
  *
  *   node render.mjs --landing tower              the double tower catch ending
+ *   node render.mjs --debris                     with the thrown rocks and their dust
  *
  * Film time runs from -12 to 730 seconds (12 min 22 s), or to 745 with
  * --landing tower. Frames go to frames/<landing>-<size>-<fps>/ and
@@ -35,7 +36,7 @@ if (![W, H, fps, fxq, from, to].every(Number.isFinite) || from < T0 || to > T1 |
   console.error('Bad options. --from and --to must lie between -12 and ' + T1 + '.');
   process.exit(2);
 }
-const dir = path.join(here, 'frames', `v0.9.1-${landing}-${W}x${H}-${fps}-q${fxq}`);
+const dir = path.join(here, 'frames', `v0.9.1-${landing}-${W}x${H}-${fps}-q${fxq}${flag('debris') ? '-rocks' : ''}`);
 const nameOf = (i) => path.join(dir, `f${String(i).padStart(6, '0')}.jpg`);
 
 async function openViewer() {
@@ -54,7 +55,7 @@ async function openViewer() {
   const state = { lost: false };
   page.on('console', (m) => { if (/context lost/i.test(m.text())) state.lost = true; });
   page.on('pageerror', (e) => console.error('page error:', e.message));
-  await page.goto(`${pathToFileURL(path.join(here, 'starship-viewer.html'))}?anim=1&shot=1&fxq=${fxq}&landing=${landing}`, { waitUntil: 'commit' });
+  await page.goto(`${pathToFileURL(path.join(here, 'starship-viewer.html'))}?anim=1&shot=1&fxq=${fxq}&landing=${landing}${flag('debris') ? '' : '&debris=0'}`, { waitUntil: 'commit' });
   await page.waitForFunction('window.BRAIN && (window.BRAIN.ready || window.BRAIN.error)', null, { polling: 500 });
   const err = await page.evaluate('window.BRAIN.error');
   if (err) throw new Error('viewer failed: ' + err);
@@ -133,7 +134,7 @@ if (!CUTS.length) await openViewer().then((v) => v.browser.close()); // nothing 
 
 const whole = from === T0 && to === T1;
 fs.mkdirSync(path.join(here, 'out'), { recursive: true });
-const out = path.join(here, 'out', `starship-launch-${landing}-${W}x${H}-${fps}fps${whole ? '' : `_${from}_to_${to}`}.mp4`);
+const out = path.join(here, 'out', `starship-launch-${landing}-${W}x${H}-${fps}fps${flag('debris') ? '-rocks' : ''}${whole ? '' : `_${from}_to_${to}`}.mp4`);
 console.log('Encoding', out);
 execFileSync(ffmpegPath, ['-v', 'error', '-y', '-framerate', String(fps), '-start_number', String(first), '-i', path.join(dir, 'f%06d.jpg'),
   '-frames:v', String(last - first + 1), '-c:v', 'libx264', '-preset', 'slow', '-crf', '17', '-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p',

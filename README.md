@@ -155,11 +155,13 @@ scene, so they glow, cast shadows and hide the tower correctly.
 | `shaders.js` | the flame and cloud themselves |
 | `water.js` | deluge droplets: two fans and a ring off the deck, gravity, then blown away by the exhaust; also for the catch |
 | `mist.js` | cold fog, its pull down the rocket, and the fine spray of the deluge |
-| `debris.js` | thrown grit and falling ice |
+| `debrisPhysics.js` | slabs, rocks and gravel thrown out by the exhaust: pushed by the gas, slowed by air, bouncing and rolling on the ground and off buildings; worked out once in fixed steps and stored |
+| `debris.js` | draws them, their dust, and the falling ice |
 | `bake.js` | voxel export for Blender |
 
 URL options: `&fxq=0.6` effect resolution (1 = sharpest, lower = faster) ·
-`&prop=methalox|kerolox|hydrolox` · `&fxt=7.5` moment shown with `?launch=1`.
+`&prop=methalox|kerolox|hydrolox` · `&fxt=7.5` moment shown with `?launch=1` ·
+`&debris=0` leaves out the thrown rocks and their dust (the render kit does, unless it is given `--debris`).
 
 The same flame and smoke in Blender Cycles:
 

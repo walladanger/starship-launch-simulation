@@ -24,6 +24,7 @@ You are working in the unzipped `starship-render` folder on my Windows PC. Rende
 
 ## Options
 - `--landing tower` for the double tower catch. The barge ending and the tower ending keep separate frames and videos. Use the same option every time you resume.
+- `--debris` to include the rocks and concrete thrown out at liftoff. They are left out otherwise. Frames with and without them are kept apart.
 - `--size 3840x2160 --fps 30` for 4K. Only do this if I ask.
 - `--fxq 0.6` if the card runs out of memory or the graphics keep resetting. It makes the smoke slightly softer.
 - `--show` opens a visible browser window, if the hidden one can't use the graphics card.

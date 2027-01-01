@@ -30,7 +30,7 @@ import { aimCamera, createPictures } from '../views.js';
 import { LEVELS, levelOf, nextLevel, settingsFor, savedLevel, saveLevel } from '../quality.js';
 import { createOcean } from '../ocean/index.js';
 import { seaOn } from '../ocean/coast.js';
-import { FLIGHT, landing, setLanding, shipAt, showTimeOf } from '../flight.js';
+import { boosterAt, FLIGHT, landing, setLanding, shipAt, showTimeOf } from '../flight.js';
 import { buildLife } from '../life/index.js';
 import { updateYard, yardLife } from '../yard/index.js';
 import { createFollow } from '../life/follow.js';
@@ -514,17 +514,9 @@ function init() {
       scale: Q.smoke, // share of screen resolution: 1 = sharpest
       steps: Q.smokeSteps,
       propellant: P.get('prop') || 'methalox', // methalox | kerolox | hydrolox
+      rocks: P.get('debris') !== '0', // ?debris=0 leaves out the thrown rocks
     });
     window.BRAIN.fx = FX;
-    if (P.get('launch') === '1') {
-      const alt = world.booster.position.y;
-      FX.update({
-        t: num('fxt', 7.5),
-        booster: { alt, thr: 1, pitchAt: () => 0 },
-        ship: { alt, thr: 0, pitchAt: () => 0 },
-        altAt: () => alt,
-      });
-    }
   }
 
   SKY.onChange(lightFromSky);
@@ -584,6 +576,25 @@ function init() {
   }
   WORLD = world;
   buildWalkColliders(world.root); // solid AABBs so walk mode can't pass through structures
+  if (FX) {
+    // the climb of the planned flight, whatever is flown later
+    const rise = Array.from({ length: 500 }, (_, i) => boosterAt(i / 10 - 5).alt - boosterAt(-5).alt);
+    FX.land({
+      atOnce: P.get('launch') === '1', // a still picture
+      ground: groundY,
+      boxes: walkBoxes.map(({ min, max }) => [min.x, min.y, min.z, max.x, max.y, max.z]),
+      climb: (t) => rise[Math.min(Math.max(Math.round((t + 5) * 10), 0), 499)],
+    });
+    if (P.get('launch') === '1') {
+      const alt = world.booster.position.y;
+      FX.update({
+        t: num('fxt', 7.5),
+        booster: { alt, thr: 1, lit: [1, 1, 1], pitchAt: () => 0 },
+        ship: { alt, thr: 0, lit: [0, 0], pitchAt: () => 0 },
+        altAt: () => alt,
+      });
+    }
+  }
 
   // ?export=glb  ->  bake the scene into a single GLB for an external renderer
   // ?export=site ->  ground and buildings only, for Blender / Unity
@@ -831,7 +842,7 @@ function init() {
         hot = T.length ? [T[0], Math.min(T[0] + 25, T[T.length - 1])] : [];
       }
       const down = showTimeOf(FLIGHT.touchdown);
-      return { flame: [-3.5, 22], waves: [-3.5, 12], sound: [-10, 30], smoke: [-4, 40], fog: [TUNE.fog.start, -4], water: [TUNE.water.start - 0.5, 6], debris: [-3.2, 12],
+      return { flame: [-3.5, 22], waves: [-3.5, 12], sound: [-10, 30], smoke: [-4, 40], fog: [TUNE.fog.start, -4], water: [TUNE.water.start - 0.5, 6], debris: [-3.2, 16],
         entry: hot.length ? hot : null, sea: landing === 'barge' ? [down - 12, down + 4] : null, sky: [-3, 14] };
     };
     if (ANIM) window.BRAIN.sound = SOUND = createSound(ANIM.api);

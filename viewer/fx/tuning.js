@@ -86,11 +86,12 @@ export const SECTIONS = [
     range('stop', 'Stops', 'Time after liftoff.', 2, 40, 1, 22, 's'),
     toggle('atCatch', 'Water at the catch', 'Run it again when the booster comes back.'),
   ] },
-  { id: 'debris', name: 'Debris and ice', about: 'Grit blown off the pad and ice shaken off the tanks.', items: [
+  { id: 'debris', name: 'Debris and ice', about: 'Rocks and broken concrete thrown out by the exhaust, and ice shaken off the tanks.', items: [
     toggle('on', 'Show debris and ice', 'Draw flying pieces.'),
-    scale('grit', 'Grit amount', 'Number of stones and concrete pieces.', 4),
-    scale('gritSize', 'Grit size', 'Size of each piece.', 4, 0.2),
-    scale('throw', 'Grit speed', 'How hard it is thrown.', 2.5, 0.2),
+    scale('grit', 'Rock amount', 'Number of slabs, rocks and gravel. 0 leaves them out.', 4),
+    scale('gritSize', 'Rock size', 'Drawn size of each piece. Its flight stays the same.', 4, 0.2),
+    scale('throw', 'Blast force', 'Speed of the gas that throws them. Heavier pieces need more.', 2, 0.2),
+    scale('dust', 'Dust from rocks', 'Dust they trail and kick up where they land.', 1),
     scale('ice', 'Ice amount', 'Number of falling flakes.', 4),
     scale('iceSize', 'Ice size', 'Size of each flake.', 4, 0.2),
   ] },
