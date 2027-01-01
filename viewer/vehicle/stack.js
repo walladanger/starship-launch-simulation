@@ -5,6 +5,7 @@ import { boosterV3, shipLong } from './v3.js';
 import { hopper, tankShip, tallProto } from './prototypes.js';
 import { its, bfr2017, bfr2018, starship2019, starship18 } from './concepts.js';
 import { heliotrope } from './heliotrope.js';
+import { FLAPS } from '../pilot/physics.js';
 
 const LOOKS = {
   v1: (M, rng) => ({ booster: boosterV1(M), ship: shipV1(M, rng) }),
@@ -27,6 +28,9 @@ export function buildVehicle(MAT, rng, { id, body }) {
   ship.radius = body.dia / 2;
   ship.nose = body.nose || body.ship.height - 1.4 * body.dia; // where the hull starts to taper
   ship.foot = ship.foot || 0;
+  const pivots = FLAPS.map((f) => ship.group.getObjectByName(f.name));
+  /** Folds the flaps back, in degrees, in the order of FLAPS; flat without. */
+  ship.setFlaps = (folds) => pivots.forEach((o, i) => { o.rotation.y = ((o.name.endsWith('A') ? 1 : -1) * (folds ? folds[i] : 0) * Math.PI) / 180; });
   ship.group.name = 'Ship';
   if (booster) booster.group.name = 'Booster'; // Blender finds the stages by name
   return { booster, ship };

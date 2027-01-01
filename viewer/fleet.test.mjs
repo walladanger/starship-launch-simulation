@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { SHIP, setShip, boosterH } from './ships/active.js';
 import { SHIPS, engineCount } from './ships/catalogue.js';
 import * as F from './flight.js';
+import { BODY, FLAPS, HULL_PUSH, sideArea } from './pilot/physics.js';
 import { STACK_SET, STACK_FROM, stackingAt } from './arms.js';
 
 const BASE = 18.2; // the booster's base before the launch
@@ -56,3 +57,21 @@ for (const { id, body } of SHIPS.filter((s) => s.body.booster)) {
     });
   }
 }
+
+test('every ship with four flaps is balanced by them belly first, and the others have none', () => {
+  const without = ['starhopper', 'sn5', 'sn6', 'its2016', 'bfr2017', 'bfr2018', 'heliotrope'];
+  for (const { id } of SHIPS) {
+    setShip(id);
+    const { cg, side, length } = BODY.ship;
+    if (without.includes(id)) {
+      assert.equal(FLAPS.length, 0, id);
+      assert.equal(sideArea({ body: 'ship', flaps: [] }), side, id);
+      continue;
+    }
+    assert.equal(FLAPS.length, 4, id);
+    const push = FLAPS.map((f) => f.drag * Math.cos((f.trim * Math.PI) / 180) ** 2);
+    const off = push.reduce((a, p, i) => a + p * (FLAPS[i].y - cg), side * (HULL_PUSH * length - cg)) / (side + push.reduce((a, p) => a + p, 0));
+    assert.ok(Math.abs(off) < 0.1, `${id}: pushed ${off} m off the centre of mass`);
+    for (const f of FLAPS) assert.ok(f.trim > 5 && f.trim < 75 && f.y > 0 && f.y < length, `${id} ${f.name} ${f.trim}`);
+  }
+});

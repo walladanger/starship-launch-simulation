@@ -711,7 +711,7 @@ export function createLaunchAnim(ctx) {
     if (s.lean) ship.group.quaternion.premultiply(tilt.setFromAxisAngle(EAST, s.lean * D2R));
     if (sea && !SOLO) sea.land(ship.group, s, t);
     ship.pose?.({ open: s.open, heat: s.heatOut, rings: s.rings, legsDown: s.legsDown });
-    if (flaps) for (const [pivot, side, aft] of flaps) pivot.rotation.y = side * flapAngle(s, t, aft);
+    if (flaps && !s.flaps) for (const [pivot, side, aft] of flaps) pivot.rotation.y = side * flapAngle(s, t, aft);
     ions?.update(t, s, shipAt);
   }
 
@@ -731,6 +731,7 @@ export function createLaunchAnim(ctx) {
     if (b.side) point(booster, b, 0);
     booster.visible = !b.lost;
     ship.group.visible = !s.lost;
+    ship.setFlaps(s.flaps);
     placeShip(s, t);
     if (boiloff && !fx) { // on screen the vapour is ray-marched (viewer/fx/mist.js)
       boiloff.setBoiloff(t < -8 ? 0 : t < -3 ? (t + 8) / 5 : t < 8 ? 1 - Math.max(0, (t - 4) / 6) : 0);

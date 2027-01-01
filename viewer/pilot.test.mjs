@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as F from './flight.js';
 import { DT, MISSIONS } from './pilot/pilot.js';
-import { baseOf, enginesFor, fallsAt } from './pilot/physics.js';
+import { BODY, FLAPS, HULL_PUSH, airOn, baseOf, enginesFor, fallsAt, sideArea } from './pilot/physics.js';
 
 const between = (v, lo, hi, what) => assert.ok(v >= lo && v <= hi, `${what}: ${v} is not in ${lo}..${hi}`);
 function fly(from, landing, controls, seconds) {
@@ -218,4 +218,42 @@ test('guide: a press nobody asked for shows as wrong, for as long as it is held'
   assert.equal(cuesOf([[4, 0.25, 0.6]], [false, false, false, false, true], false, {}, 0)[4].state, 'soon');
   c = cuesOf([], [], false, memo, 12);
   assert.ok(c.every((q) => q.state === 'idle'));
+});
+
+test('the ship falls at the speed its flaps allow', () => {
+  const at = (flaps) => sideArea({ body: 'ship', flaps });
+  between(at([90, 90, 90, 90]), 373, 375, 'hull alone');
+  between(at([0, 0, 0, 0]), 465, 475, 'flaps flat');
+  // falling level at the speed where the air carries it, and no faster
+  const settles = (flaps) => Math.sqrt((2 * 165e3 * 9.8) / (1.225 * at(flaps)));
+  between(settles([0, 0, 0, 0]), 73, 77, 'settling speed, flat');
+  between(settles([80, 80, 80, 80]), 82, 85, 'settling speed, folded');
+  const s = { body: 'ship', pitch: 90, side: 0, vx: 0, vy: -90, vz: 0, y: 1000 };
+  const up = (flaps) => airOn({ ...s, flaps }).force[1];
+  between(up([0, 0, 0, 0]) / up([80, 80, 80, 80]), 1.2, 1.3, 'flat against folded');
+});
+
+test('belly first, the air pushes on the centre of mass with the flaps at rest', () => {
+  const { cg, side } = BODY.ship;
+  const push = FLAPS.map((f) => f.drag * Math.cos((f.trim * Math.PI) / 180) ** 2);
+  const turn = push.reduce((a, p, i) => a + p * (FLAPS[i].y - cg), side * (HULL_PUSH * BODY.ship.length - cg));
+  between(turn / (side + push.reduce((a, p) => a + p, 0)), -0.1, 0.1, 'metres off the centre of mass');
+});
+
+test('the flaps do the steering while it falls, and never jump', () => {
+  const m = MISSIONS.find((x) => x.id === 'barge');
+  const p = fly({ t: m.t, who: 'ship' }, m.landing, auto, 620);
+  let flip = null;
+  for (let t = m.t; t < p.end; t += DT) {
+    const [a, b] = [F.shipAt(t).flaps, F.shipAt(t + DT).flaps];
+    a.forEach((v, i) => {
+      between(v, 0, 80, `flap ${i} at ${t}`);
+      assert.ok(Math.abs(b[i] - v) < 60 * DT + 1e-6, `flap ${i} jumped at ${t}`);
+    });
+    if (!flip && F.shipAt(t).pitch < 75) flip = a;
+  }
+  // nose up for the landing burn: front flaps out, rear flaps in
+  assert.ok(flip[0] < 15 && flip[1] < 15 && flip[2] > 60 && flip[3] > 60, `flip: ${flip}`);
+  F.stopFlying();
+  assert.equal(F.shipAt(300).flaps, undefined, 'the film keeps them as drawn');
 });

@@ -241,7 +241,18 @@ Append-only. Newest entries at the bottom. Never overwrite another agent's entri
 
 ---
 
-### ARS-20270101-001 — Seventeen ships joined with main, and Heliotrope's ion engines
+### ARS-20270101-001 — Flap drag in the flying mode, and flaps that move
+
+- **Agent:** Claude (cloud thread, branch `claude/project-thread-pm2can`), role: implementer/QA
+- **Date:** 2027-01-01
+- **Added (user request, for realism):** `viewer/pilot/physics.js` keeps how far each flap is folded in `s.flaps` (order of `FLAPS`). `sideArea(s)` turns that into drag area, 374 m2 folded away to 469 m2 flat, and is used by both the physics and the landing guide, so they agree. `ship.setFlaps()` in `viewer/model.js` turns the flaps drawn. The film passes none and keeps them flat, as before.
+- **Where the numbers come from:** the user's airflow files of a 2019-21 prototype gave the hull's drag coefficient (0.9). 1.2 for a flat flap is an estimate. Both are applied to the smaller flaps drawn here, not to the prototype's. Resting angles (front 41, aft 23 degrees) balance the push about the ship's centre of mass, and a test checks that.
+- **Simplified:** the flaps follow the steering; they do not cause it. Turning power is still `fins: 1`, which is inside the 0.5 to 1.1 deg/s2 per kPa these flaps could give.
+- **Changed:** `TileField.build()` returns one tile mesh for the hull and one for each flap, so the tiles turn with it. The random order is the same, so the tiles look the same.
+- **Verification:** three new pilot tests. Autopilot started at 12 moments in each of the two ship landings: 24 of 24 landed or caught, as on main. fxtest and pilottest pass. A close still of the tiles before and after differs by at most 1 in 255. The 8 yard tests fail on Node 22 for lack of `Uint8Array.fromBase64`, and pass with a stand-in for it.
+- **Not tested:** the packaged desktop app, and a person flying it.
+
+### ARS-20270101-002 — Seventeen ships joined with main, and Heliotrope's ion engines
 
 - **Agent:** Claude Code (cloud thread, branch `claude/finished-ships`), role: implementer/QA
 - **Date:** 2027-01-01
@@ -251,4 +262,5 @@ Append-only. Newest entries at the bottom. Never overwrite another agent's entri
 - **Joined by hand:** solo ships get no deluge, mist, shockwaves or pad debris; the effects menu works on them too; `desktop/start.html` replaces `menu.html` and has the Phone level, the Back gesture and the remembered full screen; `paint` and `metreUV` now come from `materials.js` and `kit.js`.
 - **Fixed:** the key-pressing autopilot of 0.9.2 put V2 and V1 in the water beside the barge, because a light ship began its landing burn too late. It is now planned as gently as V3's (`land` in `viewer/pilot/guide.js`); V3 flies as before.
 - **Trap:** additive shaders need `premultipliedAlpha: true`, or an alpha of 0 draws nothing.
-- **Verification:** 220 of 220 unit tests; `tools/fxtest.mjs`; launch and end pictures of all 17 ships in a software-drawn browser, no page errors. Ships that fly alone no longer get the big pad's thrown rocks. Not checked: a packaged Windows app, a real graphics card, real controllers.
+- **Verification:** 224 of 224 unit tests; `tools/fxtest.mjs`; the autopilot landed or was caught in 108 of 108 ship landings (six ships, twelve start moments, barge and tower); launch and end pictures of all 17 ships in a software-drawn browser, no page errors. Ships that fly alone no longer get the big pad's thrown rocks. Not checked: a packaged Windows app, a real graphics card, real controllers.
+- **Joined with PR 54 (flap drag):** its flap code moved into `vehicle/v1.js`, `v3.js` and `stack.js`. `FLAPS` is now worked out per ship from the flaps drawn (`DRAWN` in `viewer/pilot/physics.js`); V1's come out at that PR's own numbers. Ships without four flaps keep one fixed drag area.
