@@ -21,6 +21,7 @@ import { armsAt, stackingAt, ARM_TRAVEL } from './arms.js';
 import { setCatchBurn } from './fx/launchState.js';
 import { setOLMRelease } from './olm.js';
 import { createControls } from './pilot/controls.js';
+import { sharedMotion } from './input/motion.js';
 import { createPanel } from './pilot/panel.js';
 import { downKeys } from './pilot/lanes.js';
 import { pilotCam, sideCam, mirrorOf } from './pilot/camera.js';
@@ -150,8 +151,16 @@ const lerp = (a, b, u) => a + (b - a) * u;
 function flownCam(t) {
   const s = flown.stateAt(t);
   const v = s.body === 'ship' ? shipAt(t) : boosterAt(t);
-  return pilotCam(s, landingSpot(s), v.east + (s.x - v.down));
+  const c = pilotCam(s, landingSpot(s), v.east + (s.x - v.down));
+  // Full motion: turning the phone flat swings the camera round the ship
+  const sw = swungBy();
+  return sw ? { ...c, az: c.az + sw } : c;
 }
+/** The phone's tilt, where there is a window to read it in. */
+const motion = typeof window !== 'undefined' ? sharedMotion() : null;
+/** Degrees the phone has swung the flying camera; which side the camera is
+ *  on, for the keys, is judged without it (the tilt allows for it itself). */
+const swungBy = () => (flown && motion?.mode.swing ? motion.swing : 0);
 const landingSpot = (s) => {
   const p = flown.plan(s);
   return p.goal === 'land' ? p.target : null;
@@ -768,6 +777,7 @@ export function createLaunchAnim(ctx) {
   const controls = createControls({
     active: () => !!flown && hud.root?.style.display !== 'none',
     onOnce: once,
+    motion,
     onPad: ({ name, connected }) => ctx.toast?.(`${name} ${connected ? 'connected' : 'disconnected'}`,
       connected ? 'It flies once you take the controls: left stick steers, R2 / RT more power, L2 / LT less.' : 'The keyboard still flies.'),
   });
@@ -815,6 +825,7 @@ export function createLaunchAnim(ctx) {
     S.ended = false;
     wish = {};
     controls.clear();
+    motion?.recenter(); // level is however the phone is held now
     // the landing smoke starts when a landing does; the ship's comes from the film
     setCatchBurn(who === 'booster' || t < 0 ? 3000 : boosterCatch() - 11);
     hud.panel.show(true);
@@ -928,7 +939,7 @@ export function createLaunchAnim(ctx) {
       return;
     }
     if (S.auto && (c.pitch || c.side || c.throttle || wish.stage || wish.engines)) S.auto = false; // hands on: yours again
-    const m = mirrorOf(view.az);
+    const m = mirrorOf(view.az - swungBy());
     pressed = { ...c, pitch: c.pitch * m, side: -c.side * m };
     if (wish.stage || wish.engines) went = S.t;
     // the autopilot always flies with landing help
@@ -967,7 +978,7 @@ export function createLaunchAnim(ctx) {
     const r = flown.reading();
     r.deck = flown.home === 'barge';
     const { s, g } = r;
-    const m = mirrorOf(view.az);
+    const m = mirrorOf(view.az - swungBy());
     const mine = S.auto ? { ...s.press, go: s.press?.went < 0.3 } : { ...pressed, go: S.t >= went && S.t - went < 0.3 };
     // with landing help: it follows the ring high up, and low down the keys slide the rocket
     r.steadied = (S.auto || S.help) && flown.steadies(s);

@@ -37,6 +37,8 @@ import { asBuilt } from '../standing.js';
 import { BERM } from '../padworks.js';
 import { createFollow } from '../life/follow.js';
 import { createTouch } from '../input/touch.js';
+import { createTiltPad } from '../input/tiltpad.js';
+import { sharedMotion } from '../input/motion.js';
 
 // Smoothed edges sample a surface slightly outside its triangles, where a
 // highlight can come out thousands of times too bright and flood the picture.
@@ -680,11 +682,13 @@ function init() {
   installWalk();
   // phones and touch screens: a stick and buttons that press the same keys
   if (!SHOT && P.get('touch') !== '0') {
-    createTouch({
+    const touch = createTouch({
       canvas: renderer.domElement,
       force: P.get('touch') === '1',
       mode: () => (ANIM && ANIM.api.piloting ? (ANIM.api.graphicsShown() ? 'pilot' : null) : walk.on ? (walk.fly ? 'fly' : 'walk') : 'film'),
     });
+    // tilt steering: Off, Assist, Tilt, Full, beside the flying controls
+    createTiltPad({ motion: sharedMotion(), shown: () => touch.mode === 'pilot', debug: P.get('motion') === 'debug' });
   }
   if (!SHOT) {
     walkHint = document.createElement('div');
