@@ -56,7 +56,7 @@ const plume = () => ({ inv: new THREE.Matrix4(), a: v4(), b: v4(), ring: [v4(), 
 export function makeFieldUniforms(noise) {
   const c = () => ({ value: new THREE.Color() });
   return {
-    uNoise: { value: noise }, uWallDir: { value: WALL_DIR }, uBlast: { value: v4() }, uTime: { value: 0 },
+    uNoise: { value: noise }, uWallDir: { value: WALL_DIR }, uBlast: { value: v4() }, uSplash: { value: 0 }, uTime: { value: 0 },
     uCloud: { value: v4() }, uCloudB: { value: v4() }, uCloudC: { value: v4() },
     uMist: { value: v4() }, uMistB: { value: v4() }, uMistL: { value: [v4(), v4()] }, uPull: { value: v4() }, uSpray: { value: v4() },
     uVol: { value: null }, uShade: { value: null }, uVLo: { value: new THREE.Vector3() }, uVSpan: { value: new THREE.Vector3(1, 1, 1) },

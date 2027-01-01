@@ -8,6 +8,7 @@ import {
 import { dropletAt } from './fx/water.js';
 import { mistAt } from './fx/mist.js';
 import { T_DELUGE } from './fx/launchState.js';
+import { JET } from './fx/mist.js';
 
 const store = () => {
   const m = new Map();
@@ -104,6 +105,6 @@ test('water can start earlier and climb higher', () => {
   const n = { ...TUNE.water };
   assert.equal(top(n, T_DELUGE - 2), 0);
   assert(top({ ...n, start: -15 }, T_DELUGE - 2) > 0);
-  const deck = 21.5; // the jets start on the deck
+  const deck = JET.y; // the tall jets start at the foot of the deflector
   assert(top({ ...n, height: 2 }, -4) - deck > 1.5 * (top(n, -4) - deck));
 });

@@ -676,3 +676,65 @@ export function makeMaterials(rng) {
 
   return MAT;
 }
+
+/* ---------------------------------------------------------- painted steel */
+
+/** Weathered painted steel: mottling, rain streaks, scorch, a few rust runs. */
+function paintCanvas(rng, base, scorch) {
+  const S = 1024;
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d');
+  g.fillStyle = base;
+  g.fillRect(0, 0, S, S);
+  const wrap = (x, w, draw) => {
+    draw(x);
+    if (x + w > S) draw(x - S);
+  };
+  for (let i = 0; i < 500; i++) {
+    const r = 15 + rng() * 90;
+    const x = rng() * S;
+    const y = rng() * S;
+    const k = rng() < scorch ? '20,17,14' : rng() < 0.5 ? '255,248,235' : '70,60,50';
+    for (const dx of [0, -S]) {
+      for (const dy of [0, -S]) {
+        const X = x + r + dx;
+        const Y = y + r + dy;
+        const gr = g.createRadialGradient(X, Y, 0, X, Y, r);
+        gr.addColorStop(0, `rgba(${k},${0.02 + rng() * 0.05})`);
+        gr.addColorStop(1, `rgba(${k},0)`);
+        g.fillStyle = gr;
+        g.fillRect(X - r, Y - r, 2 * r, 2 * r);
+      }
+    }
+  }
+  for (let i = 0; i < 260; i++) {
+    const w = 1 + rng() * 5;
+    const h = 60 + rng() * 420;
+    const y = rng() * S;
+    const rust = rng() < 0.16;
+    const col = rust ? '112,62,30' : rng() < 0.6 ? '40,35,30' : '235,228,215';
+    wrap(rng() * S, w, (x) => {
+      const gr = g.createLinearGradient(0, y, 0, y + h);
+      gr.addColorStop(0, `rgba(${col},${rust ? 0.22 : 0.12})`);
+      gr.addColorStop(1, `rgba(${col},0)`);
+      g.fillStyle = gr;
+      g.fillRect(x, y, w, h);
+    });
+  }
+  for (let i = 0; i < 5000; i++) {
+    g.fillStyle = rng() < 0.5 ? 'rgba(20,16,12,0.10)' : 'rgba(255,250,240,0.08)';
+    g.fillRect(rng() * S, rng() * S, 1 + rng() * 2, 1 + rng() * 2);
+  }
+  return c;
+}
+
+export function paint(rng, base, { scorch = 0.25, metalness = 0.15, roughness = 0.72, bump = 0.35 } = {}) {
+  const map = new THREE.CanvasTexture(paintCanvas(rng, base, scorch));
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.anisotropy = 8;
+  const bumpMap = map.clone();
+  bumpMap.colorSpace = THREE.NoColorSpace;
+  return new THREE.MeshStandardMaterial({ map, bumpMap, bumpScale: bump, metalness, roughness, envMapIntensity: 0.7 });
+}

@@ -38,10 +38,10 @@ export const SECTIONS = [
     color('nozzle', 'Colour: at the engines', 'First metres out of the bells.'),
     color('high', 'Colour: thin air', 'Wide plume high up.'),
   ] },
-  { id: 'waves', name: 'Shockwaves', about: 'Pressure waves running outward from the exhaust, as arcs in the air and bands over smoke and ground.', items: [
+  { id: 'waves', name: 'Shockwaves', about: 'Faint pressure waves at liftoff, running sideways through the smoke and dust.', items: [
     toggle('on', 'Show shockwaves', 'Draw the pressure waves.'),
-    scale('strength', 'Strength', 'How clearly they show. Drawn stronger than a camera at normal speed would catch them; 0.3 is closer to that.', 3),
-    scale('smoke', 'On smoke and ground', 'Bright and dark bands as a wave passes over a surface.', 4),
+    scale('strength', 'Strength', 'How clearly they show. Normal is only just visible.', 3),
+    scale('smoke', 'Light in the smoke', 'How much the smoke brightens where a wave squeezes it.', 4),
     scale('mist', 'Mist behind them', 'White fog that flashes up in the low pressure behind each wave.', 4),
     scale('start', 'Ignition thumps', 'The first strong waves as the engines light.', 4),
     scale('spacing', 'Distance between them', 'Normal is about 20 m from crest to crest.', 4, 0.4),

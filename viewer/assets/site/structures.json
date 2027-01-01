@@ -40,7 +40,7 @@
     {"note": "highway screen fence, dark panels as in the photo", "kind": "screen", "h": 2.6, "pts": [[-262, -150], [-222, -150]]},
     {"note": "highway screen fence", "kind": "screen", "h": 2.6, "pts": [[-213, -150], [-112, -150]]},
     {"note": "highway wall; 15 ft high in the FAA assessment of April 2025, figure 1", "kind": "wall", "h": 4.57, "pts": [[-112, -150], [-28, -150]]},
-    {"note": "pad edge: kerb over a 1 m drop (lidar), chain-link fence (thin shadow in the photo)", "kind": "fence", "h": 2.4, "pts": [[-470, -75], [-383, 97], [-333, 42], [-234, -38], [-196, -38], [-135, -26], [-184, -5], [-184, 13], [-172, 28], [-124, 46], [-73, 38], [-53, 56], [-65, 64], [-38, 67], [-18, 57], [31, 10], [41, -22], [43, -50]]}
+    {"note": "pad edge: kerb over a 1 m drop (lidar), chain-link fence (thin shadow in the photo); taken round the mouth of the flame trench", "kind": "fence", "h": 2.4, "pts": [[-470, -75], [-383, 97], [-333, 42], [-234, -38], [-196, -38], [-135, -26], [-184, -5], [-184, 13], [-172, 28], [-124, 46], [-73, 38], [-53, 56], [-65, 64], [-38, 67], [-18, 57], [13, 53], [48, 26], [41, -22], [43, -50]]}
   ],
   "starhopper": {"x": -353.6, "z": -198.8, "note": "domed vehicle on the lot across the highway in the 2025 photo; matched by shape"},
   "campus": [
