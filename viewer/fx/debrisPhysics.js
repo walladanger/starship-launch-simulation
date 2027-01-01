@@ -106,8 +106,8 @@ function crates(boxes) {
  *  stops for it: step(ms) works for that long and says whether it is finished
  *  (no ms: all of it), set() is the result so far.
  *  ground(x, z): height of the ground; boxes: solid things; climb(t): metres the
- *  rocket has risen; amount and force: 1 = normal. */
-export function throwDebris({ ground, boxes = [], climb, amount = 1, force = 1, seed = 4127 }) {
+ *  rocket has risen; amount, small (the gravel) and force: 1 = normal. */
+export function throwDebris({ ground, boxes = [], climb, amount = 1, small = amount, force = 1, seed = 4127 }) {
   const near = crates(boxes);
   const puffs = [];
   const gas = [0, 0, 0];
@@ -369,7 +369,7 @@ export function throwDebris({ ground, boxes = [], climb, amount = 1, force = 1, 
   const sets = {};
   const queue = ['slab', 'rock', 'gravel'].map((kind) => {
     sets[kind] = { count: 0, half: [], start: [0], rows: new Float32Array(1 << 16) };
-    return { kind, i: 0, n: Math.round(KINDS[kind].n * amount) };
+    return { kind, i: 0, n: Math.round(KINDS[kind].n * (kind === 'gravel' ? small : amount)) };
   });
   const add = (S, p) => {
     const at = S.start[S.count] * ROW;

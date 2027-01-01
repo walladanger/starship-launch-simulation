@@ -24,3 +24,7 @@ test('touch buttons press the keys the pilot and walk controls listen for', asyn
   }
   for (const m of ['walk', 'fly']) assert.ok(LAYOUTS[m].some((b) => b.key === 'Escape'), `${m} has a way out`);
 });
+
+test('the film shows the touch layer for the Note button only', () => {
+  assert.ok(LAYOUTS.film && LAYOUTS.film.length === 0);
+});

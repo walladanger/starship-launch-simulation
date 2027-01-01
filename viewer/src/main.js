@@ -523,7 +523,7 @@ function init() {
 
   // launch-cycle animation: deterministic seek(t), webcast HUD, auto camera
   if (P.get('anim') === '1') {
-    // camera shake: pad-view rumble at liftoff and at the catch — pure
+    // camera shake, off unless asked for in the effects menu: rumble at liftoff and at the catch — pure
     // deterministic sines of t, so recorded frames stay reproducible.
     // ?shakerate=0.35 for 24 pictures a second: at full speed (up to 12 a second)
     // they would catch it at opposite ends each time, which looks like flicker
@@ -680,7 +680,7 @@ function init() {
     createTouch({
       canvas: renderer.domElement,
       force: P.get('touch') === '1',
-      mode: () => (ANIM && ANIM.api.piloting ? (ANIM.api.graphicsShown() ? 'pilot' : null) : walk.on ? (walk.fly ? 'fly' : 'walk') : null),
+      mode: () => (ANIM && ANIM.api.piloting ? (ANIM.api.graphicsShown() ? 'pilot' : null) : walk.on ? (walk.fly ? 'fly' : 'walk') : 'film'),
     });
   }
   if (!SHOT) {
@@ -845,13 +845,13 @@ function init() {
         hot = T.length ? [T[0], Math.min(T[0] + 25, T[T.length - 1])] : [];
       }
       const down = showTimeOf(FLIGHT.touchdown);
-      return { flame: [-3.5, 22], waves: [-3.5, 12], sound: [-10, 30], smoke: [-4, 40], fog: [TUNE.fog.start, -4], water: [TUNE.water.start - 0.5, 6], debris: [-3.2, 16],
+      return { flame: [-3.5, 22], waves: [-3.5, 12], sound: [-10, 30], smoke: [-4, 40], fog: [TUNE.fog.start, -4], water: [TUNE.water.start - 0.5, 6], debris: [-3.2, 16], rubble: [-3.2, 16],
         entry: hot.length ? hot : null, sea: landing === 'barge' ? [down - 12, down + 4] : null, sky: [-3, 14] };
     };
     if (ANIM) window.BRAIN.sound = SOUND = createSound(ANIM.api);
     EFFECTS = createEffectsPanel({
       anim: ANIM && ANIM.api,
-      only: ANIM ? ['flame', 'waves', 'smoke', 'fog', 'water', 'debris', 'entry', 'sea', 'sky', 'life', 'sound', 'perf'] : ['sky', 'life', 'perf'],
+      only: ANIM ? ['rubble', 'flame', 'waves', 'smoke', 'fog', 'water', 'debris', 'entry', 'sea', 'sky', 'life', 'sound', 'perf'] : ['sky', 'life', 'perf'],
       moments,
       auto: (path) => {
         const id = path.split('.')[1];
