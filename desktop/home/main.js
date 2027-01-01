@@ -188,6 +188,20 @@ function missions() {
     h('ol.flights.log', {}, log.map((m) => flightRow(m, h('button.link', { onclick: () => go(`ship/${m.ship.id}`) }, m.ship.name)))));
 }
 
+// the loading animation's look (viewer/loader/loader.js reads the same key)
+const LOOK_KEY = 'starship.loader.look';
+const LOOKS = [['orbit', 'Orbit', 'A ship trails light round the planet.'], ['liftoff', 'Liftoff', 'The rocket lifts off its pad and climbs.']];
+function loaderLook() {
+  const now = store.get(LOOK_KEY, 'orbit') === 'liftoff' ? 'liftoff' : 'orbit';
+  const about = h('p.about', {}, LOOKS.find(([v]) => v === now)[2]);
+  const radios = LOOKS.map(([v, name, text]) => h('label', {}, h('input', { type: 'radio', name: 'loaderLook', value: v, checked: v === now,
+    onchange: () => { store.set(LOOK_KEY, v); about.textContent = text; } }), name));
+  // shows the intro as it will look next time; a tap or key ends it early
+  const preview = h('button.more', { id: 'loaderPreview', onclick: () => { window.StarshipLoader?.show({ intro: true, label: '' }); window.StarshipLoader?.hide(); } },
+    'Preview', h('span', {}, 'Plays the intro once'));
+  return [h('fieldset', {}, h('legend', {}, 'Loading animation'), radios), about, preview];
+}
+
 const QUALITY = { phone: 'Lightest. For phones, tablets and weak graphics.', performance: 'Fast. Softer smoke and clouds.', high: 'Sharp. Smoke softens a little if frames run slow.', ultra: 'Smoke as sharp as rendered video. Needs a strong card.' };
 function settings() {
   const about = h('p.about', {});
@@ -203,6 +217,7 @@ function settings() {
   return h('section.narrow', {}, h('h2', {}, 'Settings'),
     h('fieldset', {}, h('legend', {}, 'Picture quality'), radios.map((r, i) => h('label', {}, r, LEVELS[i].name))), about,
     h('label.field', {}, 'Sky', sky),
+    loaderLook(),
     h('button.more', { id: 'toSmoke', onclick: () => go('smoke') }, 'Smoke simulation', h('span', {}, 'Spread, density, particle size, energy, cost')),
     full,
     check('starship.fps', '1', 'Show the frame rate', 'F3 switches it during a scene.'),
