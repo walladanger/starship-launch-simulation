@@ -25,7 +25,7 @@ export function pairedAt(booster, ship) {
 /** Camera that keeps one vehicle whole in frame, for the picture the film
  * camera is not on. `v` is { east, alt, pitch }; `full` stands further back, for
  * a full-screen picture with the graphics over its lower third. */
-export function chaseCam(kind, v, t, full = false) {
+export function chaseCam(kind, v, t, full = false, tall = 1) {
   const drift = 6 * Math.sin(t * 0.07);
   const pr = v.pitch * D2R;
   const low = 1 - smooth((v.alt - 400) / 5000);
@@ -42,6 +42,8 @@ export function chaseCam(kind, v, t, full = false) {
     cam = { az: lerp(42 + drift, 140, low), el: lerp(lerp(8, 18, high), 5, low), dist: lerp(235, 270, low) };
   }
   if (full) cam.dist *= 1.7;
+  cam.dist *= tall;
+  half *= tall;
   return {
     ...cam,
     fov: 30,

@@ -13,12 +13,14 @@
  * gives the speeds and heights on the Flight 15 chart (pilot.test.mjs checks
  * it). Masses and turning power are estimates.
  */
+import { limitsFor, gAt, ION } from '../ships/ions.js';
+
 const D2R = Math.PI / 180;
 export const G0 = 9.80665;
 export const EARTH_R = 6371000;
 const MU = 3.986e14;
 const SPIN = 405; // m/s the ground itself moves along the launch heading
-const FRONT = Math.PI * 4.5 * 4.5; // m2 seen from the end
+let FRONT = Math.PI * 4.5 * 4.5; // m2 seen from the end
 
 const clamp = (v, a = 0, b = 1) => Math.min(Math.max(v, a), b);
 const lerp = (a, b, u) => a + (b - a) * u;
@@ -39,15 +41,43 @@ export const BODY = {
  * flaps together push on the centre of mass. nose: 1 in front of it, -1 behind.
  * turn: which two, corner to corner, work together to swing the nose sideways.
  * From an airflow study of a 2019-21 prototype (drag coefficient 0.9 for the
- * hull; 1.2 for a flat flap is an estimate), on the areas of the ship drawn
- * here. They can give 0.5 to 1.1 deg/s2 per kPa, hence `fins: 1` above. */
-export const FLAPS = [
-  { name: 'FlapFwdA', drag: 17.4, y: 39.6, trim: 41, nose: 1, turn: 1 },
-  { name: 'FlapFwdB', drag: 17.4, y: 39.6, trim: 41, nose: 1, turn: -1 },
-  { name: 'FlapAftA', drag: 30.1, y: 6.4, trim: 23, nose: -1, turn: -1 },
-  { name: 'FlapAftB', drag: 30.1, y: 6.4, trim: 23, nose: -1, turn: 1 },
-];
-export const HULL_PUSH = 23.2; // where the air pushes on the hull alone, metres from the base
+ * hull; 1.2 for a flat flap is an estimate), on the areas of the ship drawn.
+ * V1's can give 0.5 to 1.1 deg/s2 per kPa, hence `fins: 1` above. */
+/* Flaps as vehicle/ draws them, by `look`: [chord, length, taper at the low and
+ * the high end, height of the hinge's middle from the base, or from the tip if
+ * negative, degrees the hinge is set back from the widest part of the hull]. */
+const DRAWN = {
+  v1: { aft: [7.6, 4.1, 0.25, 2.7, 6.4, 0], fwd: [5.6, 3.3, 0.3, 2.1, 39.6, 0] },
+  v3: { aft: [11.4, 3.8, 0.05, 5, 6.7, 0], fwd: [6.4, 3.5, -0.1, 4.2, -6.8, 24] },
+  proto: { aft: [8.4, 3.9, 0.1, 3.6, 5.4, 0], fwd: [5.4, 3.1, 0.2, 2.6, -10.7, 0] },
+  s2019: { aft: [13, 4.6, 0.1, 7.5, 7.2, 0], fwd: [7, 3.4, 0.1, 4.6, 41.2, 0] },
+};
+DRAWN.v2 = DRAWN.v3;
+DRAWN.big = DRAWN.v3; // twice the size
+/** Flaps of a ship; none for the looks that have no four flaps. */
+function flapsOf(look, length, dia, side) {
+  const d = DRAWN[look];
+  if (!d) return [];
+  const k = dia / 9;
+  const one = ([chord, len, low, high, y, back]) => ({
+    drag: 1.2 * (chord - (low + high) / 2) * len * k * k * Math.cos(back * D2R) ** 2,
+    y: y < 0 ? length + y * k : y * k,
+  });
+  const [aft, fwd] = [one(d.aft), one(d.fwd)];
+  const cg = (22 / 50) * length;
+  const front = 41;
+  // the rear pair balances the hull and the front pair about the centre of mass
+  const hold = (side * (HULL_PUSH * length - cg)) / 2 + fwd.drag * Math.cos(front * D2R) ** 2 * (fwd.y - cg);
+  const rear = Math.acos(Math.sqrt(clamp(hold / (aft.drag * (cg - aft.y))))) / D2R;
+  return [
+    { name: 'FlapFwdA', ...fwd, trim: front, nose: 1, turn: 1 },
+    { name: 'FlapFwdB', ...fwd, trim: front, nose: 1, turn: -1 },
+    { name: 'FlapAftA', ...aft, trim: rear, nose: -1, turn: -1 },
+    { name: 'FlapAftB', ...aft, trim: rear, nose: -1, turn: 1 },
+  ];
+}
+export const HULL_PUSH = 23.2 / 50; // where the air pushes on the hull alone, share of its length
+export let FLAPS = flapsOf('v1', BODY.ship.length, 9, BODY.ship.side);
 const FOLDED = 80; // as far as they fold
 const FLAP_SPEED = 60; // deg/s
 /** Area times drag coefficient seen from the side, with the flaps as they are. */
@@ -58,11 +88,41 @@ export function sideArea(s) {
 
 export const BOOSTER = { dry: 280e3, prop: 3650e3 };
 export const SHIP = { dry: 165e3, prop: 1600e3 };
-export const STACK_GAP = 71; // the ship's base above the booster's
-const SEA_ENGINE = { sl: 2.25e6, vac: 2.45e6, flow: 2.45e6 / (350 * G0) };
+export let STACK_GAP = 71; // the ship's base above the booster's
+/** Fly another vehicle: stages as in ships/catalogue.js. */
+export function fitBodies({ look, booster, ship, dia, push: each = SEA_NOW }) {
+  if (booster) Object.assign(BOOSTER, { dry: booster.dry, prop: booster.prop });
+  Object.assign(SHIP, { dry: ship.dry, prop: ship.prop });
+  STACK_GAP = booster?.height || 0;
+  BODY.booster.length = booster?.height || ship.height; // unused by a ship that flies alone
+  BODY.ship.length = ship.height;
+  BODY.stack.length = STACK_GAP + ship.height;
+  for (const [k, cg, area] of [['booster', 32 / 71, 420 / 639], ['ship', 22 / 50, (DRAWN[look] ? 374 : 400) / 450], ['stack', 45 / 121, 900 / 1089]]) {
+    BODY[k].cg = cg * BODY[k].length;
+    BODY[k].side = area * BODY[k].length * dia;
+  }
+  FLAPS = flapsOf(look, ship.height, dia, BODY.ship.side);
+  FRONT = (Math.PI * dia * dia) / 4;
+  // a ship with a jet of its own instead of rocket engines
+  const { jet } = ship;
+  ION_SHIP = !!ship.ions;
+  SEA_ENGINE = jet ? { sl: jet.thrust, vac: jet.thrust, flow: jet.thrust / jet.ve } : RAPTOR;
+  LOWEST = jet ? 0.08 : 0.4;
+  push = jet ? 1 : each / SEA_NOW;
+  const of = (stage, kind) => stage.engines.filter((r) => (r[3] === 'vac') === (kind === 'vac')).map((r) => r[0]);
+  RINGS = { booster: booster ? of(booster, 'sea') : [3, 10, 20], sea: of(ship, 'sea'), vac: sum(of(ship, 'vac')) };
+  // engines a ship may land on: three, or more if it takes more to stop it
+  RINGS.land = jet ? 1 : Math.max(3, Math.ceil((2.2 * G0 * (ship.dry + 0.055 * ship.prop)) / each));
+}
+const SEA_NOW = 2.25e6;
+let ION_SHIP = false; // pushes itself sideways and round with small engines all over the hull
+let push = 1; // thrust of one engine against the Raptor below
+let RINGS = { booster: [3, 10, 20], sea: [3], vac: 3, land: 3 };
+const RAPTOR = { sl: 2.25e6, vac: 2.45e6, flow: 2.45e6 / (350 * G0) };
+let SEA_ENGINE = RAPTOR;
 const VAC_ENGINE = { sl: 1.6e6, vac: 2.75e6, flow: 2.75e6 / (380 * G0) };
 const PUSH_LIMIT = { stack: 2.15, ship: 3 }; // g; the engines ease off as the tanks empty
-const LOWEST = 0.4; // an engine cannot run below this
+let LOWEST = 0.4; // an engine cannot run below this
 const GIMBAL = 9 * D2R;
 
 export const airDensity = (y) => 1.225 * Math.exp(-Math.max(y, 0) / 7600);
@@ -74,23 +134,33 @@ export function massOf(s) {
   return s.body === 'stack' ? ship + booster : s.body === 'ship' ? ship : booster;
 }
 
+const sum = (list) => list.reduce((n, c) => n + c, 0);
+/** Lit share of each ring with n engines burning, from the middle outwards. */
+const filled = (rings, n) => rings.map((c, k) => clamp((n - sum(rings.slice(0, k))) / c));
+
 /** Which engines burn, and how hard, for a throttle lever at 0..1.
  *  The lever covers everything from one or three engines at their lowest to all
  *  of them, and the engine count follows it.
  *  { lit: share of each ring, thr, n, sea, vac: engines of each kind } */
 export function enginesFor(body, lever, y) {
-  if (body === 'stack') return { lit: [1, 1, 1], thr: lerp(LOWEST, 1, clamp(lever)), sea: 33, vac: 0, n: 33 };
+  const { booster, sea, vac } = RINGS;
+  const all = sum(booster);
+  if (body === 'stack') return { lit: booster.map(() => 1), thr: lerp(LOWEST, 1, clamp(lever)), sea: all, vac: 0, n: all };
   if (body === 'ship') {
-    if (y > 40000) return { lit: [1, 1], thr: lerp(LOWEST, 1, clamp(lever)), sea: 3, vac: 3, n: 6 };
-    const want = LOWEST * (3 / LOWEST) ** clamp(lever);
-    const n = want <= 1 ? 1 : want <= 2 ? 2 : 3;
-    return { lit: [n / 3, 0], thr: clamp(want / n, LOWEST, 1), sea: n, vac: 0, n };
+    const most = sum(sea);
+    if (y > 40000) return { lit: vac ? [...sea.map(() => 1), 1] : sea.map(() => 1), thr: lerp(LOWEST, 1, clamp(lever)), sea: most, vac, n: most + vac };
+    const want = LOWEST * (Math.min(most, RINGS.land) / LOWEST) ** clamp(lever);
+    const n = Math.max(Math.ceil(want - 1e-9), 1);
+    return { lit: vac ? [...filled(sea, n), 0] : filled(sea, n), thr: clamp(want / n, LOWEST, 1), sea: n, vac: 0, n };
   }
-  const most = y > 40000 ? 33 : 13;
-  const low = 3 * LOWEST;
+  // three, twice as many until the middle ring burns, a few more, all that steer, or everything
+  const [a, b] = booster;
+  const most = y > 40000 ? all : a + b;
+  const steps = [3, 6, 12].filter((k) => k < a).concat(a, a + Math.round(0.2 * b), a + b);
+  const low = Math.min(a, 3) * LOWEST;
   const want = low * (most / low) ** clamp(lever);
-  const n = want <= 3 ? 3 : want <= 5 ? 5 : want <= 13 ? 13 : 33;
-  return { lit: [1, n === 3 ? 0 : n === 5 ? 0.2 : 1, n === 33 ? 1 : 0], thr: clamp(want / n, LOWEST, 1), sea: n, vac: 0, n };
+  const n = steps.find((k) => want <= k) ?? all;
+  return { lit: filled(booster, n), thr: clamp(want / n, LOWEST, 1), sea: n, vac: 0, n };
 }
 
 /** The engines of a vehicle in flight: as above, eased off to spare the hull. */
@@ -114,7 +184,7 @@ export function leverFor(body, thrust, y) {
 }
 export function thrustOf(e, y) {
   const air = airShare(y);
-  return e.thr * (e.sea * lerp(SEA_ENGINE.vac, SEA_ENGINE.sl, air) + e.vac * lerp(VAC_ENGINE.vac, VAC_ENGINE.sl, air));
+  return push * e.thr * (e.sea * lerp(SEA_ENGINE.vac, SEA_ENGINE.sl, air) + e.vac * lerp(VAC_ENGINE.vac, VAC_ENGINE.sl, air));
 }
 
 /** Direction of the nose. */
@@ -165,7 +235,7 @@ export function turnPower(s) {
   let a = b.rcs + (b.fins * airOn(s).q) / 1000;
   if (s.lit) {
     const e = enginesOf(s);
-    const steering = thrustOf({ ...e, sea: Math.min(e.sea, 13), vac: 0 }, s.y);
+    const steering = thrustOf({ ...e, sea: Math.min(e.sea, s.body === 'ship' ? e.sea : RINGS.booster[0] + RINGS.booster[1]), vac: 0 }, s.y);
     a += (steering * Math.sin(GIMBAL) * b.cg) / ((massOf(s) * b.length ** 2) / 12) / D2R;
   }
   return Math.min(a, 60);
@@ -192,15 +262,17 @@ function moveFlaps(n, s, dt) {
 }
 
 /** command: { pitch, side } wanted turn rates as -1..1 of the fastest, or
- *  { aim: [pitch, side] } to go to an attitude; lever 0..1; lit. */
+ *  { aim: [pitch, side] } to go to an attitude; lever 0..1; lit. A ship with ion
+ *  engines also takes slide: [right, away] -1..1, and empty: nobody aboard. */
 export function step(s, cmd, dt) {
   const n = { ...s, t: s.t + dt, lever: clamp(cmd.lever ?? s.lever), lit: cmd.lit ?? s.lit };
   const tank = s.body === 'ship' ? 'shipTank' : 'boosterTank';
   if (n[tank] <= 0) n.lit = false;
 
   // attitude: turn as fast as asked, as soon as the engines or thrusters allow
-  const power = turnPower(n);
-  const most = BODY[s.body].turn;
+  const ions = ION_SHIP && s.body === 'ship' ? limitsFor(massOf(s), { crew: !cmd.empty }) : null;
+  const power = ions ? Math.max(ions.turn / D2R, turnPower(n)) : turnPower(n);
+  const most = ions && cmd.empty ? 150 : BODY[s.body].turn;
   const turn = (angle, rate, want, aim) => {
     let goal = want * most;
     if (aim != null) {
@@ -230,16 +302,28 @@ export function step(s, cmd, dt) {
   const ax = (F * nose[0] + air.force[0]) / m - (u * s.vy) / r;
   const ay = (F * nose[1] + air.force[1]) / m - MU / (r * r) + (u * u) / r;
   const az = (F * nose[2] + air.force[2]) / m;
-  n.vx = s.vx + ax * dt;
-  n.vy = s.vy + ay * dt;
-  n.vz = s.vz + az * dt;
+  let slip = [0, 0, 0];
+  if (ions) {
+    // across the hull: right in the launch plane, and south
+    const [sp, cp, sq, cq] = [Math.sin(n.pitch * D2R), Math.cos(n.pitch * D2R), Math.sin(n.side * D2R), Math.cos(n.side * D2R)];
+    const ease = Math.min(dt / 0.1, 1); // the engines take a moment
+    const was = s.ions || [0, 0, 0, 0];
+    const want = [...(cmd.slide || [0, 0]).map((v) => v * ions.push), ((n.wp - s.wp) / dt) * D2R, ((n.ws - s.ws) / dt) * D2R];
+    n.ions = was.map((v, i) => v + (want[i] - v) * ease);
+    const [a, b] = n.ions;
+    slip = [a * cp - b * sp * sq, -a * sp - b * cp * sq, b * cq];
+  }
+  n.vx = s.vx + (ax + slip[0]) * dt;
+  n.vy = s.vy + (ay + slip[1]) * dt;
+  n.vz = s.vz + (az + slip[2]) * dt;
   n.x = s.x + ((s.vx + n.vx) / 2) * dt * (EARTH_R / r);
   n.y = s.y + ((s.vy + n.vy) / 2) * dt;
   n.z = s.z + ((s.vz + n.vz) / 2) * dt;
   n.q = air.q;
   n.load = air.load;
   n.gforce = Math.hypot(F * nose[0] + air.force[0], F * nose[1] + air.force[1], F * nose[2] + air.force[2]) / m / G0;
-  const flow = n.spool * e.thr * (e.sea * SEA_ENGINE.flow + e.vac * VAC_ENGINE.flow);
+  if (ions) n.cabin = Math.hypot(n.gforce, gAt(ION.cabin, { push: [n.ions[0], n.ions[1]], turn: [n.ions[3], -n.ions[2]], rate: Math.hypot(n.wp, n.ws) * D2R }));
+  const flow = push * n.spool * e.thr * (e.sea * SEA_ENGINE.flow + e.vac * VAC_ENGINE.flow);
   n[tank] = Math.max(n[tank] - (flow * dt) / (s.body === 'ship' ? SHIP.prop : BOOSTER.prop), 0);
   return n;
 }

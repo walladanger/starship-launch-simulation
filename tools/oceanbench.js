@@ -10,7 +10,8 @@ import { makeSkyTexture, makeSkyDome, SUN } from '../viewer/sky.js';
 import { createOcean } from '../viewer/ocean/index.js';
 import { FLIGHT, shipAt, showTimeOf } from '../viewer/flight.js';
 import { makeMaterials } from '../viewer/materials.js';
-import { buildShip } from '../viewer/model.js';
+import { buildVehicle } from '../viewer/vehicle/stack.js';
+import { SHIP } from '../viewer/ships/active.js';
 import { makeSkin } from '../viewer/vehicle/skin.js';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true, preserveDrawingBuffer: true });
@@ -44,7 +45,7 @@ comp.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.2
 comp.addPass(new OutputPass());
 const sea = createOcean({ renderer, scene, sunDir, rng: mulberry32(5), shipAt, touchdown: showTimeOf(FLIGHT.touchdown) });
 const rng = mulberry32(4);
-const ship = buildShip({ ...makeMaterials(mulberry32(3)), ...makeSkin(rng) }, rng).group;
+const ship = buildVehicle({ ...makeMaterials(mulberry32(3)), ...makeSkin(rng) }, rng, SHIP).ship.group;
 scene.add(ship);
 window.sea = sea; window.THREE = THREE; window.scene = scene;
 window.shot = (o) => {

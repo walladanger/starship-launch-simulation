@@ -14,7 +14,7 @@
  */
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
-import { ageOf, stepAt, boxAt, cloudOf, sourceAt, patternsAt, keptAges, jetSpeed, VOLUME } from './gasPhysics.js';
+import { ageOf, stepAt, boxAt, cloudOf, sourceAt, patternsAt, keptAges, jetSpeed, VOLUME, THRUST } from './gasPhysics.js';
 import { WALL_DIR } from './launchState.js';
 import * as S from './gasShaders.js';
 
@@ -53,7 +53,10 @@ export const gasUniforms = () => ({
 });
 
 export class Gas {
-  constructor(renderer, field) {
+  /** most: full thrust of the stage that lifts off, N; solo: it has no booster. */
+  constructor(renderer, field, { most = THRUST, solo = false } = {}) {
+    this.solo = solo;
+    this.scale = Math.sqrt(most / THRUST);
     this.r = renderer;
     this.field = field;
     this.size = null;
@@ -63,7 +66,7 @@ export class Gas {
     this.behind = false;
     const u = this.u = {
       uN: v4(), uLo: v3(), uSpan: v3(), uLo0: v3(), uSpan0: v3(), uLo1: v3(), uSpan1: v3(), uDt: { value: 0.05 },
-      tHigh: tx(), uHigh: { value: MAP_HALF }, uWind: v4(),
+      tHigh: tx(), uHigh: { value: new THREE.Vector3(MAP_HALF, 0, 0) }, uWind: v4(),
       uNoise: field.uNoise, uTime: { value: 0 }, uWallDir: { value: WALL_DIR },
       uSrc: v4(), uSrcB: v4(), uSrcC: v4(),
       tV: tx(), tD: tx(), tC: tx(), tA: tx(), tB: tx(), tP: tx(), tCoarse: tx(), tD0: tx(), tA0: tx(), tB0: tx(), tD1: tx(), tA1: tx(), tB1: tx(),
@@ -91,25 +94,36 @@ export class Gas {
   }
 
   /** ground(x, z): height; boxes [x0 y0 z0 x1 y1 z1]: solid things. */
-  land({ ground, boxes, climb }) {
-    this.climb = climb;
+  land({ ground, boxes }) {
+    this.world = { ground, boxes };
+    this.mapped = null;
+    this.restart();
+  }
+
+  /** Heights of the ground and of what stands on it, round the place where it blows. */
+  survey([cx, cz]) {
+    if (!this.world || (this.mapped && Math.hypot(this.mapped[0] - cx, this.mapped[1] - cz) < 150)) return;
+    this.mapped = [cx, cz];
+    this.u.uHigh.value.set(MAP_HALF, cx, cz);
+    const { ground, boxes } = this.world;
     const d = this.high.image.data;
     const C = (2 * MAP_HALF) / MAP;
     for (let j = 0; j < MAP; j++) for (let i = 0; i < MAP; i++) {
-      d[(j * MAP + i) * 2] = Math.max(ground((i + 0.5) * C - MAP_HALF, (j + 0.5) * C - MAP_HALF), 0);
+      const k = (j * MAP + i) * 2;
+      d[k] = Math.max(ground(cx + (i + 0.5) * C - MAP_HALF, cz + (j + 0.5) * C - MAP_HALF), 0);
+      d[k + 1] = 0;
     }
     const cell = (x) => Math.min(Math.max(Math.floor((x + MAP_HALF) / C), 0), MAP - 1);
     for (const [x0, y0, z0, x1, y1, z1] of boxes) {
       if (y1 < 1.5 || Math.hypot((x0 + x1) / 2, (z0 + z1) / 2) < 16) continue; // the mount itself is the trench's business
-      if (x1 < -MAP_HALF || x0 > MAP_HALF || z1 < -MAP_HALF || z0 > MAP_HALF) continue;
+      if (x1 < cx - MAP_HALF || x0 > cx + MAP_HALF || z1 < cz - MAP_HALF || z0 > cz + MAP_HALF) continue;
       const open = y1 > 60 || y0 > 6; // towers and bridges: steelwork that gas blows through
-      for (let j = cell(z0); j <= cell(z1); j++) for (let i = cell(x0); i <= cell(x1); i++) {
+      for (let j = cell(z0 - cz); j <= cell(z1 - cz); j++) for (let i = cell(x0 - cx); i <= cell(x1 - cx); i++) {
         const k = (j * MAP + i) * 2 + (open ? 1 : 0);
         d[k] = Math.max(d[k], y1);
       }
     }
     this.high.needsUpdate = true;
-    this.restart();
   }
 
   /** Grid size by name; frees and makes the pictures the state is kept in. */
@@ -159,7 +173,7 @@ export class Gas {
   }
 
   box(age, how) {
-    return boxAt(age, { id: this.cloud.id, x: this.home[0], z: this.home[1], wind: how.wind, room: 0.55 + 0.45 * Math.max(how.spread, how.energy) });
+    return boxAt(age, { id: this.cloud.id, x: this.home[0], z: this.home[1], wind: how.wind, size: this.scale, room: 0.55 + 0.45 * Math.max(how.spread, how.energy) });
   }
 
   settle(box, to = '') {
@@ -173,7 +187,7 @@ export class Gas {
     const { rate } = how;
     const a0 = ageOf(this.n, rate), a1 = ageOf(this.n + 1, rate);
     const t = this.cloud.from + (a0 + a1) / 2;
-    const src = sourceAt(t, boosterAt(t), { ground: this.stand, id: this.cloud.id });
+    const src = sourceAt(t, boosterAt(t), { ground: this.stand, id: this.cloud.id, solo: this.solo });
     const E = Math.sqrt(how.energy);
     const s = this.n & 1, d = 1 - s; // which of each pair holds the present state
     u.uTime.value = a0;
@@ -264,7 +278,8 @@ export class Gas {
       this.cloud = cloud;
       const b = boosterAt(cloud.id === 'catch' ? cloud.from + 8 : cloud.from);
       this.home = [b.x || 0, b.z || 0];
-      if (cloud.id === 'launch' || this.stand === undefined) this.stand = boosterAt(-8).alt;
+      this.stand = boosterAt(-8).alt;
+      this.survey(this.home);
     }
     if (this.kept.length !== how.keep) { this.drop(); this.kept = keptAges(how.keep).map((age) => ({ age, n: -1 })); }
     const { rate } = how;

@@ -8,7 +8,7 @@ import { TUNE, SECTIONS, TABS } from './fx/tuning.js';
 import { T_CATCH_BURN, T_IGNITION } from './fx/launchState.js';
 import { boosterAt } from './flight.js';
 
-const at = (t) => { const v = boosterAt(t); return { alt: v.alt, thr: v.thr, lit: v.lit, x: v.east, z: v.z || 0 }; };
+const at = (t) => { const v = boosterAt(t); return { alt: v.alt, thrust: v.thr * 2.25e6 * v.lit.reduce((n, l, k) => n + l * [3, 10, 20][k], 0), x: v.east, z: v.z || 0 }; };
 const stand = at(-8).alt;
 
 test('gas let in follows from the thrust', () => {

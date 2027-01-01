@@ -236,7 +236,7 @@ test('the ship falls at the speed its flaps allow', () => {
 test('belly first, the air pushes on the centre of mass with the flaps at rest', () => {
   const { cg, side } = BODY.ship;
   const push = FLAPS.map((f) => f.drag * Math.cos((f.trim * Math.PI) / 180) ** 2);
-  const turn = push.reduce((a, p, i) => a + p * (FLAPS[i].y - cg), side * (HULL_PUSH - cg));
+  const turn = push.reduce((a, p, i) => a + p * (FLAPS[i].y - cg), side * (HULL_PUSH * BODY.ship.length - cg));
   between(turn / (side + push.reduce((a, p) => a + p, 0)), -0.1, 0.1, 'metres off the centre of mass');
 });
 

@@ -40,6 +40,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - suite: home
+            parts: all
           - suite: smoke
             parts: all
           - suite: notes

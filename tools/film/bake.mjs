@@ -14,7 +14,7 @@ const SHAKE = 'shakerate=0.35'; // slow enough for 24 pictures a second
 const film = async (v) => { await v.go; await v.ready(); await v.page.evaluate(() => { BRAIN.anim.play(); BRAIN.anim.pause(); BRAIN.anim.showGraphics(false); }); };
 
 export async function exportScene(html, file, { software }) {
-  const v = await openViewer(html, 'export=glb', { width: 320, height: 240, software });
+  const v = await openViewer(html, 'export=glb&ship=v1', { width: 320, height: 240, software });
   try {
     const saved = await v.page.waitForEvent('download', { timeout: 600000 });
     await saved.saveAs(`${file}.part`);

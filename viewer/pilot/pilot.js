@@ -7,7 +7,7 @@
  *   p.advance(t, controls)          // fly on to show time t
  *   p.rewind(seconds)
  */
-import { BODY, step, separate, enginesOf, baseOf, fromBase, massOf, lowPoint, fallsAt, STACK_GAP } from './physics.js';
+import { BODY, FLAPS, step, separate, enginesOf, baseOf, fromBase, massOf, lowPoint, fallsAt, STACK_GAP } from './physics.js';
 import { guide, ORBIT } from './guide.js';
 import { press, follow, THROTTLE } from './keys.js';
 
@@ -27,15 +27,19 @@ export const MISSIONS = [
   { id: 'arms', name: 'Fly the ship into the arms', t: 678, landing: 'tower', goal: 'Flip the ship upright and stop it between the arms.' },
 ];
 
+/** The same for a vehicle that uses a stand instead of the tower. */
+export const STAND_MISSIONS = MISSIONS.filter((m) => m.id !== 'arms').map((m) => (m.id !== 'catch' ? m : { ...m, name: 'Fly the booster back to its stand', goal: 'Bring the booster down on the stand it left from.' }));
+
 /** Limits for a good landing: metres off to the side, m/s, degrees. */
 export const LIMITS = { catch: { off: 4.5, fall: 4.5, drift: 3, lean: 6 }, deck: { fall: 7, drift: 4, lean: 9 } };
 
 /** show: the flight as the film has it, { boosterAt, shipAt, clockAt, FLIGHT,
  *  STACK, deck }. from: { t, keep: vehicle to stay with after separation }. */
-export function takeOver(show, { t: t0, keep = 'ship', who = null, home = 'barge' }) {
-  const { FLIGHT } = show;
+export function takeOver(show, { t: t0, keep = 'ship', who = null, home = 'barge', goal = null }) {
+  const { FLIGHT, solo = null } = show; // solo: the plan of a ship that flies alone
   const clock0 = show.clockAt(t0);
-  const apart = clock0 >= FLIGHT.separation;
+  const apart = !!solo || clock0 >= FLIGHT.separation;
+  const aim = solo && (goal || solo.pilot.goalAt(clock0));
   const body = apart ? who || 'ship' : 'stack';
   const at = body === 'ship' ? show.shipAt : show.boosterAt;
 
@@ -43,27 +47,33 @@ export function takeOver(show, { t: t0, keep = 'ship', who = null, home = 'barge
   function begin() {
     const v = at(t0);
     const h = 0.25;
-    const place = (t) => { const a = at(t); return fromBase(body, [t0 > 600 ? a.east : a.down, a.alt, a.z || 0], a.pitch, 0); };
+    const place = (t) => { const a = at(t); return fromBase(body, [t0 > 600 || (solo && aim === 'land') ? a.east : a.down, a.alt, a.z || 0], a.pitch, 0); };
     const [a, b, c] = [place(t0 - h), place(t0), place(t0 + h)];
-    const still = body === 'stack' && clock0 < 0;
+    const still = (solo || body === 'stack') && clock0 < 0;
     const seconds = show.clockAt(t0 + h) - show.clockAt(t0 - h); // the show may run a little fast here
     const speed = (k) => (still ? 0 : (c[k] - a[k]) / seconds);
     return {
       t: t0, body, ...b, vx: speed('x'), vy: speed('y'), vz: speed('z'), pitch: turnBack(v.pitch), side: 0,
       wp: still ? 0 : (at(t0 + h).pitch - at(t0 - h).pitch) / seconds, ws: 0,
-      lever: body === 'stack' ? 1 : 0.7, lit: v.thr > 0, spool: v.thr > 0 ? 1 : 0, pushP: 0, pushS: 0,
+      lever: body === 'stack' || still ? 1 : 0.7, lit: v.thr > 0, spool: v.thr > 0 ? 1 : 0, pushP: 0, pushS: 0,
       // a little more to land with than the real one had: people need longer
       shipTank: apart ? Math.max(show.shipAt(t0).tank, 0.055) : 1, boosterTank: apart ? Math.max(show.boosterAt(t0).tank, 0.05) : show.boosterAt(t0).tank,
-      flaps: [0, 0, 0, 0], q: 0, load: 0, gforce: 1, arm: 0, sep: null, held: clock0 < 0 && !apart, end: null,
+      // the prototypes climb with their flaps folded back, as in the film
+      flaps: FLAPS.map(() => (solo ? 54 : 0)),
+      q: 0, load: 0, gforce: 1, arm: 0, sep: solo ? t0 - clock0 : null, held: clock0 < 0 && (!apart || !!solo), end: null,
+      topped: !!solo && clock0 >= solo.pilot.upAt,
     };
   }
 
   let log = [begin()];
   const last = () => log[log.length - 1];
-  const T = { barge: [FLIGHT.downrange, 0, 0], arms: [FLIGHT.downrange, FLIGHT.hang || 0, FLIGHT.across || 0], catch: [0, 27, 0] };
+  const T = { barge: [FLIGHT.downrange, 0, 0], arms: [FLIGHT.downrange, FLIGHT.hang || 0, FLIGHT.across || 0], catch: [0, FLIGHT.perch, 0] };
   const siteOf = (b) => (b === 'booster' ? 'catch' : home);
   const REF = show.boosterAt;
-  const plan = (s) => (s.body === 'stack'
+  const soloPlan = solo && (aim === 'orbit'
+    ? { goal: 'orbit', home: [solo.site.stand, 0, solo.site.z], ref: solo.pilot.ref }
+    : { goal: 'land', target: [solo.site.pad, solo.rest, solo.site.z], hop: solo.pilot.hop });
+  const plan = (s) => (solo ? soloPlan : s.body === 'stack'
     ? { goal: 'orbit', ref: { pitch: (t) => REF(t).pitch, alt: (t) => REF(t).alt } }
     : s.body === 'ship' && t0 < 600
       ? { goal: 'orbit', ref: { alt: (dt) => show.shipAt(Math.min(FLIGHT.separation + dt, 480)).alt } }
@@ -76,8 +86,34 @@ export function takeOver(show, { t: t0, keep = 'ship', who = null, home = 'barge
     return known.get(s);
   }
 
+  /** The same for a ship that flies alone. */
+  function touched(s) {
+    if (s.t < t0 + (clock0 < 0 ? 3 - clock0 : 0.5) || s.vy > 0) return null;
+    const [x, y, z] = baseOf(s);
+    const { ground, pads } = solo.pilot;
+    const { stand, z: sz, top, radius } = solo.site;
+    const lost = (text) => ({ kind: 'lost', text, kmh: Math.round(3.6 * Math.hypot(s.vx, s.vy, s.vz)) });
+    const lean = Math.hypot(turnBack(s.pitch), s.side);
+    const tip = y + BODY.ship.length * Math.cos(s.pitch * D2R) * Math.cos(s.side * D2R);
+    const pad = pads.find(([px, pz]) => Math.hypot(x - px, z - pz) < radius - 1.5);
+    const floor = pad ? top : 0;
+    if (Math.min(y - ground * Math.max(Math.cos(lean * D2R), 0), tip) <= floor) {
+      const L = LIMITS.deck;
+      if (-s.vy > L.fall) return lost('Came down too fast');
+      if (Math.hypot(s.vx, s.vz) > L.drift) return lost('Still sliding sideways at touchdown');
+      if (lean > L.lean) return lost('Leaning too far at touchdown');
+      if (x > 700) return lost('Hit the water');
+      const off = Math.hypot(x - solo.site.pad, z - sz);
+      return { kind: 'landed', text: pad ? 'On the landing pad' : 'Down in one piece, next to the pad', off, fall: -s.vy, target: [x, floor + ground, z] };
+    }
+    if (pads.length === 1 && Math.hypot(x - stand, z - sz) < 8 && y < solo.base - 0.3) return lost('Hit the launch stand');
+    if (y < 146) for (const [ax, az] of show.towers) if (Math.hypot(x - ax, z - az) < 9.5) return lost('Hit the tower');
+    return null;
+  }
+
   /** Touching something? Returns how the flight ended, or null. */
   function contact(s) {
+    if (solo) return aim === 'orbit' && lowPoint(s) > ORBIT ? { kind: 'orbit', text: 'In orbit' } : touched(s);
     const [x, y, z] = baseOf(s);
     const lean = Math.hypot(turnBack(s.pitch), s.side);
     const drift = Math.hypot(s.vx, s.vz);
@@ -99,8 +135,8 @@ export function takeOver(show, { t: t0, keep = 'ship', who = null, home = 'barge
         if (y <= ty - 4 && Math.abs(x - tx) < 3000) return lost('Missed the barge');
       } else if (s.vy <= 0 && y <= ty && y > ty - 6) {
         const L = LIMITS.catch;
-        if (off <= L.off && -s.vy <= L.fall && drift <= L.drift && lean <= L.lean) return { kind: 'caught', text: 'Caught by the tower', off, fall: -s.vy };
-      } else if (y <= ty - 6 && y > 8 && off < 16) return lost(off > LIMITS.catch.off ? 'Missed the arms' : 'Too fast for the arms');
+        if (off <= L.off && -s.vy <= L.fall && drift <= L.drift && lean <= L.lean) return { kind: 'caught', text: show.stand ? 'Back on its stand' : 'Caught by the tower', off, fall: -s.vy };
+      } else if (y <= ty - 6 && y > 8 && off < 16) return lost(show.stand ? (off > LIMITS.catch.off ? 'Missed the stand' : 'Too fast for the stand') : off > LIMITS.catch.off ? 'Missed the arms' : 'Too fast for the arms');
     }
     // the ground, and whichever end of the vehicle reaches it first
     const top = y + BODY[s.body].length * Math.cos(s.pitch * D2R) * Math.cos(s.side * D2R);
@@ -163,14 +199,15 @@ export function takeOver(show, { t: t0, keep = 'ship', who = null, home = 'barge
   function move(s, c, a) {
     const cmd = { pitch: c.pitch, side: c.side, lever: c.setLever ?? s.lever + (c.throttle || 0) * THROTTLE * DT, lit: c.engines ? !s.lit : s.lit };
     const stick = [follow(s.stick?.[0] || 0, c.pitch || 0, DT), follow(s.stick?.[1] || 0, c.side || 0, DT)];
-    if (c.help && steadies(s)) cmd.aim = steady(s, { pitch: stick[0], side: stick[1] }, a.aim);
+    if (c.help && steadies(s)) cmd.aim = !c.auto && c.slide ? [360 * Math.round(s.pitch / 360), 0] : steady(s, { pitch: stick[0], side: stick[1] }, a.aim); // upright while the ion engines slide it
+    if (!c.auto) Object.assign(cmd, { slide: c.slide, empty: c.empty });
     if (s.held) {
       // on the mount until the count reaches zero
       const n = { ...s, t: s.t + DT, lit: s.t + DT >= -3, spool: clamp((s.t + 3) / 3) };
       if (n.t >= 0) Object.assign(n, { held: false, spool: 1, lit: true, lever: 1 });
       return n;
     }
-    if (s.body === 'stack' && s.t < 6 && !c.auto) cmd.lit = true;
+    if ((solo ? clock0 < 0 : s.body === 'stack') && s.t < 6 && !c.auto) cmd.lit = true;
     if (s.body === 'stack' && c.stage && s.y > 25000) {
       const n = separate(s, keep);
       const gone = show.boosterAt(FLIGHT.separation);
@@ -183,6 +220,7 @@ export function takeOver(show, { t: t0, keep = 'ship', who = null, home = 'barge
     const n = step(s, cmd, DT);
     n.stick = stick;
     if (a.phase === 'burn' && n.lit) n.burning = true;
+    if (a.top) Object.assign(n, { topped: true, burning: !solo.pilot.hop.tall });
     // the arms close by themselves once the vehicle is between them
     if (n.body !== 'stack' && plan(n).goal === 'land' && siteOf(n.body) !== 'barge') {
       const [tx, ty, tz] = plan(n).target;
@@ -193,7 +231,7 @@ export function takeOver(show, { t: t0, keep = 'ship', who = null, home = 'barge
     const end = contact(n);
     if (end) {
       const [x, y, z] = baseOf(n);
-      n.end = { ...end, t: n.t, at: [x, y, z], pitch: n.pitch, side: n.side, target: plan(n).target };
+      n.end = { ...end, t: n.t, at: [x, y, z], pitch: n.pitch, side: n.side, target: end.target || plan(n).target };
       if (end.kind === 'lost') n.burst = { t: n.t, x: n.x, y: Math.max(n.y - BODY[n.body].cg, 0), z: n.z, size: n.body === 'stack' ? 1 : 0.5 }; // a landing vehicle is nearly empty
     }
     return n;
@@ -206,6 +244,7 @@ export function takeOver(show, { t: t0, keep = 'ship', who = null, home = 'barge
     if (e.kind === 'orbit') return Object.assign(step(s, { aim: [90, 0], lever: 0, lit: false }, DT), { end: e });
     n.lit = false;
     n.spool = Math.max(s.spool - DT / 0.4, 0);
+    if (n.ions) n.ions = [0, 0, 0, 0];
     Object.assign(n, { vx: 0, vy: 0, vz: 0, wp: 0, ws: 0, pushP: 0, pushS: 0, load: 0, q: 0, gforce: 1 });
     if (e.kind === 'lost') return n;
     if (e.kind === 'caught') n.arm = clamp(s.arm + DT / 1.2);
@@ -270,11 +309,12 @@ export function takeOver(show, { t: t0, keep = 'ship', who = null, home = 'barge
     const down = bx + up * sp * cq;
     return {
       down, east: show.squeeze(down), alt: by + up * cp * cq, z: bz + up * sq, pitch: s.pitch, side: s.side, lean: 0,
-      kmh, thr, lit: riding ? [0, 0] : s.held ? show.boosterAt(s.t).lit : thr > 0 ? e.lit : e.lit.map(() => 0),
+      kmh, thr, lit: riding ? [0, 0] : s.held ? (solo ? show.shipAt : show.boosterAt)(s.t).lit : thr > 0 ? e.lit : e.lit.map(() => 0),
       engines: thr > 0.02 ? e.n : 0, tank: who === 'ship' ? s.shipTank : s.boosterTank,
       heat: 0, hover: 0, gim: [s.pushP * 0.14, s.pushS * 0.14], flaps: riding ? null : s.flaps, mt: s.t, flown: true,
       done: !!s.end && s.end.kind !== 'orbit', lost: s.end?.kind === 'lost', arm: s.arm,
       landed: s.end?.kind === 'landed', since: s.end ? s.t - s.end.t : 0,
+      ...(solo && solo.pilot.dress(s, thr)),
     };
   }
 

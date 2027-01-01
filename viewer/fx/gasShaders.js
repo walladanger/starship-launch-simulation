@@ -39,8 +39,8 @@ vec3 was(vec3 p) { return (p - uLo0) / uSpan0; }
 ${GRID_GLSL}
 // r: height of ground, walls and tanks; g: height of open steelwork, which slows gas but lets it through
 uniform sampler2D tHigh;
-uniform float uHigh; // half the width of that map, m
-vec2 high(vec2 xz) { vec2 q = xz / (2.0 * uHigh) + 0.5; return all(lessThan(abs(q - 0.5), vec2(0.5))) ? textureLod(tHigh, q, 0.0).rg : vec2(0.0); }
+uniform vec3 uHigh; // half the width of that map and its middle, m
+vec2 high(vec2 xz) { vec2 q = (xz - uHigh.yz) / (2.0 * uHigh.x) + 0.5; return all(lessThan(abs(q - 0.5), vec2(0.5))) ? textureLod(tHigh, q, 0.0).rg : vec2(0.0); }
 uniform vec4 uWind;         // wind at 10 m, x z
 vec3 windAt(float y) { return vec3(uWind.x, 0.0, uWind.y) * pow(clamp(y, 1.0, 400.0) / 10.0, 0.16); }
 `;

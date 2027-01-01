@@ -227,6 +227,20 @@ Append-only. Newest entries at the bottom. Never overwrite another agent's entri
 
 ---
 
+### ARS-20261230-001 — Seventeen ships, a start screen with a page for each, and a frameless window (0.10.0)
+
+- **Agent:** Claude Code (worktree, branch `claude/ship-hangar`, based on `fix/windows-ci-notes-test` 7d6b035), role: designer/implementer/QA
+- **Date:** 2026-12-30
+- **Added (user request):** `viewer/ships/catalogue.js` holds 17 ships (V3/V2/V1, eight flown prototypes, five designs that were never built, and the invented Heliotrope). Each can be watched, flown by hand and looked over, and has a page in `desktop/home/`. Design and plan: `docs/superpowers/specs/2026-12-30-ship-hangar-design.md`, `docs/superpowers/plans/2026-12-30-ship-hangar.md`.
+- **How ships fly:** two-stage ships share the launch film. A ship without a booster has a plan of its own, `SOLO` in `viewer/flight.js`, from `flights/hop.js` or `flights/helio.js`. Both give the same fields, so the film, cameras, effects and hand-flying treat them alike.
+- **Window:** `titleBarStyle: 'hidden'` with `titleBarOverlay`; Windows still draws its three buttons. The pages must keep that corner free (`FRAME` in `desktop/preload.cjs`).
+- **Scenes:** `desktop/scenes.cjs` (what a button opens) and `desktop/home/play.js` (which buttons a ship has); `viewer/play.test.mjs` checks them against the flights.
+- **Traps:** `desktop/start.html` is a build product like `starship-viewer.html`: run `node desktop/home/build.mjs` after changing `desktop/home/` or the catalogue. `tools/walktest.mjs` opens a debug bundle by default; pass `--url` for the normal one. Its three eye-height checks fail, and did so before this work: they expect ground at 0, and it is at -1.65.
+- **Numbers:** ones nobody published are marked "estimate" on the pages. Fandom refuses automated reading, so it was not used. Prototypes fly from today's Starbase, not the site of their time.
+- **Verification:** unit tests 159/159, fxtest, flytest, lifetest, notes, home, and smoke for launch, tower, fly, restart, pilotHop, safe, pilotOrbit, pilotFlip and pilotCatch pass from source. The packaged 0.10.0 app passes home and smoke for launch, pilotLaunch, pilotHop, pilotOrbit, walk and look. `npm run render-kit:test` cannot run on this machine (no `zip` program), so the render kit is not tested with the new catalogue.
+
+---
+
 ### ARS-20270101-001 — Flap drag in the flying mode, and flaps that move
 
 - **Agent:** Claude (cloud thread, branch `claude/project-thread-pm2can`), role: implementer/QA
@@ -237,3 +251,16 @@ Append-only. Newest entries at the bottom. Never overwrite another agent's entri
 - **Changed:** `TileField.build()` returns one tile mesh for the hull and one for each flap, so the tiles turn with it. The random order is the same, so the tiles look the same.
 - **Verification:** three new pilot tests. Autopilot started at 12 moments in each of the two ship landings: 24 of 24 landed or caught, as on main. fxtest and pilottest pass. A close still of the tiles before and after differs by at most 1 in 255. The 8 yard tests fail on Node 22 for lack of `Uint8Array.fromBase64`, and pass with a stand-in for it.
 - **Not tested:** the packaged desktop app, and a person flying it.
+
+### ARS-20270101-002 — Seventeen ships joined with main, and Heliotrope's ion engines
+
+- **Agent:** Claude Code (cloud thread, branch `claude/finished-ships`), role: implementer/QA
+- **Date:** 2027-01-01
+- **Context:** the user asked for the finished ships on GitHub. Base: `905080b` (0.10.0) from the local branch `claude/ship-hangar`, merged with main `b24d176` (0.9.4, flame trench, flying debris).
+- **Left out on purpose:** Tomorrow's Rockets, the nine ships after 0.10.0 on that local branch. Their own passover says the working tree does not fit together yet. `flights/orbit.js` was taken from there because Heliotrope's flight now uses it.
+- **Ion engines (user request):** 56 engines, the green lines of the hull. `viewer/ships/ions.js` is the physics, `viewer/fx/ions.js` the light, `viewer/ions.test.mjs` the checks. They glow faintly when idle and brightly when firing. No trails: the user wants only blur from motion. 50 MN each and the 3 g limit are made up.
+- **Joined by hand:** solo ships get no deluge, mist, shockwaves or pad debris; the effects menu works on them too; `desktop/start.html` replaces `menu.html` and has the Phone level, the Back gesture and the remembered full screen; `paint` and `metreUV` now come from `materials.js` and `kit.js`.
+- **Fixed:** the key-pressing autopilot of 0.9.2 put V2 and V1 in the water beside the barge, because a light ship began its landing burn too late. It is now planned as gently as V3's (`land` in `viewer/pilot/guide.js`); V3 flies as before.
+- **Trap:** additive shaders need `premultipliedAlpha: true`, or an alpha of 0 draws nothing.
+- **Verification:** 224 of 224 unit tests; `tools/fxtest.mjs`; the autopilot landed or was caught in 108 of 108 ship landings (six ships, twelve start moments, barge and tower); launch and end pictures of all 17 ships in a software-drawn browser, no page errors. Ships that fly alone no longer get the big pad's thrown rocks. Not checked: a packaged Windows app, a real graphics card, real controllers.
+- **Joined with PR 54 (flap drag):** its flap code moved into `vehicle/v1.js`, `v3.js` and `stack.js`. `FLAPS` is now worked out per ship from the flaps drawn (`DRAWN` in `viewer/pilot/physics.js`); V1's come out at that PR's own numbers. Ships without four flaps keep one fixed drag area.

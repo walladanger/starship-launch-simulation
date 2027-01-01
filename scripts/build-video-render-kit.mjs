@@ -20,6 +20,7 @@ import {
   rmSync, statSync, writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { shipById } from '../viewer/ships/catalogue.js';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import esbuild from 'esbuild';
@@ -213,20 +214,17 @@ function extractVehicleSpecs() {
     if (!m) throw new Error(`missing ${name} in viewer/model.js`);
     return Number(m[1]);
   };
-  const radius = num('R');
+  const { body } = shipById('v3'); // the ship the viewer opens with
+  const radius = body.dia / 2;
   const olmTop = num('OLM_TOP');
-  const boosterH = num('BOOSTER_H');
-  const shipH = num('SHIP_H');
+  const boosterH = body.booster.height;
+  const shipH = body.ship.height;
   const olm = readFileSync(path.join(ROOT, 'viewer/olm.js'), 'utf8');
   const deck = Number((olm.match(/const DECK = ([0-9.]+)/) || [])[1]);
   const tower = readFileSync(path.join(ROOT, 'viewer/tower.js'), 'utf8');
   const modelH = Number((tower.match(/const MODEL_H = ([0-9.]+)/) || [])[1]);
-  const fx = readFileSync(path.join(ROOT, 'viewer/fx/index.js'), 'utf8');
-  const rings = (name) => {
-    const m = fx.match(new RegExp(`const ${name} = (\\[.*\\]);`));
-    if (!m) throw new Error(`missing ${name} in viewer/fx/index.js`);
-    return Function(`"use strict"; return (${m[1]});`)();
-  };
+  // [count, ring radius, start angle, nozzle exit radius]
+  const rings = (stage) => stage.engines.map(([n, r, a, kind]) => [n, r, a, kind === 'vac' ? 1.15 : 0.62]);
   const shield = readFileSync(path.join(ROOT, 'viewer/vehicle/shield.js'), 'utf8');
   const hexR = Number((shield.match(/const HEX_R = ([0-9.]+)/) || [])[1]);
   const structures = JSON.parse(readFileSync(path.join(ROOT, 'viewer/assets/site/structures.json'), 'utf8'));
@@ -235,7 +233,7 @@ function extractVehicleSpecs() {
       model: 'viewer/model.js',
       olm: 'viewer/olm.js',
       tower: 'viewer/tower.js',
-      engines: 'viewer/fx/index.js',
+      engines: 'viewer/ships/catalogue.js',
       shield: 'viewer/vehicle/shield.js',
       site: 'viewer/assets/site/structures.json',
     },
@@ -252,11 +250,11 @@ function extractVehicleSpecs() {
     towerModelHeight_m: modelH,
     tower1: structures.tower1,
     tower2: structures.tower2,
-    boosterEngines: { count: 33, rings: rings('BOOSTER_RINGS'), note: 'centre 3, middle 10, outer 20' },
-    shipEngines: { count: 6, rings: rings('SHIP_RINGS'), note: '3 sea-level + 3 vacuum' },
+    boosterEngines: { count: 33, rings: rings(body.booster), note: 'centre 3, middle 10, outer 20' },
+    shipEngines: { count: 6, rings: rings(body.ship), note: '3 sea-level + 3 vacuum' },
     heatShieldTiles: { hexCentreToCorner_m: hexR, modelledCountApprox: 9000, realShipApprox: 18000 },
     notes: [
-      'Block 1 size from viewer/model.js: 71 m booster, 50.3 m ship, 9 m diameter.',
+      'Starship V3 size from viewer/ships/catalogue.js: 72.3 m booster, 52.1 m ship, 9 m diameter.',
       'Pad 1 OLM deck is 21.2 m; booster base sits at 18.0 m on the clamps.',
       'Tower 1 lidar height 148 m; Tower 2 FAA plan height 146 m.',
       'Fin, flap, chine and tile shapes are estimates; no public figures were found.',

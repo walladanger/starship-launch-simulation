@@ -1,4 +1,5 @@
-/* Stills of any named camera at any show time, without a graphics card.
+/* Stills of any named camera at any show time, without a graphics card
+ * (GPU=1 uses the one there is, which is much quicker).
  *
  *   node tools/viewshots.mjs <folder> film@8,pad@8,landing@700 ["&landing=tower"]
  */
@@ -14,7 +15,8 @@ if (!out || !spec) throw new Error('usage: node tools/viewshots.mjs <folder> <vi
 fs.mkdirSync(out, { recursive: true });
 const b = await chromium.launch({
   executablePath: process.env.CHROME_PATH || '/opt/pw-browsers/chromium',
-  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-gpu-watchdog', '--no-sandbox'],
+  args: process.env.GPU ? ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist']
+    : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-gpu-watchdog', '--no-sandbox'],
 });
 try {
   const p = await b.newPage({ viewport: { width: 800, height: 450 } });

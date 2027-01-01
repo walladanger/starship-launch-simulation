@@ -142,7 +142,7 @@ try {
   }
 
   const specs = JSON.parse(readFileSync(path.join(kitDir, 'data/vehicle/specs.json'), 'utf8'));
-  if (specs.boosterHeight_m !== 71 || specs.shipHeight_m !== 50.3 || specs.diameter_m !== 9) {
+  if (specs.boosterHeight_m !== 72.3 || specs.shipHeight_m !== 52.1 || specs.diameter_m !== 9) {
     fail('vehicle specs do not match viewer/model.js');
   }
 

@@ -29,6 +29,34 @@ Open `starship-viewer.html` in Chrome (double-click works — it runs from
 | `M`, or the speaker icon | sound on or off |
 | `V` while walking | exit walkthrough |
 | `B` / **BIRDS & DRONES** | follow the next bird or drone, `Esc` leaves |
+| `?ship=starhopper` | another ship, in any of the above |
+
+## The ships (`viewer/ships/`)
+
+Seventeen ships can be looked at, watched and flown. Pick one on the start screen
+of the desktop app, where each has a page with its facts, missions and history, or
+with `?ship=<id>`:
+
+- **Full Starship:** `v3` (the default), `v2`, `v1`.
+- **Prototypes:** `starhopper`, `sn5`, `sn6`, `sn8`, `sn9`, `sn10`, `sn11`, `sn15`.
+  Each flies its own real flight and ends the way it really did. The four that were
+  lost also have a good ending: `?landing=safe`.
+- **Never built:** `its2016`, `bfr2017`, `bfr2018`, `starship2019`, `starship2`.
+- **Fantasy:** `heliotrope`, invented for this app. It flies to orbit on one stage,
+  opens four radiators, and comes home behind a magnetic shield.
+
+`catalogue.js` holds every number and its source; numbers nobody published carry an
+"estimate" mark on the page. Real flights: `viewer/flights/hop.js`. Heliotrope:
+`viewer/ships/heliotrope.js` (physics) and `viewer/flights/helio.js` (flight). Its
+climb, re-entry, radiator glow, flame colour and shield distance are worked out
+from thrust, mass, air and heat. The reactor is the invented part, and so are the
+56 ion engines: the green lines on its hull. `viewer/ships/ions.js` decides which of
+them fire for a sideways push or a turn, `viewer/fx/ions.js` draws their light. They
+keep to 3 g with people aboard. In flight, hold `Shift` with the arrow keys (or push
+the right stick) to slide, and press `X` to fly the ship empty.
+
+To add a ship: an entry in `catalogue.js` (numbers, words and sources), a model
+in `viewer/vehicle/`, and a picture from `tools/ships/portraits.mjs`.
 
 ## The flight cycle (`viewer/anim.js`)
 
@@ -66,9 +94,9 @@ wide, chase, on the booster, on the ship, engines, ship landing.
 
 ## Fly it yourself (`viewer/pilot/`)
 
-Four flights: launch to orbit, bring the booster home, land the ship on the
+Every ship can be flown. The full Starships have four flights: launch to orbit, bring the booster home, land the ship on the
 barge, land it in the tower's arms. Start one from the desktop menu, from the
-joystick icon, with `?anim=1&pilot=launch|catch|barge|arms`, or press `Y` during
+joystick icon, with `?anim=1&pilot=launch|catch|barge|arms` (`hop`, `flip` and `orbit` for ships that fly alone), or press `Y` during
 the launch to take over from the film at that moment.
 
 | key | gamepad | |
@@ -86,7 +114,8 @@ the launch to take over from the film at that moment.
   fins. Masses, steering strength and air push are estimates, set so that a
   flight along the real path stays close to the Flight 15 chart.
   The ship's four flaps (`FLAPS`) fold to hold it belly first and to steer, and the
-  air drags on it by how far they are open. They only move while you fly it.
+  air drags on it by how far they are open. They only move while you fly it. Every
+  ship drawn with four flaps has them, sized from its own model.
 - `guide.js`: the ring and the hints. `keys.js` turns them into key presses, and the
   autopilot flies with those keys only. `lanes.js` shows them: a bar falls towards
   each key to press, up to 3 seconds ahead. `pilot.js` keeps a log of the

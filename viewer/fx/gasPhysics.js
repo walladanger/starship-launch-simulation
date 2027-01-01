@@ -12,7 +12,7 @@
  * push is lost turning through the trench, how much dust the blast lifts, and how
  * fast the droplets dry.
  */
-import { T_IGNITION, T_DELUGE, T_CATCH_BURN, boosterThrottle } from './launchState.js';
+import { T_IGNITION, T_DELUGE, T_CATCH_BURN, boosterThrottle, hopPlan } from './launchState.js';
 
 export const THRUST = 74.4e6; // N, all 33 engines at sea level
 export const SPEED = 3210; // m/s out of the bells
@@ -37,9 +37,12 @@ const ss = (a, b, x) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u
 export const LIFE = { launch: 300, catch: 110 };
 /** Which cloud is in the air at show time t, and when it began; null for none. */
 export function cloudOf(t) {
-  if (t >= T_CATCH_BURN) return t < T_CATCH_BURN + LIFE.catch ? { id: 'catch', from: T_CATCH_BURN } : null;
-  const from = T_DELUGE + 1;
-  return t >= from && t < from + LIFE.launch ? { id: 'launch', from } : null;
+  const hop = hopPlan();
+  const from = hop ? T_IGNITION - 1 : T_DELUGE + 1;
+  // a short hop lands in the dust of its own liftoff
+  const one = hop && T_CATCH_BURN < from + LIFE.launch;
+  if (t >= T_CATCH_BURN && !one) return t < T_CATCH_BURN + LIFE.catch ? { id: 'catch', from: T_CATCH_BURN } : null;
+  return t >= from && t < (one ? T_CATCH_BURN + LIFE.catch : from + LIFE.launch) ? { id: 'launch', from } : null;
 }
 
 /* ----------------------------------------------------------------- steps
@@ -71,12 +74,13 @@ export function stepAt(age, rate) {
 
 /* ------------------------------------------------------------------- box
  * It widens ahead of the smoke, so the cells are about 2 m across at liftoff and
- * larger once the cloud is hundreds of metres wide. */
-export function boxAt(age, { id = 'launch', x = 0, z = 0, wind = [0, 0], room = 1 } = {}) {
+ * larger once the cloud is hundreds of metres wide.  size: root of the thrust
+ * against 33 engines, for the other ships. */
+export function boxAt(age, { id = 'launch', x = 0, z = 0, wind = [0, 0], room = 1, size = 1 } = {}) {
   const a = Math.max(age - (id === 'launch' ? 4 : 0), 0);
-  const big = id === 'launch' ? 1 : 0.55;
-  const half = (95 + big * (620 * (1 - Math.exp(-a / 15)) + 260 * (1 - Math.exp(-a / 90)))) * room;
-  const tall = (70 + big * (400 * (1 - Math.exp(-a / 17)) + 140 * (1 - Math.exp(-a / 80)))) * Math.sqrt(room);
+  const big = (id === 'launch' ? 1 : 0.55) * size;
+  const half = (95 * Math.min(0.4 + 0.6 * size, 1) + big * (620 * (1 - Math.exp(-a / 15)) + 260 * (1 - Math.exp(-a / 90)))) * room;
+  const tall = (70 * Math.min(0.4 + 0.6 * size, 1) + big * (400 * (1 - Math.exp(-a / 17)) + 140 * (1 - Math.exp(-a / 80)))) * Math.sqrt(room);
   // it goes along with the smoke, at part of the wind, as the ground holds it back
   const go = 0.75 * Math.max(a - 3, 0);
   const cx = x + wind[0] * go, cz = z + wind[1] * go;
@@ -84,25 +88,26 @@ export function boxAt(age, { id = 'launch', x = 0, z = 0, wind = [0, 0], room = 
 }
 
 /* ---------------------------------------------------------------- source */
-/** What blows at show time t.  v: booster { alt, thr, lit, x, z } then; ground:
- *  height of its engines before liftoff.
- *  power: share of full thrust; climb: m risen; trench: speed left along the
+/** What blows at show time t.  v: { alt, thrust (N), x, z } of the lowest stage
+ *  then; ground: height of its engines before liftoff; solo: a ship without a
+ *  booster, which stands on a plain pad.
+ *  power: thrust against 33 engines; climb: m risen; trench: speed left along the
  *  trench, 0..1; reach: share of the plume that gets down to the pad; pad: share
  *  spilling over the pad; water: 0..1. */
-export function sourceAt(t, v, { ground = 0, id = 'launch' } = {}) {
-  const lit = v.lit ? (3 * v.lit[0] + 10 * v.lit[1] + 20 * v.lit[2]) / 33 : 1;
-  const power = clamp((id === 'launch' ? boosterThrottle(t, v.thr) : v.thr) * lit, 0, 1.1);
+export function sourceAt(t, v, { ground = 0, id = 'launch', solo = false } = {}) {
+  const power = Math.max((v.thrust / THRUST) * (id === 'launch' && !solo ? boosterThrottle(t, 1) : 1), 0);
   const climb = Math.max(v.alt - ground, 0);
   const over = Math.hypot(v.x || 0, v.z || 0); // m beside the trench
   const late = id === 'launch' ? t : t - T_CATCH_BURN + T_IGNITION;
+  const far = Math.sqrt(Math.max(power, 0.02)); // a stronger jet reaches further
   return {
     power, climb,
     x: v.x || 0, z: v.z || 0,
-    trench: power > 0 ? Math.sqrt(power / (1 + (climb / 55) ** 2)) * (1 - ss(6, 14, over)) : 0,
+    trench: power > 0 && !solo ? Math.sqrt(power / (1 + (climb / 55) ** 2)) * (1 - ss(6, 14, over)) : 0,
     // higher up it has slowed to a breeze before it gets down here, and the rocket leans away
-    reach: 1 - ss(500, 1400, climb),
-    pad: power > 0 ? 0.34 + 0.66 * ss(0.5, 12, climb) : 0,
-    water: ss(T_DELUGE, T_DELUGE + 2.5, late) * (1 - ss(20, 24, late)),
+    reach: 1 - ss(500 * far, 1400 * far, climb),
+    pad: power > 0 ? (solo ? 1 : 0.34 + 0.66 * ss(0.5, 12, climb)) : 0,
+    water: solo ? 0 : ss(T_DELUGE, T_DELUGE + 2.5, late) * (1 - ss(20, 24, late)),
   };
 }
 

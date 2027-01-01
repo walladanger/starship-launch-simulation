@@ -74,8 +74,33 @@ export function engineGimbals(common, t, hover, start) {
   });
 }
 
+/* A ship that flies alone only blows up dust: once where it starts and once
+ * where it lands. hop: { from: [x, z], to: [x, z], lands: show time, size }. */
+let hop = null;
+export function setHop(plan) {
+  hop = plan;
+  T_CATCH_BURN = plan ? plan.lands : 384;
+  launchFlow = catchFlow = null;
+}
+/** That plan, or null with a booster underneath. */
+export const hopPlan = () => hop;
+/** Where the cloud stands: [x, z]. */
+export const cloudSpot = (t) => (!hop ? [0, 0] : t >= T_CATCH_BURN ? hop.to : hop.from);
+function dustAt(t) {
+  const lands = t >= T_CATCH_BURN;
+  const a = t - (lands ? T_CATCH_BURN : -2);
+  if (a <= 0 || a > 90) return { radius: 1, height: 1, density: 0, dust: 0, age: 0, grow: 0, lift: 0, dome: 0, drift: [0, 0] };
+  const k = hop.size;
+  return {
+    radius: 9 + 62 * k * (1 - Math.exp(-a / 5)), height: 4 + 16 * k * (1 - Math.exp(-a / 5)),
+    density: ss(0, 1.4, a) * 0.42 * (1 - ss(lands ? 7 : 12, lands ? 26 : 40, a)), dust: 0.85, age: a, grow: 26 * k * Math.exp(-a / 4),
+    lift: 5, dome: 0.1, drift: [a * 1.4, -a * 0.8],
+  };
+}
+
 /** Ground cloud: { radius, height, density, rise, drift, dust, age, grow, lift } */
 export function cloudAt(t) {
+  if (hop) return dustAt(t);
   if (t >= T_CATCH_BURN) {
     const a = t - T_CATCH_BURN;
     return {
@@ -192,8 +217,8 @@ let catchFlow = null;
  *  stirring since then (negative before it). w: weight, adds to 1. */
 export function smokeLayers(t) {
   const late = t >= T_CATCH_BURN;
-  launchFlow ||= flowTable(cloudAt, T_DELUGE, T_CATCH_BURN - 0.1);
-  catchFlow ||= flowTable(cloudAt, T_CATCH_BURN, T_CATCH_BURN + 95);
+  launchFlow ||= flowTable(cloudAt, T_DELUGE, Math.min(T_CATCH_BURN - 0.1, 400));
+  catchFlow ||= late && flowTable(cloudAt, T_CATCH_BURN, T_CATCH_BURN + 95);
   const tab = late ? catchFlow : launchFlow;
   const now = rowAt(tab, t);
   const k = Math.floor(now.strain);

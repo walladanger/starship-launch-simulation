@@ -65,7 +65,7 @@ export function makeFieldUniforms(noise) {
     uLayA: { value: [v4(), v4()] }, uLayB: { value: [v4(), v4()] },
     uP: { value: [plume(), plume()] },
     uNozzle: c(), uCore: c(), uAfter: c(), uEdge: c(), uHigh: c(), uGlow: c(),
-    uProp: { value: v4() },
+    uProp: { value: v4() }, uTint: { value: v4() }, uShock: { value: v4() },
     // set from the effects menu (tuning.js); all 1 in the normal look
     uTuneA: { value: new THREE.Vector4(1, 1, 1, 1) }, uTuneB: { value: new THREE.Vector4(1, 1, 1, 1) }, uTuneC: { value: new THREE.Vector3(1, 1, 1) }, uTuneD: { value: new THREE.Vector4(1, 0, 0, 0) },
     uWave: { value: v4() }, uWaveB: { value: v4() }, uWaveC: { value: new THREE.Vector3() },
@@ -93,6 +93,7 @@ export class VolumetricPass extends Pass {
     this.u = share || {
       ...field,
       uFrame: { value: 0 },
+      uHull: { value: new THREE.Vector3(4.5, 35.7, 50.3) }, uFlapA: { value: v4() }, uFlapF: { value: v4() },
       uQ: { value: v4() }, uQRot: { value: new THREE.Matrix3() }, uQDir: { value: new THREE.Vector3(0, 0, -1) }, uQCam: { value: new THREE.Vector3() },
       uHide: { value: v4() },
       tDepth: { value: null }, uCam: { value: new THREE.Vector3() },
