@@ -11,7 +11,7 @@ import { _electron } from 'playwright-core';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const exe = process.argv[2];
 const user = fs.mkdtempSync(path.join(os.tmpdir(), 'starship-home-')); // its own settings, not the player's
-const extra = [`--user-data-dir=${user}`, ...(process.env.ELECTRON_ARGS || '').split(' ').filter(Boolean)];
+const extra = ['--windowed', `--user-data-dir=${user}`, ...(process.env.ELECTRON_ARGS || '').split(' ').filter(Boolean)];
 const app = await _electron.launch({ executablePath: exe || createRequire(import.meta.url)('electron'), args: exe ? extra : [root, ...extra], timeout: 60000 });
 const page = await app.firstWindow();
 page.setDefaultTimeout(60000);
@@ -29,7 +29,7 @@ const live = () => page.waitForSelector('#stage.live', { timeout: 60000 }).catch
 
 try {
   await page.waitForSelector('[data-scene=launch]');
-  assert.deepEqual(await page.evaluate(() => Object.keys(shell).sort()), ['fullscreen', 'open', 'quit', 'source']);
+  assert.deepEqual(await page.evaluate(() => Object.keys(shell).sort()), ['fullscreen', 'isFullscreen', 'open', 'quit', 'source']);
   const software = /swiftshader|basic render/i.test(await page.textContent('#gpu'));
   if (!software) assert.ok(await live(), 'the ship turns on the start screen');
   await shot('home');
@@ -93,7 +93,7 @@ try {
   assert.equal(await scenes('v2'), 'launch,tower,pilotLaunch,pilotCatch,pilotBarge,pilotArms,fly,look,walk');
   await page.keyboard.press('Escape');
   await page.click('#toSettings');
-  await page.click('fieldset label:nth-of-type(3)');
+  await page.click('fieldset label:nth-of-type(4)');
   assert.equal(await page.evaluate(() => localStorage.getItem('starship.quality')), 'ultra');
   await page.selectOption('#skyPick', 'sunset');
   assert.equal(await page.evaluate(() => localStorage.getItem('starship.sky')), 'sunset');

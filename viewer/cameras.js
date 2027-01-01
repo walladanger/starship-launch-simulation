@@ -6,6 +6,7 @@
  * has nothing to show. frame(vehicle, [x, y, z]) turns a point on a vehicle
  * (metres from its base, nose along +Y) into a point in the scene.
  * A view with `vehicle` is always about that one; with `rides`, it moves along.
+ * `about` is the line the camera panel shows under its name.
  */
 import { FLIGHT, landing, BODY, SCALE, SOLO } from './flight.js';
 import { SITE } from './flights/hop.js';
@@ -58,16 +59,16 @@ const onboard = (who, at, look, up, fov) => (f, frame) => {
 };
 
 export const VIEWS = [
-  { id: 'film', name: 'Film' },
-  { id: 'track', name: 'Tracking camera', place: fixed([2440, 14, -890], 230, 1.6, 7, 60000) },
-  { id: 'pad', name: 'Pad close-up', place: fixed([600, 40, -450], 230, 10, 18, 9000) },
-  { id: 'tower', name: 'Top of the tower', place: (f, frame) => {
+  { id: 'film', name: 'Film', about: 'The edited broadcast, cutting between the best shots.' },
+  { id: 'track', name: 'Tracking camera', about: 'Long lens 2.6 km away that follows the climb.', place: fixed([2440, 14, -890], 230, 1.6, 7, 60000) },
+  { id: 'pad', name: 'Pad close-up', about: 'Tight on the launch mount, the flame and the deluge.', place: fixed([600, 40, -450], 230, 10, 18, 9000) },
+  { id: 'tower', name: 'Top of the tower', about: 'Looks down from the tower as the rocket rises past.', place: (f, frame) => {
     const { aim, near } = overPad(f, frame, 9000);
     const pos = [-7, 156, -13];
     return { pos, target: mix([0, 60, 0], aim, near), up: [0, 1, 0], fov: 62 };
   } },
-  { id: 'wide', name: 'Wide from the south', place: fixed([1050, 26, 1250], 560, 14, 22, 14000) },
-  { id: 'chase', name: 'Chase', rides: true, place: (f, frame) => {
+  { id: 'wide', name: 'Wide from the south', about: 'The whole site, from the beach to the tower.', place: fixed([1050, 26, 1250], 560, 14, 22, 14000) },
+  { id: 'chase', name: 'Chase', about: 'Flies behind whichever vehicle has the action.', rides: true, place: (f, frame) => {
     const who = f.focus;
     const mid = who === 'ship' ? MIDDLE.ship : f.separated ? MIDDLE.booster : MIDDLE.stack;
     const target = frame(who, [0, mid, 0]);
@@ -78,14 +79,14 @@ export const VIEWS = [
     pos[1] = Math.max(pos[1], 6);
     return { pos, target, up: [0, 1, 0], fov: 38 };
   } },
-  { id: 'booster', name: 'On the booster', vehicle: 'booster', rides: true, place: (f, frame) => onboard('booster', [0, BODY ? BODY.booster.height - 10 : 61, -1.9 - 4.5 * wide()], [0, 0, -4 - 4.5 * wide()], [0, 0, -1], 72)(f, frame) },
-  { id: 'ship', name: 'On the ship', vehicle: 'ship', rides: true, place: (f, frame) => { const w = wide(); return onboard('ship', [2.6 * w, BODY ? 0.65 * BODY.ship.height : 33, -5.6 * w], [6.2 * w, 6, -1.2 * w], [0, 0, -1], 72)(f, frame); } },
-  { id: 'engines', name: 'Engines', rides: true, place: (f, frame) => {
+  { id: 'booster', name: 'On the booster', about: 'Rides on Super Heavy, looking down its side.', vehicle: 'booster', rides: true, place: (f, frame) => onboard('booster', [0, BODY ? BODY.booster.height - 10 : 61, -1.9 - 4.5 * wide()], [0, 0, -4 - 4.5 * wide()], [0, 0, -1], 72)(f, frame) },
+  { id: 'ship', name: 'On the ship', about: 'Rides on Starship, looking down past the flaps.', vehicle: 'ship', rides: true, place: (f, frame) => { const w = wide(); return onboard('ship', [2.6 * w, BODY ? 0.65 * BODY.ship.height : 33, -5.6 * w], [6.2 * w, 6, -1.2 * w], [0, 0, -1], 72)(f, frame); } },
+  { id: 'engines', name: 'Engines', about: 'Beside the engine bells, watching the flame.', rides: true, place: (f, frame) => {
     const who = f.focus;
     const k = (who === 'ship' ? 0.9 : 1) * wide();
     return onboard(who, [3.4 * k, -10 * k, 12.6 * k], [0, 1.5, 0], [0, 1, 0], 50)(f, frame);
   } },
-  { id: 'landing', name: 'Ship landing', vehicle: 'ship', place: (f, frame) => {
+  { id: 'landing', name: 'Ship landing', about: 'Waits where the ship comes down, on the barge or in the arms.', vehicle: 'ship', place: (f, frame) => {
     if (SOLO) {
       const p = frame('ship', [0, MIDDLE.ship, 0]);
       const pos = [SITE.pad + 175, 7, SITE.z + 190];

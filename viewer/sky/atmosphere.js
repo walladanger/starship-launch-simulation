@@ -6,7 +6,8 @@
  *
  * Units here are kilometres. Sunlight always travels through real-size air
  * (R 6371 km); the view ray uses uR, which shrinks to the game's 1/10 planet
- * as the camera climbs (see earth.js). */
+ * as the camera climbs (see earth.js). There the air is squeezed by uThin, or it
+ * would stand ten times too thick over the planet's edge: a wide blur, not a line. */
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
@@ -31,6 +32,7 @@ const MEDIUM = /* glsl */ `
 #define PI 3.14159265359
 #endif
 const float R0 = ${R0}.0, TOP = ${TOP}.0;
+uniform float uThin; // heights in the view's air are this many times real ones
 uniform vec2 uHaze;  // low haze: scattering per km at sea level, scale height km
 #ifndef sat
 #define sat(x) clamp(x, 0.0, 1.0)
@@ -99,7 +101,7 @@ vec3 skyRadiance(vec3 d) { return skyIn(normalize(vec3(d.x, max(d.y, 0.0), d.z))
 // air passed through in each layer (H 8, H 1.2, low haze), in sea-level km.
 // Pieces get shorter towards the far end, where a grazing ray lies low.
 vec3 passed(float dy, float s) {
-  vec3 H = vec3(8.0, 1.2, uHaze.y), sum = vec3(0.0);
+  vec3 H = vec3(8.0, 1.2, uHaze.y) / uThin, sum = vec3(0.0);
   float a = 0.0, ha = max(uCamH, 0.0); vec3 ea = exp(-ha / H);
   for (int i = 0; i < 4; i++) {
     float b = i == 0 ? 0.5 : i == 1 ? 0.78 : i == 2 ? 0.92 : 1.0;
@@ -109,9 +111,9 @@ vec3 passed(float dy, float s) {
     sum += s * (b - a) * mix(flat1, slope, step(0.02 * H, vec3(abs(dh))));
     a = b; ha = hb; ea = eb;
   }
-  return sum;
+  return sum * uThin;
 }
-float inf(float H, float dy) { return exp(-uCamH / H) / (max(dy, 0.0) / H + sqrt(2.0 / (PI * uR * H))); }
+float inf(float H, float dy) { H /= uThin; return uThin * exp(-uCamH / H) / (max(dy, 0.0) / H + sqrt(2.0 / (PI * uR * H))); }
 vec3 airDepth(vec3 l) { return ${g3(RAY)} * l.x + 4.44e-3 * l.y + uHaze.x * 1.04 * l.z; }
 // light lost and gained between the camera and a point s km away
 void haze(vec3 d, float s, out vec3 T, out vec3 S) {
@@ -195,8 +197,9 @@ void main() {
   float az = (gl_FragCoord.x - 0.5) / float(LUT_W - 1) * PI;
   float mu = uSunDir.y, sh = sqrt(max(1.0 - mu * mu, 0.0));
   vec3 d = vec3(cos(el) * cos(az), sin(el), cos(el) * sin(az)), sun = vec3(sh, mu, 0.0);
-  vec2 g = shell(uR, h, d.y, 0.0), t = shell(uR, h, d.y, TOP);
+  vec2 g = shell(uR, h, d.y, 0.0), t = shell(uR, h, d.y, TOP / uThin);
   if (t.y < max(t.x, 0.0)) { o = vec4(0.0); return; } // looking past the planet from space
+  if (g.y < g.x) g.x = sqrt(h * (2.0 * uR + h)); // rounding can make a ray that just touches the ground miss it
   float s0 = max(t.x, 0.0), L = (v < 0.0 && g.x > 0.0 ? g.x : t.y) - s0;
   float c = dot(d, sun), pr = 3.0 / (16.0 * PI) * (1.0 + c * c);
   float pm = mix(hg(c, 0.70), hg(c, -0.1), 0.15);
@@ -208,10 +211,12 @@ void main() {
     float a = float(i + 1) / float(N), m = (float(i) + 0.5) / float(N);
     float dense = h > 5.0 && down ? 1.0 : 0.0;
     float e = L * mix(a * a, 1.0 - (1.0 - a) * (1.0 - a), dense), s = s0 + L * mix(m * m, 1.0 - (1.0 - m) * (1.0 - m), dense);
+    if (h > 5.0 && !down && d.y < 0.0) { e = L * a; s = s0 + L * m; } // past the planet's edge: thickest halfway
     float ds = e - last; last = e;
-    float hs = altAt(uR, h, d.y, s);
+    float hs = altAt(uR, h, d.y, s) * uThin;
     float ms = dot(normalize(vec3(0.0, uR + h, 0.0) + d * s), sun);
     medium(hs, ray, mie, ext);
+    ray *= uThin; mie *= uThin; ext *= uThin;
     vec3 st = sunT(hs, ms), src = st * (ray * pr + mie * pm) + multi(hs, ms) * (ray + mie);
     vec3 k = exp(-ext * ds);
     S += T * src * (1.0 - k) / max(ext, 1e-7);
@@ -265,7 +270,7 @@ export function createAtmosphere(renderer, U) {
   const W = 192;
   const trans = rt(256, 64);
   const multi = rt(32, 32);
-  const viewRT = rt(W, 160);
+  const viewRT = rt(W, 256);
   const probe = rt(4, 1, THREE.FloatType);
   U.tTrans.value = trans.texture;
   U.tMulti.value = multi.texture;

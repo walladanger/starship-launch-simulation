@@ -8,8 +8,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { mulberry32 } from './materials.js';
-import { paint } from './olm.js';
+import { mulberry32, paint } from './materials.js';
 
 export const TAU = Math.PI * 2;
 const V = (a) => new THREE.Vector3(...a);
@@ -250,6 +249,7 @@ export function kitMaterials() {
     blue: std({ color: 0x27518c, metalness: 0.2, roughness: 0.5 }),
     green: std({ color: 0x2d5a3c, metalness: 0.2, roughness: 0.55 }),
     cable: std({ color: 0x17181a, roughness: 0.8 }),
+    screen: std({ color: 0x4b524f, roughness: 0.95 }), // windscreen cloth on the road fence
     rubber: std({ color: 0x1d1c1b, roughness: 0.95 }),
     grating: std({ map: texture(grate, true, 7), metalness: 0.4, roughness: 0.6 }),
     sheetWhite: sheet('#d3d2cc'),
@@ -265,7 +265,7 @@ export function kitMaterials() {
 /* -------------------------------------------------------------- geometry */
 
 /** Texture coordinates along each face's main axis, one tile every 7 m. */
-function metreUV(g) {
+export function metreUV(g) {
   const p = g.attributes.position;
   const n = g.attributes.normal;
   const uv = new Float32Array(p.count * 2);

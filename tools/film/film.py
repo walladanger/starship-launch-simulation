@@ -316,6 +316,7 @@ for i, f in enumerate(files):
     with open(f, encoding="utf-8") as h:
         view(json.load(h)["view"])
     b = time.time()
+    cy.seed = int(n)  # noise of its own in every frame, so that steady.py can average it away
     scene.render.filepath = path + ".part.png"
     bpy.ops.render.render(write_still=True)
     os.replace(path + ".part.png", path)

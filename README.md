@@ -25,6 +25,8 @@ Open `starship-viewer.html` in Chrome (double-click works — it runs from
 | **WALK** button (or `V`) | first-person walkthrough, WASD + mouse look, Shift sprint, F fly |
 | `?anim=1&autoplay=1&free=1` | the launch animation, live, with a free camera that tracks the vehicle |
 | corner icons in the launch | restart, event skip, play, speed · film camera, orbit, fly · small picture, side by side, swap · hide graphics; hover for names and keys. Click the bottom bar to scrub |
+| `F6`, or the flame icon | effects menu: tune flames, shockwaves, smoke, fog, water, sound, sky and site life while it runs |
+| `M`, or the speaker icon | sound on or off |
 | `V` while walking | exit walkthrough |
 | `B` / **BIRDS & DRONES** | follow the next bird or drone, `Esc` leaves |
 
@@ -59,7 +61,7 @@ The flight follows SpaceX's Flight 15 (13 Nov 2026). `viewer/flight.js` gives
 both vehicles' position, attitude, speed, engines and tanks at any moment, on
 one shared mission clock. The first 8.5 minutes run in real time; the 22-hour
 coast is a time-lapse; the landing is in real time again. The whole show lasts
-13 min 2 s (15 s more for the double catch), starting with the tower arms stacking the ship. Cold mist rolls off the loaded vehicle and the tank farm before ignition. It is a pure function of time, so any moment can be recorded:
+13 min 2 s (15 s more for the double catch), starting with the tower arms stacking the ship. Cold mist rolls off the loaded vehicle and the tank farm before ignition, and the starting engines drag it down. It is a pure function of time, so any moment can be recorded:
 `node viewer/capture.mjs anim --gpu --fps 24` does it frame by frame.
 
 - `tools/flight15/telemetry.csv`: chart readings every 5 s to T+595.
@@ -108,24 +110,40 @@ the launch to take over from the film at that moment.
 - `physics.js`: thrust, weight, drag, propellant, engine steering, thrusters and
   fins. Masses, steering strength and air push are estimates, set so that a
   flight along the real path stays close to the Flight 15 chart.
-- `guide.js`: the ring, the hints and the autopilot. `pilot.js` keeps a log of the
+- `guide.js`: the ring and the hints. `keys.js` turns them into key presses, and the
+  autopilot flies with those keys only. `lanes.js` shows them: a bar falls towards
+  each key to press, up to 3 seconds ahead. `pilot.js` keeps a log of the
   flight, and `flight.js` answers from that log instead of the film, so cameras,
   flame, sea and graphics work the same and a flight can be watched again.
-- `viewer/pilot.test.mjs` flies all four on the autopilot.
+- `viewer/pilot.test.mjs` flies all four on the autopilot, and again as someone who
+  presses the keys the guide shows 0.2 s late.
+
+On a phone or touch screen (`viewer/input/touch.js`): a stick on the left for
+`W` `A` `S` `D`, and on the right Go (`Space`), Power + and − (`E`, `Q`) and a row
+for engines, autopilot, help, back 10 s, again and leave. The buttons press the
+same keys, so anything the keyboard does works by touch. Walking and the fly
+camera get the stick plus run, fly, up, down and exit; drag the picture to look,
+pinch to zoom. They show on touch screens, or after the first touch;
+`?touch=1` shows them anywhere, `?touch=0` never.
 
 ## Picture quality (`viewer/quality.js`)
 
-Three levels, picked on the desktop start menu, with the sliders icon during the
-launch, or with `F4` in any scene. The choice is remembered.
+Four levels, picked on the desktop or Android start menu, with the sliders icon
+during the launch, or with `F4` in any scene. The choice is remembered. The
+Android app starts on Phone.
 
-| | Performance | High (default) | Ultra |
-|---|---|---|---|
-| smoke and flame sharpness | 40 % | 60 % | 100 %, as in a rendered video |
-| when frames run slow | smoke softens | smoke softens | stays sharp |
-| cloud sharpness | 35 % | 50 % | 75 % |
-| edge smoothing samples | 2 | 4 | 4 |
-| shadow map | 2048 | 4096 | 4096 |
-| scaled Windows displays | drawn at the scaled size | same | drawn at the screen's real resolution |
+| | Phone | Performance | High (default) | Ultra |
+|---|---|---|---|---|
+| smoke and flame sharpness | 35 % | 40 % | 60 % | 100 %, as in a rendered video |
+| smoke steps | 48 | 56 | 80 | 80 |
+| when frames run slow | smoke softens | smoke softens | smoke softens | stays sharp |
+| cloud sharpness | 30 % | 35 % | 50 % | 75 % |
+| edge smoothing samples | 2 | 2 | 4 | 4 |
+| shadow map | 2048 | 2048 | 4096 | 4096 |
+| scaled displays | drawn at the scaled size | same | same | drawn at the screen's real resolution |
+
+Phone was sized for a Galaxy S24 (Adreno 750). A phone draws one pixel per
+screen point, already about a sixth of a 1080p picture.
 
 `?quality=ultra` picks one by address, and `fxq`, `skyq`, `skysteps`, `aa` still
 override single settings. Recordings (`?shot=1`) ignore the menu.
@@ -160,12 +178,15 @@ scene, so they glow, cast shadows and hide the tower correctly.
 | `plumePhysics.js` | propellant colours and engine figures; shock-diamond spacing and plume width from chamber pressure and altitude |
 | `launchState.js` | what happens when: water, staggered ignition, engines lit, steering, cloud size |
 | `shaders.js` | the flame and cloud themselves |
-| `water.js` | deluge droplets: jets, gravity, then blown away by the exhaust |
-| `debris.js` | thrown grit and falling ice |
+| `water.js` | deluge droplets: two fans and a ring off the deck, gravity, then blown away by the exhaust; also for the catch |
+| `mist.js` | cold fog, its pull down the rocket, and the fine spray of the deluge |
+| `debrisPhysics.js` | slabs, rocks and gravel thrown out by the exhaust: pushed by the gas, slowed by air, bouncing and rolling on the ground and off buildings; worked out once in fixed steps and stored |
+| `debris.js` | draws them, their dust, and the falling ice |
 | `bake.js` | voxel export for Blender |
 
 URL options: `&fxq=0.6` effect resolution (1 = sharpest, lower = faster) ·
-`&prop=methalox|kerolox|hydrolox` · `&fxt=7.5` moment shown with `?launch=1`.
+`&prop=methalox|kerolox|hydrolox` · `&fxt=7.5` moment shown with `?launch=1` ·
+`&debris=0` leaves out the thrown rocks and their dust (the render kit does, unless it is given `--debris`).
 
 The same flame and smoke in Blender Cycles:
 
@@ -180,9 +201,24 @@ the stages are posed by the node names `Booster` and `Ship`.
 
 Figures behind it: the deluge starts 5 s before ignition and the observed cloud
 reached about 0.2 mile ([FAA, Nov 2023](https://www.faa.gov/media/72816)).
-The two smoke walls follow a liftoff photo scaled from the 146 m tower: about
-175 m high 265 m out, low beside the rocket. `WALL_DIR` in `launchState.js`
-turns them. Colours, timing and the long sinking spread are tuned by eye.
+The cloud leaves the pad in two directions (`WALL_DIR` in `launchState.js`) and
+stays low, about 60 m at first, because the jet drags air down with it. An earlier
+version stood 175 m high after a liftoff photo; the Height setting in the effects
+menu goes back up to about 150 m. Colours, timing and the long sinking spread are tuned by eye.
+
+The research behind launch and sound, with what is measured and what is estimated,
+is in `reports/Starship launch plume deluge and sound.md`:
+
+- **Vapour** slides down the hull; from ignition the air rushing in below drags it
+  down (`pullAt` in `mist.js`), and it is gone at liftoff.
+- **Water** follows a Pad 2 test filmed on 12 April 2026: a long fan, a short one and
+  spray in the middle. This pad starts it 8 s before liftoff; Pad 2 starts at 17 s.
+- **Fire** leaves both sides of the mount until the rocket has climbed away.
+- **Shockwaves** are thin arcs at 350 m/s from just above the pad (`wavesAt`), at launch
+  only. Inside the smoke (`cloudDensity`) each one shoves the smoke outward, squeezes and
+  brightens it, then lets it spring back; the last pass (`COMPOSITE_FRAG`) adds a trace
+  of white mist, only where there is smoke. The 20 m spacing is an estimate. By choice
+  they are only just visible, irregular, and run sideways, not up.
 
 Smoke never loops. Each layer of billows rides the cloud's own growth and is
 wound up by eddies, and is swapped for a fresh one only after the gas has been
@@ -195,6 +231,42 @@ Re-entry plasma (`PLASMA_GLSL` in `shaders.js`) is measured from the outline of
 the hull and flaps: a hot layer on the heat shield, then torn sheets leaving
 every edge. It follows `ship.heat` from the flight data. A first version, tuned
 by eye; it does not bake to Blender yet.
+
+## Sound (`viewer/sound/`)
+
+Everything is made in the browser from filtered noise; there are no recordings.
+
+| file | role |
+|---|---|
+| `mix.js` | what is heard at a moment from one place: loudness from the measured 145.7 dB at 1 km, delay, lost high notes, single bangs, the words of the calls. No browser needed |
+| `synth.js` | the instruments: rumble, roar, crackle, water, vents, wind, thumps, triple sonic boom |
+| `index.js` | follows the show and the camera |
+
+Far cameras see first and hear later, as in reality. The deepest part of the real sound
+is below what speakers can play, so its weight is moved up to 25 to 80 Hz. A computer
+voice says the countdown and main events, in our own words; both have a switch in the
+effects menu. A browser starts sound only after the first click or key press.
+Recorded pictures (`?shot=1`) are silent, and so is the Blender film.
+`BRAIN.sound.render(from, to, () => [x, y, z])` gives the samples of any stretch.
+
+## Effects menu (`F6`, `viewer/fx/tuning.js`, `viewer/effects/`)
+
+Twelve sections that open and close: flames, shockwaves, launch smoke, cold fog,
+water, debris and ice, re-entry glow, sea landing, light and sky, site and ground,
+sound, performance.
+Each setting has a slider, its value (type one if you like), a line saying what it
+does, and Reset. Most effects have an on/off switch in their heading.
+
+- **Loop this moment** plays the few seconds where that effect happens, over and
+  over; **Freeze** holds the picture. Changes show either way.
+- **Save** keeps the settings under a name; **Copy** and **Paste settings** move them
+  as text, listing only what differs from normal.
+- What you change is kept for next time, except the sky, which the start menu sets.
+- Normal is the look without the menu. Recorded pictures (`?shot=1`) and the Blender
+  film never use the menu's settings.
+
+To add a setting: one line in `SECTIONS` in `fx/tuning.js`, then read `TUNE.section.id`
+where the effect is drawn. `node tools/effectstest.mjs` checks the menu in a browser.
 
 ## The vehicle (`viewer/model.js`, `viewer/vehicle/`)
 
@@ -262,10 +334,12 @@ Real ground, from public survey data rather than invented:
 
 | layer | source | detail |
 |---|---|---|
-| ground photo | NOAA National Geodetic Survey aerial photos, 2025 | 25 cm/px at the pads, 34 cm at the factory, 1.5 m out to 6 km, 12 m out to 25 km |
-| ground height | USGS 3DEP laser scan, Lower Rio Grande, 2023 | 2 m grid at the pads |
+| ground photo | NOAA National Geodetic Survey aerial photos, 2025 | 25 cm/px at the pads, 31 cm on the beach ridges west of them and the tidal flats to the south, 34 cm at the factory, 1.5 m out to 6 km, 12 m out to 25 km |
+| ground height | USGS 3DEP laser scan, Lower Rio Grande, 2023 | 2 m grid at the pads, the beach ridges and the tidal flats |
+| bushes on the ridges | the same laser scan | 13,614 with their measured place, height and width |
 | far gaps | Copernicus Sentinel-2, 21 Nov 2024 | only where NOAA did not fly |
 | layout check | FAA Boca Chica site plan | matches the photo to about 0.3 m |
+| names and use of the yards | [FAA environmental assessment, April 2025](https://www.faa.gov/media/94346), Figure 1 | launch area layout |
 
 Origin = launch mount 1, metres, y = 0 at the pad concrete, +X = compass 103.4°
 (the FAA plan's axes). `tools/site/frame.py` converts to latitude/longitude and
@@ -285,7 +359,29 @@ valves, ladders, stairs, handrails):
 | `farm.js` | tank yard, water farm | tank positions and tops, pipe rack routes | saddles, nozzles, valves, pump skids, vaporiser fins |
 | `padworks.js` | blast berm, walls, fences, light masts | berm profile, wall and fence lines | block joints, chain link, lamp heads |
 | `towerbase.js` | tower columns, cladding, building at the foot | building outline and roof, column spacing | stairs, risers, doors, panel joints |
+| `yard/` | highway roadside, build yard, Pad 2 yard, lower car park: vehicles, cranes, machines, stores, crews, traffic | place, heading, colour and footprint of what stands there, from the photo | heights, small fittings, everything that moves |
+| `brush.js` | bushes on the beach ridges | place, height, width | leaves, colour partly |
 | `factory.js` | Starfactory, bays, houses | outlines and roof heights | glazing, doors, roof units |
+
+**No flat vehicles.** `assets/site/yard.json` lists every vehicle, machine and store
+traced from the photo. `tools/site/build.py` paints them out of the ground picture
+and `viewer/yard/` stands a model in the same spot. Workers walk and trucks drive
+on routes made up for this project. "Clear the site" in the effects menu empties the yards
+as for a launch; it is off by default, so a launch shows them occupied.
+
+**Ridge height.** The beach ridges west of the pads stand only 0.5 to 1.5 m above the
+ground between them, which hardly shows from the air, so they are drawn 2.2 times
+their surveyed height. "Ridge height" in the menu changes it; 1 is as surveyed. The
+highway, the wet ground and the launch site keep their surveyed height.
+
+Sizes from public papers: the 15 ft highway wall is from the FAA assessment above, and the
+water basins (4.5 ft deep plus 2 ft of freeboard, walls banked with earth) from the [Texas water permit WQ0005462000](https://www.tceq.texas.gov/downloads/permitting/wastewater/title-iv/tpdes/wq0005462000-spaceexplorationtechnologiescorp-starbaselaunchpadsite-cameron-tpdes-technicalpackage.pdf);
+the FAA drawing gives their outlines. The [FAA draft assessment of 2021](https://www.faa.gov/sites/faa.gov/files/space/stakeholder_engagement/spacex_starship/Draft_PEA_for_SpaceX_Starship_Super_Heavy_at_Boca_Chica.pdf)
+was read as a check on heights; cranes and sheds are estimates. The US Army Corps of Engineers drawings (SWG-2012-00381) could not be downloaded.
+
+**Sources.** `source-material/` holds a copy of every paper, photo and survey file used
+(3 GB, on the PC only). Its [README](source-material/README.md) lists them with links;
+`tools/site/save_sources.py` fetches them again.
 
 Tower arms are separate pieces, `Tower1_ArmLeft` / `Tower1_ArmRight` (same for
 `Tower2`), hinged at their own origin: rotation 0 = closed.
@@ -295,14 +391,17 @@ a downloaded model by `tools/site/tower.py` and placed by `viewer/tower.js`.
 **The source and licence of that model are not known.** Settle them before making
 this repo public or sharing builds that contain `viewer/assets/tower/`.
 
-The Pad 1 launch mount (`viewer/olm.js`) is built in code to the 2023 USGS laser
-scan: median distance to the scan points is 4 cm on the deck, 7 cm on the hood and
-17 cm on the legs. Panels, colours and pipework follow a SpaceX photo; the clamps,
-the steel plate and the side the scan could not see are estimated. Moving parts:
-`OLM1_Clamp01` to `OLM1_Clamp20` and `OLM1_BQDArm`.
+The launch mount and flame trench (`viewer/olm.js`) are built in code in the style
+of the rebuilt pads: a flat table on four legs over a concrete trench, with a
+steel ridge that splits the flame and sends it out of both ends. The trench
+outline (84 by 18 m) is the mapped one; its depth, the curve of the steel and the
+direction it runs in are estimates or chosen for the camera. `viewer/trench.js`
+holds its shape for the ground, the mount, the flame, the smoke and the water.
+Moving parts are named `OLM1_Clamp01` to `OLM1_Clamp20`, `OLM1_BQDArm1` and
+`OLM1_BQDArm2`.
 
-`?export=site` downloads `starbase-site.glb` (ground and buildings only, real
-scale) for Blender or Unity.
+`?export=site` downloads `starbase-site.glb` (ground, buildings and launch
+mount, real scale) for Blender or Unity.
 
 **Credits:** aerial photos NOAA National Geodetic Survey; elevation U.S.
 Geological Survey 3D Elevation Program; contains modified Copernicus Sentinel
@@ -336,6 +435,14 @@ Invoke usually need one to finish the film.
 `tools/film/` renders the launch with Blender Cycles from the same flight, cameras
 and smoke, with one command and no windows. A test so far: liftoff only. See
 `tools/film/README.md`.
+
+## Android app
+
+The Android app lives in its own repo,
+[walladanger/Starship-Launch-Android](https://github.com/walladanger/Starship-Launch-Android).
+It is a Capacitor app around this same `starship-viewer.html`, copied in by its
+`sync-viewer.mjs`, so viewer changes (touch controls, quality levels,
+controllers) are made here and then synced there.
 
 ## Web demo and recordings
 - `python3 tools/webdemo/build.py <outdir>` turns `starship-viewer.html` into a

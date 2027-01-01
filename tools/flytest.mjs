@@ -21,6 +21,7 @@ try {
   p.setDefaultTimeout(200000);
   const errs = [];
   p.on('pageerror', (e) => errs.push(e.stack));
+  await p.addInitScript(() => { window.speechSynthesis.speak = () => {}; }); // no voice during tests
   await p.goto(`${pathToFileURL(path.join(root, 'starship-viewer.html'))}?anim=1&fly=1&ui=0&fxq=0.4&skyq=0.25&aa=0`, { waitUntil: 'commit' });
   await p.waitForFunction('window.BRAIN && (BRAIN.ready || BRAIN.error)', null, { polling: 500 });
   assert.equal(await p.evaluate('BRAIN.error'), null);

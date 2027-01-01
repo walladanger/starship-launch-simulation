@@ -5,6 +5,7 @@
  * Automation:    window.BRAIN.{ready, error, setCam, setSun, option, stats,
  *                walk, walkTo, walkState, life}
  * Fly it:        ?anim=1&pilot=launch|catch|barge|arms|hop|flip|orbit   (Y takes over from the film)
+ * Effects menu:  F6; settings live in fx/tuning.js, BRAIN.effects sets them
  * Birds, drones: B follows one after another; ?life=0 leaves them out; BRAIN.life
  */
 import { installNotes } from '../annotate/index.js'; // stays first: it records where things are made
@@ -21,15 +22,20 @@ import { buildWorld } from '../model.js';
 import { SHIP, setShip } from '../ships/active.js';
 import { createLaunchAnim } from '../anim.js';
 import { createFireball } from '../pilot/fireball.js';
-import { groundY, setGroundCurve } from '../terrain.js';
+import { groundY, setGroundCurve, setRidges } from '../terrain.js';
 import { createLaunchFx } from '../fx/index.js';
+import { TUNE, setTune, resetTune, changedTune, loadTune, onTune, loadSaved, saveNow } from '../fx/tuning.js';
+import { createEffectsPanel } from '../effects/panel.js';
+import { createSound } from '../sound/index.js';
 import { aimCamera, createPictures } from '../views.js';
 import { LEVELS, levelOf, nextLevel, settingsFor, savedLevel, saveLevel } from '../quality.js';
 import { createOcean } from '../ocean/index.js';
 import { seaOn } from '../ocean/coast.js';
-import { FLIGHT, landing, setLanding, shipAt, showTimeOf } from '../flight.js';
+import { boosterAt, FLIGHT, landing, setLanding, shipAt, showTimeOf } from '../flight.js';
 import { buildLife } from '../life/index.js';
+import { updateYard, yardLife } from '../yard/index.js';
 import { createFollow } from '../life/follow.js';
+import { createTouch } from '../input/touch.js';
 
 // Smoothed edges sample a surface slightly outside its triangles, where a
 // highlight can come out thousands of times too bright and flood the picture.
@@ -76,8 +82,15 @@ const FIRE = P.get('anim') ? createFireball() : null; // for flights that go wro
 let LIFE = null; // birds and drones (?life=0 leaves them out)
 let FOLLOW = null; // camera that flies beside one of them (B)
 // recorded pictures never depend on what someone picked in the menu
+if (!SHOT && !P.has('export')) {
+  loadSaved(localStorage);
+  let saving;
+  onTune(() => { clearTimeout(saving); saving = setTimeout(() => saveNow(localStorage), 300); });
+}
+let EFFECTS = null; // the F6 menu
+let SOUND = null; // sound of the launch; none in recorded pictures
 let quality = levelOf(P.get('quality') || (SHOT ? 'high' : savedLevel())).id;
-let Q = settingsFor(quality, P);
+let Q = qualityNow();
 const skyViews = []; // each picture's scene and cloud passes
 let lifeClock = num('lifet', 40); // seconds; stands still in ?shot=1
 const view = {
@@ -340,7 +353,7 @@ function buildWalkColliders(root) {
     let skip = false;
     while (p) {
       const n = p.name || '';
-      if (n === 'Ground' || n === 'Water' || n === 'Scrub' || n === 'Boiloff' || n === 'PadSmoke' || n === 'Ocean') {
+      if (n === 'Ground' || n === 'Water' || n === 'Scrub' || n === 'Brush' || n === 'Boiloff' || n === 'PadSmoke' || n === 'Ocean') {
         skip = true;
         break;
       }
@@ -376,6 +389,7 @@ function installWalk() {
         return;
       }
       if (k === 'p') return ANIM.api.toggle();
+      if (k === 'm' && SOUND) return SOUND.toggle();
       if (k === 't') return ANIM.api.cycleRate();
       if (/^[0-9]$/.test(k)) {
         const v = ANIM.api.views[(Number(k) + 9) % 10]; // 1 is the film
@@ -383,6 +397,7 @@ function installWalk() {
         return v && ANIM.api.setView(v.id);
       }
       if (k === 'x') return ANIM.api.swapPictures();
+      if (k === 'c' && !walk.on) return ANIM.api.cameraPanel(); // flying, C goes down
       if (k === 'l') return ANIM.api.setLayout();
       if (k === ']') return ANIM.api.skip(1);
       if (k === '[') return ANIM.api.skip(-1);
@@ -505,6 +520,7 @@ function init() {
   camera = new THREE.PerspectiveCamera(18, window.innerWidth / window.innerHeight, 1.0, 3000000);
   if (P.get('export') !== 'glb' && (P.get('anim') === '1' || P.get('launch') === '1')) {
     FX = createLaunchFx({
+      live: !SHOT,
       renderer, scene, camera, sunDir,
       rng: mulberry32(33),
       booster: { group: world.booster, gimbals: world.booster.userData.gimbals },
@@ -513,17 +529,9 @@ function init() {
       scale: Q.smoke, // share of screen resolution: 1 = sharpest
       steps: Q.smokeSteps,
       propellant: P.get('prop') || 'methalox', // methalox | kerolox | hydrolox
+      rocks: P.get('debris') !== '0', // ?debris=0 leaves out the thrown rocks
     });
     window.BRAIN.fx = FX;
-    if (P.get('launch') === '1') {
-      const alt = world.booster.position.y;
-      FX.update({
-        t: num('fxt', 7.5),
-        booster: { alt, thr: 1, pitchAt: () => 0 },
-        ship: { alt, thr: 0, pitchAt: () => 0 },
-        altAt: () => alt,
-      });
-    }
   }
 
   SKY.onChange(lightFromSky);
@@ -531,15 +539,19 @@ function init() {
   // launch-cycle animation: deterministic seek(t), webcast HUD, auto camera
   if (P.get('anim') === '1') {
     // camera shake: pad-view rumble at liftoff and at the catch — pure
-    // deterministic sines of t, so recorded frames stay reproducible
+    // deterministic sines of t, so recorded frames stay reproducible.
+    // ?shakerate=0.35 for 24 pictures a second: at full speed (up to 12 a second)
+    // they would catch it at opposite ends each time, which looks like flicker
+    const shakeRate = Number(P.get('shakerate')) || 1;
     const shakeFn = (t, heat) => {
       let amp = 0.5 * heat; // re-entry buffet
       if (t >= -2 && t <= 14) amp = 2.4 * Math.min((t + 2) / 2, 1) * Math.exp(-Math.max(t, 0) * 0.28); // liftoff rumble
       else if (t >= 380 && t <= 397) amp = 1.3 * Math.min(1, (t - 380) / 3, 397 - t); // catch
+      amp *= TUNE.sky.shake;
       if (amp > 0.001) {
-        camera.position.x += amp * 0.5 * Math.sin(t * 61);
-        camera.position.y += amp * 0.35 * Math.sin(t * 73 + 1.1);
-        camera.position.z += amp * 0.5 * Math.sin(t * 47 + 2.6);
+        camera.position.x += amp * 0.5 * Math.sin(t * shakeRate * 61);
+        camera.position.y += amp * 0.35 * Math.sin(t * shakeRate * 73 + 1.1);
+        camera.position.z += amp * 0.5 * Math.sin(t * shakeRate * 47 + 2.6);
       }
     };
     const away = () => landing !== 'barge' || !SHIP.body.booster;
@@ -570,6 +582,7 @@ function init() {
       // a camera that stands or flies on its own sees the sky of its own height
       flyHeight: () => (walk.on || FOLLOW?.state.on || (ANIM && ANIM.state.view !== 'film' && !ANIM.state.free) ? camera.position.y : null),
       placeCam,
+      toast: showToast,
       quality: { levels: LEVELS.map((l) => ({ id: l.id, name: `${l.name}: ${l.about}` })), current: () => quality, pick: pickQuality },
       flyVehicle: () => ((walk.ride || nearestVehicle()) === WORLD.booster ? 'booster' : 'ship'),
       dirtyFn: () => {
@@ -581,6 +594,25 @@ function init() {
   }
   WORLD = world;
   buildWalkColliders(world.root); // solid AABBs so walk mode can't pass through structures
+  if (FX) {
+    // the climb of the planned flight, whatever is flown later
+    const rise = Array.from({ length: 500 }, (_, i) => boosterAt(i / 10 - 5).alt - boosterAt(-5).alt);
+    FX.land({
+      atOnce: P.get('launch') === '1', // a still picture
+      ground: groundY,
+      boxes: walkBoxes.map(({ min, max }) => [min.x, min.y, min.z, max.x, max.y, max.z]),
+      climb: (t) => rise[Math.min(Math.max(Math.round((t + 5) * 10), 0), 499)],
+    });
+    if (P.get('launch') === '1') {
+      const alt = world.booster.position.y;
+      FX.update({
+        t: num('fxt', 7.5),
+        booster: { alt, thr: 1, lit: [1, 1, 1], pitchAt: () => 0 },
+        ship: { alt, thr: 0, lit: [0, 0], pitchAt: () => 0 },
+        altAt: () => alt,
+      });
+    }
+  }
 
   // ?export=glb  ->  bake the scene into a single GLB for an external renderer
   // ?export=site ->  ground and buildings only, for Blender / Unity
@@ -588,8 +620,11 @@ function init() {
   if (exporting === 'glb' || exporting === 'site') {
     // the export uses the geometric tiles and full engines
     world.detail.full();
+    const site = world.root.getObjectByName('Starbase');
+    // the mount lines the trench, which is an open hole in the ground without it
+    if (exporting === 'site') site.attach(world.root.getObjectByName('OLM1'));
     setTimeout(() => {
-      exportGLB(exporting === 'site' ? world.root.getObjectByName('Starbase') : world.root)
+      exportGLB(exporting === 'site' ? site : world.root)
         .then(() => {
           window.BRAIN.exported = true;
         })
@@ -655,6 +690,14 @@ function init() {
   wireUI();
   installOrbit();
   installWalk();
+  // phones and touch screens: a stick and buttons that press the same keys
+  if (!SHOT && P.get('touch') !== '0') {
+    createTouch({
+      canvas: renderer.domElement,
+      force: P.get('touch') === '1',
+      mode: () => (ANIM && ANIM.api.piloting ? (ANIM.api.graphicsShown() ? 'pilot' : null) : walk.on ? (walk.fly ? 'fly' : 'walk') : null),
+    });
+  }
   if (!SHOT) {
     walkHint = document.createElement('div');
     walkHint.id = 'walkHint';
@@ -711,6 +754,8 @@ function init() {
   window.BRAIN.sky = SKY;
   window.BRAIN.skies = Object.fromEntries(Object.entries(SKIES).map(([k, v]) => [k, v.label]));
   window.BRAIN.setSky = setSky;
+  window.BRAIN.yard = { life: yardLife, set: TUNE.life };
+  window.BRAIN.effects = { TUNE, set: setTune, reset: resetTune, load: loadTune, changed: changedTune, get panel() { return EFFECTS; } };
   window.BRAIN.quality = () => ({ level: quality, ...Q, smokeNow: FX ? FX.pass.scale : null, pixelRatio: renderer.getPixelRatio() });
   window.BRAIN.setQuality = pickQuality;
   window.BRAIN.option = (k, v) => {
@@ -778,6 +823,65 @@ function init() {
   };
 
   installNotes({ scene, camera, renderer });
+
+  // ---------------- effects menu: what fx/ does not read by itself each frame
+  const brush = scene.getObjectByName('Brush');
+  let shown = null; // the picture is redrawn once however many settings changed
+  function applyTune(path) {
+    const [part, id] = path.split('.');
+    if (part === 'sky') {
+      if (/^(preset|az|el|haze|cloud|cirrus)$/.test(id)) applySky();
+      if (id === 'exposure') window.BRAIN.option('exposure', TUNE.sky.exposure);
+      if (id === 'bloom') Object.assign(bloom, { strength: TUNE.sky.bloom, enabled: bloomOn && TUNE.sky.bloom > 0 });
+      if (id === 'glare') for (const v of skyViews) v.glare.amount = num('glare', 1) * TUNE.sky.glare;
+    }
+    if (id === 'ridges') setRidges(TUNE.life.ridges);
+    if (id === 'brush' && brush) brush.visible = TUNE.life.brush;
+    if (id === 'shadows') sunLight.castShadow = TUNE.perf.shadows;
+    else if (part === 'perf') setQuality(quality);
+    dirty = true;
+    shown ||= requestAnimationFrame(() => {
+      shown = null;
+      if (SEA) SEA.refresh();
+      if (ANIM && !ANIM.state.playing) ANIM.api.seek(ANIM.state.t); // a frozen moment shows the change
+    });
+  }
+  onTune(applyTune);
+  Object.keys(changedTune()).forEach(applyTune);
+  if (!SHOT && !P.has('export')) {
+    const U = FX && FX.uniforms;
+    const hex = (c) => `#${c.clone().getHexString()}`;
+    const fuel = { core: 'uCore', after: 'uAfter', edge: 'uEdge', nozzle: 'uNozzle', high: 'uHigh' };
+    let hot = null; // show times between which the ship glows
+    const moments = () => {
+      if (!hot) {
+        const T = [];
+        for (let t = 400; t < ANIM.state.dur; t++) if ((shipAt(t).heat || 0) > 0.6) T.push(t);
+        hot = T.length ? [T[0], Math.min(T[0] + 25, T[T.length - 1])] : [];
+      }
+      const down = showTimeOf(FLIGHT.touchdown);
+      return { flame: [-3.5, 22], waves: [-3.5, 12], sound: [-10, 30], smoke: [-4, 40], fog: [TUNE.fog.start, -4], water: [TUNE.water.start - 0.5, 6], debris: [-3.2, 16],
+        entry: hot.length ? hot : null, sea: landing === 'barge' ? [down - 12, down + 4] : null, sky: [-3, 14] };
+    };
+    if (ANIM) window.BRAIN.sound = SOUND = createSound(ANIM.api);
+    EFFECTS = createEffectsPanel({
+      anim: ANIM && ANIM.api,
+      only: ANIM ? ['flame', 'waves', 'smoke', 'fog', 'water', 'debris', 'entry', 'sea', 'sky', 'life', 'sound', 'perf'] : ['sky', 'life', 'perf'],
+      moments,
+      auto: (path) => {
+        const id = path.split('.')[1];
+        if (id === 'fuel') return P.get('prop') || 'methalox';
+        if (fuel[id]) return hex(U[fuel[id]].value);
+        if (id === 'preset') return SKY.look.name || P.get('sky') || DEFAULT_SKY;
+        if (id === 'haze') return SKY.look.haze[0];
+        if (id === 'sharp') return Q.smoke;
+        if (id === 'steps') return Q.smokeSteps;
+        return SKY.look[id];
+      },
+      levels: LEVELS, quality: () => quality, pickQuality,
+      speed: (fps) => `${fps.toFixed(0)} frames a second${FX ? `, smoke drawn at ${(FX.pass.scale * 100).toFixed(0)}% sharpness` : ''}`,
+    });
+  }
   requestAnimationFrame(loop);
 }
 
@@ -817,6 +921,8 @@ function placeCam({ pos, target, up, fov }) {
  * then gets one 100k-tri tile object instead of 8k nodes. */
 function bakeInstanced(im) {
   const base = im.geometry;
+  const own = im.material.vertexColors ? base.attributes.color : null;
+  if (!im.count) return 0;
   const parts = [];
   const m = new THREE.Matrix4();
   const c = new THREE.Color();
@@ -836,6 +942,7 @@ function bakeInstanced(im) {
     } else {
       colors.fill(1);
     }
+    if (own) for (let k = 0; k < n * 3; k++) colors[k] *= own.array[k];
     g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     parts.push(g);
   }
@@ -851,9 +958,12 @@ function bakeInstanced(im) {
 
 async function exportGLB(root) {
   const instances = [];
+  const unseen = [];
   root.traverse((o) => {
     if (o.isInstancedMesh) instances.push(o);
+    if (o.name.endsWith('_ShadowOnly')) unseen.push(o);
   });
+  for (const o of unseen) o.removeFromParent();
   let baked = 0;
   for (const im of instances) baked += bakeInstanced(im);
 
@@ -907,11 +1017,21 @@ function lightFromSky(light) {
 }
 
 function setSky(name) {
-  if (!SKY.set(name)) return false;
+  if (!SKIES[name]) return false;
+  if (!setTune('sky.preset', name)) applySky();
+  return true;
+}
+
+/** The chosen sky, with whatever the effects menu overrules. */
+function applySky() {
+  const T = TUNE.sky;
+  const name = T.preset || P.get('sky') || DEFAULT_SKY;
+  const base = SKIES[name] || SKIES[DEFAULT_SKY];
+  const own = Object.fromEntries(['az', 'el', 'cloud', 'cirrus'].filter((k) => T[k] !== null).map((k) => [k, T[k]]));
+  SKY.tune({ ...base, name, haze: [T.haze ?? base.haze[0], base.haze[1]], ...own });
   const pick = document.getElementById('sky');
   if (pick) pick.value = name;
   dirty = true;
-  return true;
 }
 
 function placeSun() {
@@ -943,10 +1063,20 @@ function pixelRatio() {
   return SHOT ? 1 : Math.min(Math.max(window.devicePixelRatio || 1, 1), Q.pixels);
 }
 
+/** The level's settings, with what the effects menu overrules. */
+function qualityNow() {
+  const q = settingsFor(quality, P);
+  const { sharp, steps, ease } = TUNE.perf;
+  if (sharp !== null) q.smoke = sharp;
+  if (steps !== null) q.smokeSteps = steps;
+  q.adapts = q.adapts && ease;
+  return q;
+}
+
 /** Switch the picture quality while everything keeps running. */
 function setQuality(id) {
   quality = levelOf(id).id;
-  Q = settingsFor(quality, P);
+  Q = qualityNow();
   if (FX) FX.setQuality({ scale: Q.smoke, steps: Q.smokeSteps, adapts: Q.adapts });
   for (const v of skyViews) {
     v.scenePass.setSamples(Q.edges);
@@ -990,7 +1120,6 @@ function showToast(title, text) {
  *  Returns the glare pass; call its aim() before each draw. */
 function addScene(comp, cam, fxPass, inset = false) {
   const [scenePass, clouds] = SKY.makePasses(cam, { samples: Q.edges, ...cloudQuality(inset) });
-  skyViews.push({ scenePass, clouds, inset });
   comp.addPass(scenePass);
   comp.addPass(clouds);
   if (fxPass) {
@@ -998,7 +1127,8 @@ function addScene(comp, cam, fxPass, inset = false) {
     comp.addPass(fxPass);
     if (FIRE) comp.addPass(FIRE.makePass(cam, clouds));
   }
-  const glare = SKY.makeGlare(cam, clouds, num('glare', 1));
+  const glare = SKY.makeGlare(cam, clouds, num('glare', 1) * TUNE.sky.glare);
+  skyViews.push({ scenePass, clouds, inset, glare });
   comp.addPass(glare);
   return glare;
 }
@@ -1007,7 +1137,11 @@ function addScene(comp, cam, fxPass, inset = false) {
  *  and haze. The shadow map follows the main picture. */
 function setSurroundings(cam, main, viewHeight = renderer.domElement.height) {
   WORLD.detail.update(cam, viewHeight);
-  if (LIFE) LIFE.update(lifeClock, { camera: cam, launchTime: lifeLaunchTime(), height: viewHeight });
+  updateYard(lifeLaunchTime() ?? lifeClock, { camera: cam, height: viewHeight, set: TUNE.life });
+  if (LIFE) {
+    LIFE.update(lifeClock, { camera: cam, launchTime: lifeLaunchTime(), height: viewHeight });
+    LIFE.group.visible = TUNE.life.birds;
+  }
   if (SEA) {
     const { active, nearBarge } = SEA.update(ANIM.state.t, cam);
     if (main) aimSun(nearBarge ? 'sea' : landing === 'tower' && ANIM.state.t > 600 ? 'towers' : 'pad');
@@ -1066,6 +1200,8 @@ function loop(now) {
   stepWalk(Math.min(dt, 0.1));
   if (!SHOT) lifeClock += Math.min(dt, 0.25);
   if (!SHOT || dirty) render();
+  if (EFFECTS) EFFECTS.tick();
+  if (SOUND) SOUND.update({ t: ANIM.state.t, playing: ANIM.state.playing, rate: ANIM.state.rate, landing: ANIM.api.landing, flying: ANIM.api.piloting }, camera);
   requestAnimationFrame(loop);
 }
 
@@ -1185,7 +1321,7 @@ function wireUI() {
 
   const sun = document.getElementById('sun');
   sun.value = SKY.look.az;
-  sun.oninput = () => window.BRAIN.setSun(parseFloat(sun.value));
+  sun.oninput = () => setTune('sky.az', parseFloat(sun.value));
   const pick = document.getElementById('sky');
   for (const [k, v] of Object.entries(SKIES)) pick.add(new Option(v.label, k));
   pick.value = P.get('sky') || DEFAULT_SKY;
@@ -1195,7 +1331,8 @@ function wireUI() {
   level.value = quality;
   level.onchange = () => { pickQuality(level.value); level.blur(); };
   const exp = document.getElementById('exp');
-  exp.oninput = () => window.BRAIN.option('exposure', parseFloat(exp.value));
+  exp.value = TUNE.sky.exposure;
+  exp.oninput = () => setTune('sky.exposure', parseFloat(exp.value));
 }
 
 function toggleUI(on) {

@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildGround, buildShrubs, groundY } from './terrain.js';
+import { buildBrush } from './brush.js';
 import { TOWERS, buildFactory, buildLaunchSite } from './buildings.js';
 import { buildTower } from './tower.js';
 import { buildTowerHouse } from './towerbase.js';
@@ -200,26 +201,6 @@ function makeSiteMaterials(MAT, rng) {
   M.palmTrunk = new THREE.MeshStandardMaterial({ color: 0x8a7455, roughness: 0.95, metalness: 0 });
   M.palmFrond = new THREE.MeshStandardMaterial({ color: 0x4d7a38, roughness: 0.9, metalness: 0 });
 
-  const scorchC = cv(512, 512);
-  {
-    const g = scorchC.getContext('2d');
-    const rad = g.createRadialGradient(256, 256, 10, 256, 256, 250);
-    rad.addColorStop(0, 'rgba(16,14,12,0.9)');
-    rad.addColorStop(0.45, 'rgba(30,26,22,0.55)');
-    rad.addColorStop(1, 'rgba(30,26,22,0)');
-    g.fillStyle = rad;
-    g.fillRect(0, 0, 512, 512);
-    for (let i = 0; i < 7; i++) {
-      const a = (0.6 + i * 0.42) % TAU;
-      g.strokeStyle = 'rgba(20,17,14,0.35)';
-      g.lineWidth = 14 + rng() * 26;
-      g.beginPath();
-      g.moveTo(256, 256);
-      g.lineTo(256 + Math.cos(a) * 250, 256 + Math.sin(a) * 250);
-      g.stroke();
-    }
-  }
-  M.scorch = new THREE.MeshBasicMaterial({ map: tex(scorchC), transparent: true, depthWrite: false });
 
   // Mega Bay front: dark panels + big white X + SPACEX
   const mbC = cv(1024, 512);
@@ -252,21 +233,6 @@ function makeSiteMaterials(MAT, rng) {
   M.megaBayFace = new THREE.MeshStandardMaterial({ map: tex(mbC), roughness: 0.5, metalness: 0.3 });
 
   return M;
-}
-
-/* ----------------------------------------------------------- launch core */
-
-/* Launch-pad extras that are not in the survey data: the scorch mark. */
-function buildLaunchCore(M) {
-  const g = new THREE.Group();
-  g.name = 'LaunchCore';
-
-  const scorch = new THREE.Mesh(new THREE.CircleGeometry(34, 40), M.scorch);
-  scorch.rotation.x = -Math.PI / 2;
-  scorch.position.set(0, 0.09, 0);
-  g.add(scorch);
-
-  return g;
 }
 
 /* --------------------------------------------------------- entrance props */
@@ -515,10 +481,10 @@ function buildEntranceProps(M) {
       c.fillText('GATEWAY TO MARS', 512, 112);
     });
     const wall = mark(box(12, 1.8, 0.5, M.darkBuilding));
-    wall.position.set(-242, 0.9, -157);
+    wall.position.set(-242, groundY(-242, -151.2) + 0.9, -151.2); // on the verge, clear of the traffic lanes
     g.add(wall);
     const face = new THREE.Mesh(new THREE.PlaneGeometry(11.6, 1.6), mat);
-    face.position.set(-242, 0.95, -157.3);
+    face.position.set(-242, 0.95, -151.5);
     face.rotation.y = Math.PI; // faces the highway
     g.add(face);
   }
@@ -606,7 +572,6 @@ export function buildStarbase(MAT, rng) {
   const ground = buildGround(rng);
   root.add(ground.near, ground.wide);
   root.add(buildLaunchSite(M));
-  root.add(buildLaunchCore(M));
 
   TOWERS.forEach((t, i) => {
     const [fx, fz] = t.faces;
@@ -619,8 +584,7 @@ export function buildStarbase(MAT, rng) {
   root.add(buildTowerHouse(TOWERS[0].x, TOWERS[0].z));
   root.add(buildFactory(M));
   root.add(buildEntranceProps(M));
-  root.add(buildShrubs(rng));
-  root.add(contactShadow(M, 0, 0, 24, 0.4)); // launch mount
+  root.add(buildShrubs(rng), buildBrush());
 
   return root;
 }

@@ -10,7 +10,7 @@ import { _electron } from 'playwright-core';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const exe = process.argv[2];
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'starship-notes-'));
-const extra = [...(process.env.ELECTRON_ARGS || '').split(' ').filter(Boolean), `--user-data-dir=${path.join(home, 'user')}`];
+const extra = ['--mute-audio', '--windowed', ...(process.env.ELECTRON_ARGS || '').split(' ').filter(Boolean), `--user-data-dir=${path.join(home, 'user')}`];
 const notesDir = path.join(home, 'notes');
 fs.mkdirSync(path.join(home, 'user'));
 fs.writeFileSync(path.join(home, 'user', 'notes.json'), JSON.stringify({ root: notesDir }));
@@ -23,6 +23,7 @@ const viewer = await app.evaluate(({ app: a }, p) => p || `${a.getAppPath()}/sta
 page.setDefaultTimeout(300000);
 // drawing in software fills every core; a pause between frames leaves room for the clicks
 await page.addInitScript(() => {
+  window.speechSynthesis.speak = () => {};
   const raf = window.requestAnimationFrame.bind(window);
   window.requestAnimationFrame = (f) => setTimeout(() => raf(f), 600);
 });
@@ -151,7 +152,7 @@ try {
   // the smoke is not an object in the scene, and still has to be found
   await page.evaluate(() => { BRAIN.anim.pause(); BRAIN.anim.seek(9); });
   await page.waitForTimeout(1500);
-  await point(w * 0.773, h * 0.39);
+  await point(w * 0.773, h * 0.7);
   /* the editor: draw a square, resize it, draw a circle and a line, undo the line */
   const c = await page.locator('.notes-dialog canvas').boundingBox();
   const at = (x, y) => [c.x + c.width * x, c.y + c.height * y];

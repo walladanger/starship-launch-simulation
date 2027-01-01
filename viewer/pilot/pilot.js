@@ -9,6 +9,7 @@
  */
 import { BODY, step, separate, enginesOf, baseOf, fromBase, massOf, lowPoint, fallsAt, STACK_GAP } from './physics.js';
 import { guide, ORBIT } from './guide.js';
+import { press, follow, THROTTLE } from './keys.js';
 
 const STAGES = { climb: 'ASCENT', orbit: 'SHIP ASCENT', back: 'BOOSTBACK BURN', fall: 'DESCENT', burn: 'LANDING BURN' };
 const SLIDE = 9; // m/s sideways that a held key asks for, with landing help
@@ -63,7 +64,6 @@ export function takeOver(show, { t: t0, keep = 'ship', who = null, home = 'barge
   }
 
   let log = [begin()];
-  let burst = null;
   const last = () => log[log.length - 1];
   const T = { barge: [FLIGHT.downrange, 0, 0], arms: [FLIGHT.downrange, FLIGHT.hang || 0, FLIGHT.across || 0], catch: [0, FLIGHT.perch, 0] };
   const siteOf = (b) => (b === 'booster' ? 'catch' : home);
@@ -77,11 +77,11 @@ export function takeOver(show, { t: t0, keep = 'ship', who = null, home = 'barge
       ? { goal: 'orbit', ref: { alt: (dt) => show.shipAt(Math.min(FLIGHT.separation + dt, 480)).alt } }
       : { goal: 'land', target: T[siteOf(s.body)], fromSpace: s.body === 'booster' });
 
-  const G = { t: null, g: null };
+  const known = new WeakMap();
   /** The flight director's advice now. */
   function advice(s = last()) {
-    if (G.t !== s.t || G.body !== s.body) Object.assign(G, { t: s.t, body: s.body, g: guide(s, plan(s)) });
-    return G.g;
+    if (!known.has(s)) known.set(s, guide(s, plan(s)));
+    return known.get(s);
   }
 
   /** The same for a ship that flies alone. */
@@ -153,24 +153,51 @@ export function takeOver(show, { t: t0, keep = 'ship', who = null, home = 'barge
    *  vehicle away from it. Low down the keys ask for a sideways speed and
    *  letting go stops the drift, the way a camera drone is flown: the last
    *  metres of lining up are the pilot's. */
+  const highUp = (s) => clamp((s.y - plan(s).target[1] - 260) / 200);
   function steady(s, c, ring) {
-    const high = clamp((s.y - plan(s).target[1] - 260) / 200);
-    const most = 9 + 7 * high;
+    const high = highUp(s);
+    const most = 9 + 15 * high;
+    const slide = SLIDE + clamp((s.y - plan(s).target[1] - 90) / 170) * 20; // faster while there is height to stop it
     const push = Math.max(9.8 * s.gforce, 7); // m/s2 behind a lean
     const hold = (want, v, i, zero) => {
-      const free = clamp(Math.atan2(0.55 * (want * SLIDE - v), push) / D2R, -most, most);
+      const free = clamp(Math.atan2(0.55 * (want * slide - v), push) / D2R, -most, most);
       return zero + free * (1 - high) + (ring[i] - zero + want * most * 0.6) * high;
     };
     return [hold(c.pitch || 0, s.vx, 0, 360 * Math.round(s.pitch / 360)), hold(c.side || 0, s.vz, 1, 0)];
   }
 
-  function fly(s, c) {
+  /** The other way round: how much of a held key gives the lean that is wanted. */
+  function keyShare(s, ring) {
+    if (highUp(s) > 0.9) return [0, 0]; // landing help follows the ring by itself
+    return [0, 1].map((i) => {
+      const k = i ? 'side' : 'pitch';
+      let [lo, hi] = [-1, 1];
+      for (let n = 0; n < 12; n++) {
+        const mid = (lo + hi) / 2;
+        if (steady(s, { [k]: mid }, ring)[i] < ring[i]) lo = mid;
+        else hi = mid;
+      }
+      return (lo + hi) / 2;
+    });
+  }
+  /** The keys to press at this moment; see keys.js. */
+  const pressNow = (s, help) => press(s, advice(s), help && steadies(s) ? keyShare(s, advice(s).aim) : null, DT);
+
+  function fly(s, given) {
     if (s.end) return after(s);
     const a = advice(s);
-    let cmd;
-    if (c.auto) cmd = { aim: a.aim, lever: a.lever, lit: a.lit };
-    else cmd = { pitch: c.pitch, side: c.side, lever: c.setLever ?? s.lever + (c.throttle || 0) * 0.45 * DT, lit: c.engines ? !s.lit : s.lit };
-    if (!c.auto && c.help && steadies(s)) cmd.aim = steady(s, c, a.aim);
+    // the autopilot flies with the same keys as a person
+    const help = given.help ?? !!given.auto;
+    const keys = pressNow(s, help);
+    const c = given.auto ? { auto: true, help, ...keys, stage: keys.go && s.body === 'stack', engines: keys.go && s.body !== 'stack' } : given;
+    const n = move(s, c, a);
+    n.press = keys;
+    return n;
+  }
+  function move(s, c, a) {
+    const cmd = { pitch: c.pitch, side: c.side, lever: c.setLever ?? s.lever + (c.throttle || 0) * THROTTLE * DT, lit: c.engines ? !s.lit : s.lit };
+    const stick = [follow(s.stick?.[0] || 0, c.pitch || 0, DT), follow(s.stick?.[1] || 0, c.side || 0, DT)];
+    if (c.help && steadies(s)) cmd.aim = steady(s, { pitch: stick[0], side: stick[1] }, a.aim);
     if (s.held) {
       // on the mount until the count reaches zero
       const n = { ...s, t: s.t + DT, lit: s.t + DT >= -3, spool: clamp((s.t + 3) / 3) };
@@ -178,7 +205,7 @@ export function takeOver(show, { t: t0, keep = 'ship', who = null, home = 'barge
       return n;
     }
     if ((solo ? clock0 < 0 : s.body === 'stack') && s.t < 6 && !c.auto) cmd.lit = true;
-    if (s.body === 'stack' && (c.stage || (c.auto && a.act)) && s.y > 25000) {
+    if (s.body === 'stack' && c.stage && s.y > 25000) {
       const n = separate(s, keep);
       const gone = show.boosterAt(FLIGHT.separation);
       const other = keep === 'ship' ? baseOf(s) : baseOf(s).map((v, i) => v + STACK_GAP * [Math.sin(s.pitch * D2R), Math.cos(s.pitch * D2R), 0][i]);
@@ -188,6 +215,7 @@ export function takeOver(show, { t: t0, keep = 'ship', who = null, home = 'barge
       return n;
     }
     const n = step(s, cmd, DT);
+    n.stick = stick;
     if (a.phase === 'burn' && n.lit) n.burning = true;
     if (a.top) Object.assign(n, { topped: true, burning: !solo.pilot.hop.tall });
     // the arms close by themselves once the vehicle is between them
@@ -201,7 +229,7 @@ export function takeOver(show, { t: t0, keep = 'ship', who = null, home = 'barge
     if (end) {
       const [x, y, z] = baseOf(n);
       n.end = { ...end, t: n.t, at: [x, y, z], pitch: n.pitch, side: n.side, target: end.target || plan(n).target };
-      if (end.kind === 'lost') burst = { t: n.t, x: n.x, y: Math.max(n.y - BODY[n.body].cg, 0), z: n.z, size: n.body === 'stack' ? 1 : 0.5 }; // a landing vehicle is nearly empty
+      if (end.kind === 'lost') n.burst = { t: n.t, x: n.x, y: Math.max(n.y - BODY[n.body].cg, 0), z: n.z, size: n.body === 'stack' ? 1 : 0.5 }; // a landing vehicle is nearly empty
     }
     return n;
   }
@@ -230,9 +258,27 @@ export function takeOver(show, { t: t0, keep = 'ship', who = null, home = 'barge
   function advance(t, controls = {}) {
     let once = controls;
     while (last().t < t && log.length < 200000) {
-      log.push(fly(last(), once));
+      log.push((controls.auto && ahead.shift()) || fly(last(), once));
+      if (!controls.auto) ahead = [];
       once = { ...controls, stage: false, engines: false };
     }
+  }
+
+  const forget = () => { ahead = []; hint = { t: -Infinity, list: [] }; };
+  let ahead = []; // steps the autopilot has already worked out
+  let hint = { t: -Infinity, list: [] };
+  /** The coming seconds with the keys to press, one state a step, for the key
+   *  guide. On autopilot this is the flight itself, worked out early; while
+   *  someone flies it is what the autopilot would do from here. */
+  function coming(seconds, auto, help = true) {
+    const now = last();
+    const fresh = now.t >= hint.t && now.t - hint.t < 0.25;
+    if (!auto && fresh && hint.help === help) return hint.list;
+    const list = auto ? ahead : [];
+    let s = list.length ? list[list.length - 1] : now;
+    while (list.length < Math.round(seconds / DT) && !s.end) list.push((s = fly(s, { auto: true, help })));
+    if (!auto) hint = { t: now.t, help, list };
+    return list;
   }
 
   function stateAt(t) {
@@ -293,22 +339,20 @@ export function takeOver(show, { t: t0, keep = 'ship', who = null, home = 'barge
 
   return {
     stageAt: (t) => { const s = stateAt(t); return s.end ? s.end.text.split(':')[0].toUpperCase() : s.held ? 'GO FOR LAUNCH' : STAGES[advice(s).phase]; },
-    track, t0, home, steadies, plan, advice, stateAt, advance, siteOf,
+    track, t0, home, coming, highUp, steadies, plan, advice, stateAt, advance, siteOf,
     get end() { return last().t; },
     get now() { return last(); },
-    get burst() { return burst; },
+    get burst() { return last().burst || null; },
     /** Go back and fly on from there. */
     rewind(seconds) {
       const keepTo = Math.max(Math.round((last().t - t0 - seconds) / DT), 0);
       log.length = Math.min(log.length, keepTo + 1);
-      burst = null;
-      G.t = null;
+      forget();
       return last().t;
     },
     restart() {
       log = [begin()];
-      burst = null;
-      G.t = null;
+      forget();
       return t0;
     },
     /** Numbers for the flight instruments. */

@@ -4,11 +4,12 @@
  *   ... --size 3840x2160 --samples 256                   better and slower
  *   ... --check                                            list what it found, render nothing
  *   ... --cards "GeForce RTX 3090:1"                       only this card (names as --check lists them)
+ *   ... --no-steady                                        leave the frames as Blender made them
  *   ... --no-compare                                       skip the simulation's own version
  *
  * Steps: build the simulation, export the scene and clouds, then in batches export smoke,
  * render on the biggest graphics cards (one Blender each) and delete that
- * batch's smoke. Finished frames are kept: the same command resumes. */
+ * batch's smoke. Last, steady.py takes the flicker out. Finished frames are kept: the same command resumes. */
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -68,20 +69,23 @@ if (busy.length) console.log(`WARNING: ${busy.map((c) => c.id).join(', ')} alrea
 
 // ---------------------------------------------------------------- frames, named by their place in the film
 const all = Array.from({ length: Math.round((to - from) * fps) }, (_, i) => ({ t: from + i / fps, name: String(Math.round((from + 12) * fps) + i).padStart(6, '0') }));
-// a changed light or smoke gets its own folder, so one film never mixes two looks
-const recipe = createHash('sha1').update(readFileSync(path.join(here, 'film.py'))).update(readFileSync(path.join(root, 'viewer', 'blender', 'fx_volumes.py'))).digest('hex').slice(0, 6);
-const look = `${landing}-${size.join('x')}-${fps}fps-s${samples}-v${voxel}-${recipe}`;
+// the readable build: it does not touch the starship-viewer.html in the project folder
+execFileSync(process.execPath, [path.join(root, 'viewer', 'build.mjs'), '--debug'], { stdio: 'ignore' });
+const html = path.join(root, 'viewer', 'dist', 'starship-viewer.debug.html');
+// any change to the simulation, light or smoke gets its own folder, so one film never mixes two looks
+const recipe = createHash('sha1');
+for (const f of [html, path.join(here, 'film.py'), path.join(here, 'bake.mjs'), path.join(root, 'viewer', 'blender', 'fx_volumes.py')]) recipe.update(readFileSync(f));
+const id = recipe.digest('hex').slice(0, 6);
+const look = `${landing}-${size.join('x')}-${fps}fps-s${samples}-v${voxel}-${id}`;
 const work = path.resolve(opt('out', path.join(root, 'renders', 'film')));
+const span = `${from}s-to-${to}s-${look}`;
 const middle = (from + to) / 2;
-const dir = { sky: path.join(work, `clouds-${landing}-${middle}s`), fx: path.join(work, `smoke-${look}`), blender: path.join(work, `blender-${look}`), sim: path.join(work, `simulation-${landing}-${size.join('x')}-${fps}fps`) };
+const dir = { sky: path.join(work, `clouds-${landing}-${middle}s`), fx: path.join(work, `smoke-${look}`), blender: path.join(work, `blender-${look}`), sim: path.join(work, `simulation-${landing}-${size.join('x')}-${fps}fps-${id}`), steady: path.join(work, `steady-${span}`) };
 const picture = (f) => path.join(dir.blender, `f${f.name}.png`);
 console.log(`${all.length} frames, ${all.filter((f) => existsSync(picture(f))).length} already done, into ${work}`);
 if (flag('check')) process.exit(0);
 mkdirSync(dir.blender, { recursive: true });
 
-// the readable build: it does not touch the starship-viewer.html in the project folder
-execFileSync(process.execPath, [path.join(root, 'viewer', 'build.mjs'), '--debug'], { stdio: 'ignore' });
-const html = path.join(root, 'viewer', 'dist', 'starship-viewer.debug.html');
 const glb = path.join(work, 'scene.glb');
 const stale = (f) => !existsSync(f) || statSync(f).mtimeMs < newest(path.join(root, 'viewer'));
 if (stale(glb)) {
@@ -98,15 +102,18 @@ function newest(d) {
 }
 
 function runBlender(card, k, n) {
-  const args = ['-b', '--factory-startup', '--python-exit-code', '1', '--python', path.join(here, 'film.py'), '--',
-    '--glb', glb, '--fx', dir.fx, '--clouds', dir.sky, '--out', dir.blender, '--size', size.join('x'), '--samples', String(samples), '--part', `${k}/${n}`, ...(card ? ['--card', card.id] : ['--cpu'])];
+  return runScript('film.py', `blender-${k}`, [
+    '--glb', glb, '--fx', dir.fx, '--clouds', dir.sky, '--out', dir.blender, '--size', size.join('x'), '--samples', String(samples), '--part', `${k}/${n}`, ...(card ? ['--card', card.id] : ['--cpu'])], card ? card.id : 'processor');
+}
+function runScript(script, name, more, who) {
+  const args = ['-b', '--factory-startup', '--python-exit-code', '1', '--python', path.join(here, script), '--', ...more];
   return new Promise((ok, no) => {
-    const log = path.join(work, `blender-${k}.log`);
+    const log = path.join(work, `${name}.log`);
     const p = spawn(blender, args, { stdio: ['ignore', 'pipe', 'pipe'] });
     let text = '';
-    for (const s of [p.stdout, p.stderr]) s.on('data', (d) => { text += d; for (const l of String(d).split('\n')) if (l.startsWith('[film] ') && /rendered/.test(l)) console.log(`  ${card ? card.id : 'processor'}  ${l.slice(7)}`); });
+    for (const s of [p.stdout, p.stderr]) s.on('data', (d) => { text += d; for (const l of String(d).split('\n')) if (l.startsWith('[film] ') && /rendered/.test(l)) console.log(`  ${who}  ${l.slice(7)}`); });
     p.on('error', no);
-    p.on('close', (code) => { writeFileSync(log, text); code ? no(new Error(`Blender stopped with an error; see ${log}\n${text.split('\n').filter((l) => /error|memory/i.test(l)).slice(-5).join('\n')}`)) : ok(); });
+    p.on('close', (code) => { writeFileSync(log, text); code !== 0 ? no(new Error(`Blender stopped with an error; see ${log}\n${text.split('\n').filter((l) => /error|memory/i.test(l)).slice(-5).join('\n')}`)) : ok(); });
   });
 }
 
@@ -137,8 +144,13 @@ function encode(folder, name) {
     '-c:v', 'libx264', '-preset', 'slow', '-crf', '14', '-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-movflags', '+faststart', file], { stdio: 'inherit' });
   return file;
 }
-const span = `${from}s-to-${to}s-${look}`;
-const film = encode(dir.blender, `blender-${span}`);
+if (!flag('no-steady')) {
+  console.log('Taking out the flicker');
+  rmSync(dir.steady, { recursive: true, force: true }); // quick to make, and a frame made again must count
+  const n = Math.min(3, all.length);
+  await Promise.all(Array.from({ length: n }, (_, k) => runScript('steady.py', `steady-${k}`, ['--in', dir.blender, '--out', dir.steady, '--first', String(Number(all[0].name)), '--last', String(Number(all.at(-1).name)), '--part', `${k}/${n}`])));
+}
+const film = encode(flag('no-steady') ? dir.blender : dir.steady, `blender-${span}`);
 if (!flag('no-compare')) {
   console.log("Recording the simulation's version");
   await record(html, dir.sim, all, { size, landing, software });
