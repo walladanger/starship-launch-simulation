@@ -64,12 +64,18 @@ function land(s, plan) {
   const h = s.y - cg - ty; // height still to lose once upright
   const [dx, dz] = [s.x - tx, s.z - tz];
   const m = massOf(s);
-  const full = thrustOf(enginesFor(s.body, 1, Math.min(s.y, 39000)), s.y) / m;
+  // the engines never push harder than this on a ship, however strong they are
+  const full = Math.min(thrustOf(enginesFor(s.body, 1, Math.min(s.y, 39000)), s.y) / m, ship ? 3 * G0 : Infinity);
   const spare = full * (ship ? 0.62 : 0.72) - G0;
   const down = Math.max(-s.vy, 0);
   const stop = (down * down) / (2 * spare);
   const lead = ship ? 4.6 : 1.2;
   if (!s.burning && h > stop + down * lead) {
+    if (ship && plan.upright) {
+      const [p, q] = tailFirst(s);
+      const k = s.vy < 0 ? 1 : 0;
+      return { phase: 'fall', aim: [k * p + clamp((dx + s.vx * 6) * 0.02, -8, 8), k * q + clamp((dz + s.vz * 6) * 0.02, -8, 8)], lever: 0.8, lit: false, say: 'Let it fall, tail first' };
+    }
     if (ship) {
       // belly first: leaning the nose down or up slides it back or forward
       const drift = clamp(-(dx + s.vx * 6) * 0.05, -12, 12);

@@ -70,7 +70,7 @@ export function takeOver(show, { t: t0, keep = 'ship', who = null, home = 'barge
   const REF = show.boosterAt;
   const soloPlan = solo && (aim === 'orbit'
     ? { goal: 'orbit', home: [solo.site.stand, 0, solo.site.z], ref: solo.pilot.ref }
-    : { goal: 'land', target: [solo.site.pad, solo.rest, solo.site.z], hop: solo.pilot.hop });
+    : { goal: 'land', target: [solo.site.pad, solo.rest, solo.site.z], hop: solo.pilot.hop, upright: solo.pilot.upright });
   const plan = (s) => (solo ? soloPlan : s.body === 'stack'
     ? { goal: 'orbit', ref: { pitch: (t) => REF(t).pitch, alt: (t) => REF(t).alt } }
     : s.body === 'ship' && t0 < 600

@@ -46,9 +46,11 @@ export function fitBodies({ booster, ship, dia, push: each = SEA_NOW }) {
     BODY[k].cg = cg * BODY[k].length;
     BODY[k].side = area * BODY[k].length * dia;
   }
+  if (ship.wing) BODY.ship.side = ship.wing;
   FRONT = (Math.PI * dia * dia) / 4;
   // a ship with a jet of its own instead of rocket engines
   const { jet } = ship;
+  BREATHES = jet?.air ? { ...jet, share: jet.ve / jet.air } : null;
   SEA_ENGINE = jet ? { sl: jet.thrust, vac: jet.thrust, flow: jet.thrust / jet.ve } : RAPTOR;
   LOWEST = jet ? 0.08 : 0.4;
   push = jet ? 1 : each / SEA_NOW;
@@ -62,6 +64,8 @@ let push = 1; // thrust of one engine against the Raptor below
 let RINGS = { booster: [3, 10, 20], sea: [3], vac: 3, land: 3 };
 const RAPTOR = { sl: 2.25e6, vac: 2.45e6, flow: 2.45e6 / (350 * G0) };
 let SEA_ENGINE = RAPTOR;
+let BREATHES = null; // an engine that burns air while it is low and slow, and so needs less of its own
+const saving = (s) => (BREATHES && s.y < BREATHES.ceiling + 3000 && Math.hypot(s.vx, s.vy, s.vz) < BREATHES.switchAt ? BREATHES.share : 1);
 const VAC_ENGINE = { sl: 1.6e6, vac: 2.75e6, flow: 2.75e6 / (380 * G0) };
 const PUSH_LIMIT = { stack: 2.15, ship: 3 }; // g; the engines ease off as the tanks empty
 let LOWEST = 0.4; // an engine cannot run below this
@@ -229,7 +233,7 @@ export function step(s, cmd, dt) {
   n.q = air.q;
   n.load = air.load;
   n.gforce = Math.hypot(F * nose[0] + air.force[0], F * nose[1] + air.force[1], F * nose[2] + air.force[2]) / m / G0;
-  const flow = push * n.spool * e.thr * (e.sea * SEA_ENGINE.flow + e.vac * VAC_ENGINE.flow);
+  const flow = saving(s) * push * n.spool * e.thr * (e.sea * SEA_ENGINE.flow + e.vac * VAC_ENGINE.flow);
   n[tank] = Math.max(n[tank] - (flow * dt) / (s.body === 'ship' ? SHIP.prop : BOOSTER.prop), 0);
   return n;
 }
