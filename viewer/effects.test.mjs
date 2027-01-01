@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  SECTIONS, TUNE, PATHS, specOf, tuneOf, setTune, resetTune, changedTune, loadTune, fitting, onTune,
+  SECTIONS, TABS, TUNE, PATHS, specOf, tuneOf, setTune, resetTune, changedTune, loadTune, fitting, onTune,
   saveNow, loadSaved, presets, savePreset, removePreset,
 } from './fx/tuning.js';
 import { dropletAt } from './fx/water.js';
@@ -26,6 +26,14 @@ test('every setting explains itself and starts inside its own range', () => {
     }
   }
 });
+
+test('every section stands on one page of the menu, rocks and rubble first', () => {
+  assert.deepEqual(TABS.flatMap((x) => x.sections).sort(), SECTIONS.map((s) => s.id).sort());
+  assert.equal(TABS[0].name, 'VFX');
+  assert.equal(TABS[0].sections[0], 'rubble');
+});
+
+test('the picture never shakes unless it is asked to', () => assert.equal(specOf('sky.shake').def, 0));
 
 test('the skies on offer are the ones the sky code has', () => {
   const src = readFileSync(new URL('./sky/index.js', import.meta.url), 'utf8');
