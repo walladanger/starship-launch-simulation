@@ -358,3 +358,17 @@ Append-only. Newest entries at the bottom. Never overwrite another agent's entri
 - Preserved the three additional ships and their controls alongside the updated steering, smoke, and desktop navigation. Rebuilt both HTML files.
 - Extended the fleet check for flapless ships and targeted Node 24 in the terrain test bundle so esbuild decodes binary assets on that runtime.
 - Verified the build, fleet and terrain checks, and launch effects locally. The Windows installer workflow remains manual.
+
+---
+
+### ARS-20270101-002 — After the merge of PR 67: thrust of ships with several chambers
+
+- **Agent:** Claude Code (worktree, branch `claude/ship-hangar`), role: QA/implementer
+- **Date:** 2027-01-01
+- **Problem 1:** the merge with the engine steering work lost the code that shares a jet's thrust over its chambers. By hand, Emberlance lit 1 of 24 chambers low down and Lantern 1 of 7; above 40 km they got 24 and 7 times their thrust, held back only by the 3 g limit.
+- **Problem 2:** the smoke simulation made the same mistake (`viewer/fx/index.js`), so both landed hidden in far too big a cloud.
+- **Repair:** `fitBodies` and `enginesFor` in `viewer/pilot/physics.js`; `pushOfOne` in `viewer/fx/gasPhysics.js`. `viewer/tomorrow.test.mjs` guards both.
+- **Rule:** `jet.thrust` in the catalogue is the thrust of the whole ship, not of one chamber.
+- **Test only:** `tools/effectstest.mjs` counts 17 sections and opens the "Fire and smoke" page first.
+- **Trap:** a build from files with Windows line endings puts `\r` into the texts inside `starship-viewer.html`. Compare without them before calling the committed file stale.
+- **Left as it is:** dust still drifts over the last seconds of the two landing shots.

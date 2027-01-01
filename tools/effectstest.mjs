@@ -39,7 +39,7 @@ try {
   assert.equal(await p.isVisible('.fxm'), false);
   await p.keyboard.press('F6');
   await p.waitForSelector('.fxm', { state: 'visible' });
-  assert.equal(await p.locator('.fxm details').count(), 12);
+  assert.equal(await p.locator('.fxm details').count(), 17);
 
   // sound: starts with the first key press, M switches it, and the calls are spoken
   await waitFor(p, "BRAIN.sound.state === 'running'");
@@ -59,6 +59,7 @@ try {
   assert.ok(rms > 0.1 && rms < 0.6, `loudness at liftoff is ${rms}`);
 
   // open a section, move a slider from the keyboard, see it reach the effect
+  await click(p, '.fxm-tabs button', 'Fire and smoke');
   await click(p, '.fxm summary', 'Flames');
   const was = await p.evaluate('BRAIN.fx.uniforms.uProp.value.w');
   await p.focus('.fxm input[type=range][aria-label=Brightness]');

@@ -10,6 +10,7 @@ import { buildDebris } from './debris.js';
 import { standing } from '../standing.js';
 import { buildWater, waterRows, sprayAt } from './water.js';
 import { Gas, howFrom } from './gas.js';
+import { pushOfOne } from './gasPhysics.js';
 import { TUNE, onTune } from './tuning.js';
 import { BURST } from '../flights/tomorrow.js';
 
@@ -52,7 +53,7 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
   let level = gasLevel;
   let last = null; // what the gas was last asked for
   const lifts = solo ? body.ship : body.booster; // the stage that blows on the pad
-  const each = lifts.jet ? lifts.jet.thrust : body.push || 2.25e6; // N, one engine at sea level
+  const each = pushOfOne(body); // N, one engine at sea level
   const most = each * lifts.engines.reduce((n, r) => n + (r[3] === 'vac' ? 0 : r[0]), 0);
   const blows = (at) => (t) => {
     const v = at(t);
