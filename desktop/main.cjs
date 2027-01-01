@@ -1,6 +1,6 @@
 // Starship desktop shell: a start screen plus the existing single-file viewer.
 // The viewer itself is not modified; everything here sits around it.
-const { app, BrowserWindow, Menu, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, powerSaveBlocker, shell } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 
@@ -19,15 +19,53 @@ const SOURCES = new Set([
 ]);
 
 let win;
+let awake = null; // keeps the screen on while a scene plays, as the Android app does
+
+// Full screen is remembered between runs; the first run starts full screen.
+// --windowed (the tests) always starts in a window.
+const SETTINGS = path.join(app.getPath('userData'), 'window.json');
+const readSettings = () => {
+  try {
+    return JSON.parse(fs.readFileSync(SETTINGS, 'utf8'));
+  } catch {
+    return {};
+  }
+};
+function setFullScreen(on) {
+  win.setFullScreen(on);
+  try {
+    fs.writeFileSync(SETTINGS, JSON.stringify({ ...readSettings(), fullScreen: on }));
+  } catch {
+    // a read-only profile only loses the remembered choice
+  }
+}
+
+function keepAwake(on) {
+  if (on && awake === null) awake = powerSaveBlocker.start('prevent-display-sleep');
+  if (!on && awake !== null) {
+    powerSaveBlocker.stop(awake);
+    awake = null;
+  }
+}
+
+const onMenuPage = () => win.webContents.getURL().endsWith('/start.html');
 
 function showMenu() {
+  keepAwake(false);
   return win.loadFile(path.join(__dirname, 'start.html'));
+}
+
+// The desktop's back gesture: the mouse's Back button or Alt+Left leaves a
+// scene for the menu. On the menu it does nothing, so a stray click never quits.
+function goBack() {
+  if (!onMenuPage()) showMenu();
 }
 
 function onKey(event, input) {
   if (input.type !== 'keyDown' || input.isAutoRepeat) return;
-  if (input.key === 'F11') win.setFullScreen(!win.isFullScreen());
+  if (input.key === 'F11') setFullScreen(!win.isFullScreen());
   else if (input.key === 'F2') showMenu();
+  else if (input.key === 'ArrowLeft' && input.alt && !input.control && !input.shift) goBack();
   else if (input.key === 'F3') win.webContents.send('toggle-fps');
   else if (input.key === 'F12' && !app.isPackaged) win.webContents.toggleDevTools();
   else return;
@@ -45,6 +83,7 @@ function createWindow() {
     // snapping and the double click that maximises
     titleBarStyle: 'hidden',
     titleBarOverlay: { color: '#00000000', symbolColor: '#e9edf2', height: 44 },
+    fullscreen: !process.argv.includes('--windowed') && readSettings().fullScreen !== false,
     title: 'Starship',
     icon: path.join(__dirname, '..', 'assets', 'starship.ico'), // the installed app uses the .exe icon
     webPreferences: {
@@ -60,6 +99,14 @@ function createWindow() {
   wc.setWindowOpenHandler(() => ({ action: 'deny' }));
   wc.on('will-navigate', (e) => e.preventDefault()); // only this file loads pages
   wc.on('before-input-event', onKey);
+  // Windows sends the mouse's Back button as an app command
+  win.on('app-command', (_e, cmd) => {
+    if (cmd === 'browser-backward') goBack();
+  });
+  // Leaving the app pauses the film, so it has not run on when they come back.
+  win.on('minimize', () => wc.send('app-hidden'));
+  win.on('enter-full-screen', () => wc.send('full-screen', true));
+  win.on('leave-full-screen', () => wc.send('full-screen', false));
   showMenu();
 }
 
@@ -72,6 +119,7 @@ ipcMain.on('open-scene', (_e, { scene, ship, sky } = {}) => {
   const query = { ...SCENES[scene] };
   if (word(ship)) query.ship = ship;
   if (word(sky)) query.sky = sky;
+  keepAwake(true);
   win.loadFile(VIEWER, { query });
 });
 ipcMain.on('open-source', (_e, url) => {
@@ -79,9 +127,11 @@ ipcMain.on('open-source', (_e, url) => {
   try { u = new URL(url); } catch { return; }
   if (u.protocol === 'https:' && SOURCES.has(u.host)) shell.openExternal(u.href);
 });
-ipcMain.on('full-screen', (_e, on) => win.setFullScreen(on === true));
+ipcMain.on('full-screen', (_e, on) => setFullScreen(on === true));
+ipcMain.on('toggle-full-screen', () => setFullScreen(!win.isFullScreen()));
 ipcMain.on('reload-scene', () => win.webContents.reload());
 ipcMain.on('show-menu', () => showMenu());
+ipcMain.handle('is-full-screen', () => win.isFullScreen());
 ipcMain.on('quit', () => app.quit());
 
 // A second launch focuses the running window rather than loading the scene twice.

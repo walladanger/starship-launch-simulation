@@ -10,6 +10,7 @@ import path from 'node:path';
 import { openViewer } from './browser.mjs';
 
 const PIECE = 48 * 1024 * 1024; // a multiple of 3, so the pieces join up
+const SHAKE = 'shakerate=0.35'; // slow enough for 24 pictures a second
 const film = async (v) => { await v.go; await v.ready(); await v.page.evaluate(() => { BRAIN.anim.play(); BRAIN.anim.pause(); BRAIN.anim.showGraphics(false); }); };
 
 export async function exportScene(html, file, { software }) {
@@ -33,7 +34,7 @@ export async function bakeSky(html, out, t, { size: [W, H], landing, software })
   const done = path.join(out, 'sky.json');
   if (existsSync(done)) return;
   mkdirSync(out, { recursive: true });
-  const v = await openViewer(html, `anim=1&fxq=0.2&skyq=0.2&landing=${landing}`, { width: Math.round((120 * W) / H), height: 120, software });
+  const v = await openViewer(html, `anim=1&fxq=0.2&skyq=0.2&${SHAKE}&landing=${landing}`, { width: Math.round((120 * W) / H), height: 120, software });
   try {
     await film(v);
     const meta = await v.page.evaluate((t) => {
@@ -53,7 +54,7 @@ export async function bake(html, out, frames, { size: [W, H], voxel, landing, so
   if (!todo.length) return;
   mkdirSync(out, { recursive: true });
   // nothing drawn on screen is used, so the window is tiny; only its shape matters
-  const v = await openViewer(html, `anim=1&fxq=0.2&skyq=0.2&landing=${landing}`, { width: Math.round((120 * W) / H), height: 120, software });
+  const v = await openViewer(html, `anim=1&fxq=0.2&skyq=0.2&${SHAKE}&landing=${landing}`, { width: Math.round((120 * W) / H), height: 120, software });
   try {
     await film(v);
     for (const { t, name } of todo) {
@@ -75,7 +76,7 @@ export async function record(html, out, frames, { size: [width, height], landing
   const todo = frames.filter((f) => !existsSync(path.join(out, `f${f.name}.png`)));
   if (!todo.length) return;
   mkdirSync(out, { recursive: true });
-  const v = await openViewer(html, `anim=1&quality=ultra&landing=${landing}`, { width, height, software });
+  const v = await openViewer(html, `anim=1&quality=ultra&${SHAKE}&landing=${landing}`, { width, height, software });
   try {
     await film(v);
     await v.page.waitForTimeout(3000); // ground photos finish decoding

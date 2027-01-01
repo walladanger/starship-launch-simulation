@@ -182,7 +182,7 @@ function missions() {
     h('ol.flights.log', {}, log.map((m) => flightRow(m, h('button.link', { onclick: () => go(`ship/${m.ship.id}`) }, m.ship.name)))));
 }
 
-const QUALITY = { performance: 'Fastest. Softer smoke and clouds.', high: 'Sharp. Smoke softens a little if frames run slow.', ultra: 'Smoke as sharp as rendered video. Needs a strong card.' };
+const QUALITY = { phone: 'Lightest. For phones, tablets and weak graphics.', performance: 'Fast. Softer smoke and clouds.', high: 'Sharp. Smoke softens a little if frames run slow.', ultra: 'Smoke as sharp as rendered video. Needs a strong card.' };
 function settings() {
   const about = h('p.about', {});
   const level = store.get(STORAGE_KEY, DEFAULT_LEVEL);
@@ -191,13 +191,17 @@ function settings() {
   about.textContent = QUALITY[radios.find((r) => r.checked).value];
   const check = (key, dflt, title, text, then) => h('label.switch', {}, h('input', { type: 'checkbox', name: key, checked: store.get(key, dflt) === '1', onchange: (e) => { store.set(key, e.target.checked ? '1' : '0'); then?.(e.target.checked); } }), h('span', {}, h('b', {}, title), text));
   const sky = h('select', { id: 'skyPick', onchange: (e) => store.set('starship.sky', e.target.value) }, Object.entries(SKIES).map(([v, t]) => h('option', { value: v, selected: v === store.get('starship.sky', '') }, t)));
+  // the app itself remembers this one (desktop/main.cjs)
+  const fullBox = h('input', { type: 'checkbox', name: 'fullscreen', onchange: (e) => window.shell.fullscreen(e.target.checked) });
+  window.shell.isFullscreen().then((on) => { fullBox.checked = on; });
+  const full = h('label.switch', {}, fullBox, h('span', {}, h('b', {}, 'Full screen'), 'F11 switches at any time. The app starts the way you left it.'));
   return h('section.narrow', {}, h('h2', {}, 'Settings'),
     h('fieldset', {}, h('legend', {}, 'Picture quality'), radios.map((r, i) => h('label', {}, r, LEVELS[i].name))), about,
     h('label.field', {}, 'Sky', sky),
-    check('starship.fullscreen', '0', 'Start in full screen', 'F11 switches at any time.', (on) => window.shell.fullscreen(on)),
+    full,
     check('starship.fps', '1', 'Show the frame rate', 'F3 switches it during a scene.'),
     h('h3', {}, 'Keys'),
-    h('dl.keys', {}, [['F2', 'Back to this screen'], ['F3', 'Frame rate'], ['F4', 'Picture quality'], ['F11', 'Full screen'], ['N', 'Add a note during any scene'], ['Esc', 'Back']].map(([k, t]) => h('div', {}, h('dt', {}, k), h('dd', {}, t)))),
+    h('dl.keys', {}, [['F2', 'Back to this screen, also Alt + ← or the mouse Back button'], ['F3', 'Frame rate'], ['F4', 'Picture quality'], ['F11', 'Full screen'], ['N', 'Add a note during any scene'], ['Esc', 'Back']].map(([k, t]) => h('div', {}, h('dt', {}, k), h('dd', {}, t)))),
     h('p.small', {}, 'This is a fan project. It is not made or approved by SpaceX.'));
 }
 
@@ -228,7 +232,5 @@ addEventListener('keydown', (e) => {
     if (e.key === 'ArrowRight') $('next').click();
   }
 });
-if (store.get('starship.fullscreen', '0') === '1' && !sessionStorage.getItem('started')) window.shell.fullscreen(true);
-sessionStorage.setItem('started', '1');
 render();
 requestAnimationFrame(frame);

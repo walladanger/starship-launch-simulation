@@ -1,11 +1,15 @@
-/* Picture quality levels. High is the default look. Performance trades
- * sharpness for speed; Ultra draws smoke and flame at the full sharpness a
+/* Picture quality levels. High is the default look. Phone and Performance
+ * trade sharpness for speed; Ultra draws smoke and flame at the full sharpness a
  * rendered video uses, and never lowers it to keep the frame rate up.
  *
  * The desktop start menu saves the choice under the same storage key.
  */
 export const LEVELS = [
-  { id: 'performance', name: 'Performance', about: 'fastest, softer smoke and clouds',
+  // phones and tablets, sized on a Galaxy S24 (Adreno 750): drawn at one pixel
+  // per screen point, which is already about a sixth of a 1080p picture
+  { id: 'phone', name: 'Phone', about: 'for phones and tablets, softest smoke and clouds',
+    smoke: 0.35, smokeSteps: 48, clouds: 0.3, cloudSteps: 28, inset: { clouds: 0.2, cloudSteps: 16 }, edges: 2, shadows: 2048, pixels: 1, adapts: true },
+  { id: 'performance', name: 'Performance', about: 'fast, softer smoke and clouds',
     smoke: 0.4, smokeSteps: 56, clouds: 0.35, cloudSteps: 32, inset: { clouds: 0.25, cloudSteps: 20 }, edges: 2, shadows: 2048, pixels: 1, adapts: true },
   { id: 'high', name: 'High', about: 'sharp, eases smoke if frames run slow',
     smoke: 0.6, smokeSteps: 80, clouds: 0.5, cloudSteps: 48, inset: { clouds: 0.35, cloudSteps: 28 }, edges: 4, shadows: 4096, pixels: 1, adapts: true },

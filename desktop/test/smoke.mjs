@@ -8,7 +8,7 @@ import { _electron } from 'playwright-core';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const exe = process.argv[2];
-const extra = (process.env.ELECTRON_ARGS || '').split(' ').filter(Boolean);
+const extra = ['--mute-audio', '--windowed', ...(process.env.ELECTRON_ARGS || '').split(' ').filter(Boolean)];
 const app = await _electron.launch({
   executablePath: exe || createRequire(import.meta.url)('electron'),
   args: exe ? extra : [root, ...extra],
@@ -23,6 +23,7 @@ page.setDefaultTimeout(SLOW);
 // next scene has to wait for them. A tiny window and a pause between frames keep
 // that queue short.
 await page.addInitScript(() => {
+  window.speechSynthesis.speak = () => {}; // muting the app does not mute the computer voice
   const raf = window.requestAnimationFrame.bind(window);
   window.requestAnimationFrame = (f) => setTimeout(() => raf(f), 600);
 });
@@ -74,6 +75,10 @@ try {
     await page.waitForFunction(() => / fps/.test(document.getElementById('desktopFps').textContent), null, { polling: 1000 });
     assert.equal(await reloaded(), null, `${scene}: the graphics context was lost`);
     step(`${scene}: ok, ${await page.textContent('#desktopFps')}`);
+    if (scene === 'launch' || scene === 'look') {
+      await page.keyboard.press('F6');
+      await page.waitForSelector('.fxm', { state: 'visible', timeout: 60000 });
+    }
     await shot(scene);
     await page.evaluate(() => { setTimeout(() => document.getElementById('desktopMenu').click()); }); // the page closes, so answer first
     await page.waitForSelector('[data-scene=launch]');

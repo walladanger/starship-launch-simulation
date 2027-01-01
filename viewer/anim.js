@@ -24,6 +24,7 @@ import { setHop, setCatchBurn } from './fx/launchState.js';
 import { setOLMRelease } from './olm.js';
 import { createControls } from './pilot/controls.js';
 import { createPanel } from './pilot/panel.js';
+import { downKeys } from './pilot/lanes.js';
 import { pilotCam, sideCam, mirrorOf } from './pilot/camera.js';
 
 const D2R = Math.PI / 180;
@@ -41,9 +42,13 @@ const CAMS = [
   // let go and come down again, while the view settles for the launch
   [-22.5, { az: 160, el: 6, dist: 350, look: 46, fov: 34, tx: -12, tz: -6, cut: true }],
   [-12, { az: 150, el: 5, dist: 345, look: 44, fov: 34, tx: -12, tz: -6 }],
-  [-4, { az: 142, el: 5, dist: 335, look: 48, fov: 34, tx: -12, tz: -6 }],
-  // back off faster than the smoke, which swallows anything within 400 m
-  [2, { az: 128, el: 4, dist: 760, look: 105, fov: 30, tx: 0, tz: 0 }],
+  // the deluge comes on: low and near, so the water stands against the sky
+  [-8.7, { az: 146, el: 1.5, dist: 250, look: 30, fov: 34, tx: -4, tz: 0, cut: true }],
+  // the engines light: closer still, on the fire leaving the mount
+  [-3.5, { az: 142, el: 1.5, dist: 225, look: 34, fov: 32, tx: 0, tz: 0, cut: true }],
+  [1.9, { az: 139, el: 2, dist: 260, look: 44, fov: 36, tx: 0, tz: 0 }],
+  // then wide, further off than the smoke, which swallows anything within 400 m
+  [2, { az: 128, el: 4, dist: 760, look: 105, fov: 30, tx: 0, tz: 0, cut: true }],
   [13, { az: 120, el: 4, dist: 900, look: 150, fov: 31, tx: 0, tz: 0 }],
   [22, { az: 114, el: 1, dist: 980, fov: 33, follow: 'booster' }],
   // then from below, the way a tracking camera sees it, so the sky is behind it
@@ -318,19 +323,13 @@ export function createLaunchAnim(ctx) {
       next: b('play', 'next', 'next', 'Next event', ']', () => skip(1)),
       // faster through the climb, or slow motion, for looking closely at smoke, staging and the catch
       rate: b('play', 'rate', 'speed', 'Playback speed', 'T', () => cycleRate()),
-      // camera: auto follows the film, orbit circles the vehicle, fly goes anywhere
-      auto: b('camera', 'auto', 'auto', 'Film camera', '', () => setCamera('auto')),
-      orbit: b('camera', 'orbit', 'orbit', 'Orbit the vehicle', '', () => setCamera('orbit')),
-      fly: b('camera', 'fly', 'fly', 'Fly anywhere', 'V', () => setCamera('fly')),
-      pip: b('pictures', 'pip', 'pip', 'Small second picture', 'L', () => setLayout('pip')),
-      split: b('pictures', 'split', 'split', 'Side by side', 'L', () => setLayout('split')),
-      swap: b('pictures', 'swap', 'swap', 'Swap ship and booster', 'X', () => swapPictures()),
-      hide: b('screen', 'hide', 'hide', 'Hide graphics', 'H', () => api.showGraphics(false)),
     };
-    bar.addMenu({ id: 'views', group: 'camera', icon: 'views', label: 'Camera views (1 to 0)', items: () => api.views, current: () => S.view, onPick: setView });
-    bar.addMenu({ id: 'landing', group: 'camera', icon: 'landing', label: 'Choose the landing', items: landings, current: () => landing, onPick: chooseLanding });
-    bar.addMenu({ id: 'pilot', group: 'camera', icon: 'stick', label: 'Fly the rocket yourself (Y)', items: pilotItems, current: () => null, onPick: pickMission });
-    if (quality) bar.addMenu({ id: 'quality', group: 'screen', icon: 'quality', label: 'Picture quality', key: 'F4', items: () => quality.levels, current: quality.current, onPick: quality.pick });
+    // camera: how it moves, the named views, and the two pictures, in one see-through panel
+    hud.camera = bar.addPanel({ id: 'camera', group: 'camera', icon: 'views', label: 'Camera', key: 'C', stay: true, sections: cameraSections });
+    // what to watch, or fly yourself
+    hud.mission = bar.addPanel({ id: 'mission', group: 'camera', icon: 'stick', label: 'Landing, or fly it yourself', sections: missionSections });
+    // quality, effects (effects/panel.js puts itself here) and hiding the graphics
+    hud.display = bar.addPanel({ id: 'display', group: 'screen', icon: 'quality', label: 'Display', sections: displaySections });
     // end-of-mission overlay
     hud.replay = chip(
       'position:absolute;top:42%;left:50%;transform:translateX(-50%);font-size:24px;font-weight:700;pointer-events:auto;cursor:pointer;user-select:none;display:none;padding:12px 26px;border-radius:6px;border:1px solid rgba(255,90,60,.55);background:rgba(8,10,14,.78);letter-spacing:.18em'
@@ -366,14 +365,82 @@ export function createLaunchAnim(ctx) {
       hud.view.style.display = mode === 'auto' && S.view !== 'film' ? 'block' : 'none';
       hud.view.textContent = named().name.toUpperCase();
     }
-    if (hud.btn) for (const m of ['auto', 'orbit', 'fly']) hud.btn[m].setActive(m === mode && (m !== 'auto' || S.view === 'film'));
+    // lit while anything but the film is chosen, so it is clear the film is not driving
+    if (hud.camera) {
+      hud.camera.setActive(mode !== 'auto' || S.view !== 'film' || S.layout !== 'pip' || !!S.pin);
+      hud.camera.refresh();
+    }
+  }
+
+  /* -------------------------------------------------------------- panels */
+  const VIEW_KEYS = VIEWS.map((_, i) => String((i + 1) % 10));
+  function cameraSections() {
+    const mode = S.fly ? 'fly' : S.free ? 'orbit' : 'auto';
+    const film = mode === 'auto' && S.view === 'film';
+    const canSwap = pairedNow() >= 0.5 && !(flown && S.flying);
+    return [
+      {
+        title: 'How the camera moves',
+        items: [
+          { id: 'film', name: 'Film', key: '1', about: VIEWS[0].about, on: film, pick: () => setCamera('auto') },
+          { id: 'orbit', name: 'Orbit the vehicle', about: 'Drag to circle it, scroll to come closer.', on: mode === 'orbit', pick: () => setCamera('orbit') },
+          { id: 'fly', name: 'Fly anywhere', key: 'V', about: 'W A S D to move, the mouse to look.', on: mode === 'fly', pick: () => setCamera('fly') },
+        ],
+      },
+      {
+        title: 'Camera presets',
+        items: VIEWS.slice(1).map((v, i) => ({
+          id: v.id, name: v.name, key: VIEW_KEYS[i + 1], about: v.about, on: mode === 'auto' && S.view === v.id, pick: () => setView(v.id), booster: v.vehicle === 'booster',
+        })).filter((v) => !(SOLO && v.booster)),
+      },
+      {
+        title: 'Pictures',
+        items: [
+          { id: 'pip', name: 'Small second picture', key: 'L', about: 'The other vehicle in a corner once they part.', on: S.layout === 'pip', pick: () => setLayout('pip') },
+          { id: 'split', name: 'Side by side', key: 'L', about: 'Booster and ship share the screen.', on: S.layout === 'split', pick: () => setLayout('split') },
+          { id: 'swap', name: 'Swap ship and booster', key: 'X', about: canSwap ? 'Put the other vehicle in the main picture.' : 'Once the two have separated.', on: !!S.pin, disabled: !canSwap, pick: () => swapPictures() },
+        ],
+      },
+    ];
+  }
+
+  function missionSections() {
+    const goals = Object.fromEntries(missions().map((m) => [m.id, m.goal]));
+    const ABOUT = { barge: 'The booster is caught, then the ship lands at sea.', tower: 'Two towers catch both at the same moment.' };
+    const EXTRA = { stop: 'Hand the rocket back to the film.', now: 'Fly on from this moment of the film.' };
+    return [
+      {
+        title: 'Watch the landing',
+        items: landings().map((l) => ({ id: l.id, name: l.name, about: l.about || ABOUT[l.id], on: !flown && l.id === landing, pick: () => chooseLanding(l.id) })),
+      },
+      {
+        title: 'Fly it yourself',
+        items: pilotItems().map((m) => ({ id: m.id, name: m.name, key: m.id === 'now' ? 'Y' : '', about: EXTRA[m.id] || goals[m.id], on: false, pick: () => pickMission(m.id) })),
+      },
+    ];
+  }
+
+  function displaySections() {
+    const out = [];
+    if (quality) {
+      out.push({
+        title: 'Picture quality',
+        items: quality.levels.map((l) => {
+          const [name, ...about] = l.name.split(': ');
+          return { id: l.id, name, key: l.id === quality.current() ? 'F4 next' : '', about: about.join(': ').replace(/^./, (c) => c.toUpperCase()), on: l.id === quality.current(), pick: () => quality.pick(l.id) };
+        }),
+      });
+    }
+    out.push({
+      title: 'Screen',
+      items: [{ id: 'hide', name: 'Hide graphics', key: 'H', about: 'Only the picture. H brings everything back.', pick: () => api.showGraphics(false) }],
+    });
+    return out;
   }
 
   /* ------------------------------------------------------------- pictures */
   function showLayout() {
-    if (!hud.btn) return;
-    for (const l of ['pip', 'split']) hud.btn[l].setActive(l === S.layout);
-    hud.btn.swap.setActive(!!S.pin);
+    showCamera(); // the camera panel holds the pictures too
   }
   /** 'pip' | 'split'; with no argument, the other one. */
   function setLayout(layout = S.layout === 'pip' ? 'split' : 'pip') {
@@ -444,7 +511,12 @@ export function createLaunchAnim(ctx) {
     inset.boxShadow = split ? 'none' : '0 4px 24px rgba(0,0,0,.45)';
     inset.pointerEvents = 'auto';
     inset.cursor = 'pointer';
-    hud.btn.swap.setEnabled(!!p.second);
+    // the panel says when swapping becomes possible
+    const swappable = !!p.second;
+    if (swappable !== hud.swappable) {
+      hud.swappable = swappable;
+      hud.camera.refresh();
+    }
   }
   /** One of the named launch cameras; 'film' is the edited sequence. */
   function setView(id) {
@@ -506,6 +578,7 @@ export function createLaunchAnim(ctx) {
       const n = document.getElementById(id);
       if (n) n.style.display = 'none';
     }
+    updateHud(S.t); // opened before the film has run, the labels would lie on top of each other
   }
 
   function syncPlay() {
@@ -757,8 +830,15 @@ export function createLaunchAnim(ctx) {
   let mission = null; // the entry of MISSIONS, or { t } for a take-over
   let wish = {};
   let soon = -Infinity; // until when to say it is too early to separate // things to do once, at the next step
+  let pressed = { pitch: 0, side: 0, throttle: 0 }; // by the person flying, as the vehicle feels it
+  let went = -Infinity; // when they last pressed Space
   let burned = null; // when the landing flame first reached the pad
-  const controls = createControls({ active: () => !!flown && hud.root?.style.display !== 'none', onOnce: once });
+  const controls = createControls({
+    active: () => !!flown && hud.root?.style.display !== 'none',
+    onOnce: once,
+    onPad: ({ name, connected }) => ctx.toast?.(`${name} ${connected ? 'connected' : 'disconnected'}`,
+      connected ? 'It flies once you take the controls: left stick steers, R2 / RT more power, L2 / LT less.' : 'The keyboard still flies.'),
+  });
 
   function pilotItems() {
     const items = missions().map(({ id, name }) => ({ id, name }));
@@ -780,7 +860,7 @@ export function createLaunchAnim(ctx) {
     // time to read the keys first
     S.playing = false;
     syncPlay();
-    hud.panel.card(m.name, m.goal, [['Start', resumeFlight], ['Let the autopilot show me', () => { S.auto = true; resumeFlight(); }], ['Back to the film', leaveFlight]]);
+    hud.panel.card(m.name, m.goal, [['Start', resumeFlight], ['Let the autopilot show me', () => { S.auto = true; resumeFlight(); }], ['Back to the film', leaveFlight]], true);
   }
   /** Fly on from this moment of the film. */
   function takeControls() {
@@ -851,9 +931,30 @@ export function createLaunchAnim(ctx) {
     syncPlay();
     apply(S.t);
   }
+  /** The buttons of the card on screen, and the one the controller is on. */
+  function cardButtons() {
+    const all = [...hud.panel.root.querySelectorAll('.card button')];
+    return { all, at: all.indexOf(document.activeElement) };
+  }
   function once(what) {
+    if (what === 'prev' || what === 'next') {
+      if (!hud.panel.carded) return; // flying: the D-pad steers
+      const { all, at } = cardButtons();
+      if (!all.length) return;
+      const to = at < 0 ? 0 : (at + (what === 'next' ? 1 : -1) + all.length) % all.length;
+      // a ring the browser may not draw by itself after a mouse click
+      for (const b of all) b.style.outline = '';
+      all[to].style.outline = '2px solid #fff';
+      all[to].style.outlineOffset = '2px';
+      all[to].focus();
+      controls.rumble('tap');
+      return;
+    }
     if (what === 'action') {
-      if (hud.panel.carded) return hud.panel.root.querySelector('.card button')?.click();
+      if (hud.panel.carded) {
+        const { all, at } = cardButtons();
+        return all[Math.max(at, 0)]?.click();
+      }
       if (flown.now.body === 'stack' && flown.now.y < 25000) soon = S.t + 3;
       else if (flown.now.body === 'stack') wish.stage = true;
       else wish.engines = true;
@@ -861,12 +962,23 @@ export function createLaunchAnim(ctx) {
     else if (what === 'auto') S.auto = !S.auto;
     else if (what === 'help') S.help = !S.help;
     else if (what === 'crew') S.empty = flown.now.ions ? !S.empty : false;
+    else if (what === 'guide') hud.panel.switchGuide();
     else if (what === 'rewind') rewind();
     else if (what === 'again') hud.panel.carded ? hud.panel.root.querySelector('.card button')?.click() : again();
     else if (what === 'pause') S.playing ? doPause() : doPlay();
     else if (what === 'leave') leaveFlight();
     updatePanel();
     dirtyFn();
+  }
+
+  /** Shake the controller at the moments a pilot would feel. */
+  function feel(a, b) {
+    if (a === b) return;
+    if (!a.end && b.end) return controls.rumble(b.end.kind === 'lost' ? 'crash' : b.end.kind === 'orbit' ? 'stage' : 'touchdown');
+    if (a.held && !b.held) return controls.rumble('liftoff');
+    if (a.held && !a.lit && b.lit) return controls.rumble('ignite');
+    if (a.body === 'stack' && b.body !== 'stack') return controls.rumble('stage');
+    if (!a.held && !a.lit && b.lit) return controls.rumble('engines');
   }
 
   function tickFlight(dt) {
@@ -880,9 +992,14 @@ export function createLaunchAnim(ctx) {
     }
     if (S.auto && (c.pitch || c.side || c.slide || c.throttle || wish.stage || wish.engines)) S.auto = false; // hands on: yours again
     const m = mirrorOf(view.az);
-    flown.advance(t, { ...c, pitch: c.pitch * m, side: -c.side * m, slide: c.slide && [c.slide[0] * m, -c.slide[1] * m], ...wish, auto: S.auto, help: S.help, empty: S.empty });
+    pressed = { ...c, pitch: c.pitch * m, side: -c.side * m, slide: c.slide && [c.slide[0] * m, -c.slide[1] * m] };
+    if (wish.stage || wish.engines) went = S.t;
+    // the autopilot always flies with landing help
+    const before = flown.now;
+    flown.advance(t, { ...pressed, ...wish, auto: S.auto, help: S.auto || S.help, empty: S.empty });
     wish = {};
     const s = flown.now;
+    feel(before, s);
     const [px, pz, reach] = SOLO ? [SITE.pad, SITE.z, 95] : [0, 0, 330];
     if (burned === null && (SOLO ? s.vy < 0 : s.body === 'booster') && s.lit && s.y < reach && Math.hypot(s.x - px, s.z - pz) < 250) setCatchBurn((burned = s.t));
     apply(Math.min(t, flown.end));
@@ -899,7 +1016,7 @@ export function createLaunchAnim(ctx) {
     const secs = Math.round(e.t - Math.max(flown.t0, 0));
     const took = `${Math.floor(secs / 60)} min ${secs % 60} s`;
     const text = e.kind === 'orbit' ? `It took ${took}, with ${Math.round(flown.now.shipTank * 100)}% of the ship's propellant left. The real flight reached orbit speed after 8 min 9 s.`
-      : good ? `${e.off.toFixed(1)} m from the middle, coming down at ${e.fall.toFixed(1)} m/s.` : `At ${e.kmh} km/h. Backspace takes you back 10 seconds to try that part again.`;
+      : good ? `${e.off.toFixed(1)} m from the middle, coming down at ${e.fall.toFixed(1)} m/s.` : `At ${e.kmh} km/h. ${controls.label('rewind')} takes you back 10 seconds to try that part again.`;
     const retry = good ? [] : [['Go back 10 seconds', rewind]];
     hud.panel.card(good || e.text, text, [...retry, ['Start again', again], ['Watch it', () => { seekTo(flown.t0); resumeFlight(); }], ['Back to the film', leaveFlight]]);
   }
@@ -908,22 +1025,28 @@ export function createLaunchAnim(ctx) {
   function updatePanel() {
     if (!flown) return;
     const panel = hud.panel;
-    if (!S.flying) { panel.say('Watching your flight'); return; }
+    if (!S.flying) { panel.say('Watching your flight'); panel.lanes(false); return; }
     if (S.playing && Math.abs(S.t - pilotShown) < 0.05) return; // 20 times a second is plenty
     pilotShown = S.t;
     const r = flown.reading();
     r.deck = flown.home === 'barge';
     const { s, g } = r;
-    panel.update(r, { auto: S.auto, help: S.help, empty: S.empty, mirror: mirrorOf(view.az), keys: S.t - flown.t0 < 25 || !S.playing });
+    const m = mirrorOf(view.az);
+    const mine = S.auto ? { ...s.press, go: s.press?.went < 0.3 } : { ...pressed, go: S.t >= went && S.t - went < 0.3 };
+    // with landing help: it follows the ring high up, and low down the keys slide the rocket
+    r.steadied = (S.auto || S.help) && flown.steadies(s);
+    r.slides = r.steadied && flown.highUp(s) < 0.9;
+    panel.update(r, { auto: S.auto, help: S.auto || S.help, empty: S.empty, mirror: m, keys: { list: flown.coming(5, S.auto, S.auto || S.help), down: downKeys(mine, m), device: controls.device } });
     if (s.end) return panel.say(s.end.text, s.end.kind === 'lost');
     const tank = s.body === 'ship' ? s.shipTank : s.boosterTank;
     if (tank <= 0 && s.body !== 'stack') return panel.say('Out of propellant', true);
     if (S.t < soon && S.t >= soon - 3) return panel.say('Too low to let the ship go: wait until 25 km', true);
     if (r.load > 13000 && s.body === 'stack') return panel.say('Too much side load: ease off', true);
-    if (g.act && !S.auto) return panel.say('Press Space to let the ship go', true);
-    const go = s.body === 'stack' ? 'C' : 'Space';
-    if (g.lit && !s.lit && !s.held && !S.auto) return panel.say(g.phase === 'back' ? 'Press Space: engines on, burn back' : `Press ${go}: engines on`, true);
-    if (g.lit === false && s.lit && !S.auto) return panel.say('Press Space: engines off', true);
+    if (g.act && !S.auto) return panel.say(`Press ${controls.label('action')} to let the ship go`, true);
+    // named after what is in their hands: Space, ✕ or A
+    const go = controls.label(s.body === 'stack' ? 'engines' : 'action');
+    if (g.lit && !s.lit && !s.held && !S.auto) return panel.say(g.phase === 'back' ? `Press ${go}: engines on, burn back` : `Press ${go}: engines on`, true);
+    if (g.lit === false && s.lit && !S.auto) return panel.say(`Press ${go}: engines off`, true);
     panel.say(g.say);
   }
 
@@ -984,7 +1107,14 @@ export function createLaunchAnim(ctx) {
     toggle: () => (S.playing ? doPause() : doPlay()),
     cycleRate,
     skip,
-    views: VIEWS.filter((v) => !SOLO || v.vehicle !== 'booster').map(({ id, name }) => ({ id, name })),
+    views: VIEWS.filter((v) => !SOLO || v.vehicle !== 'booster').map(({ id, name, about }) => ({ id, name, about })),
+    /** C: the camera panel, open or shut */
+    cameraPanel() {
+      if (!hud.camera) return;
+      showHud();
+      if (hud.camera.isOpen()) hud.camera.close();
+      else hud.camera.open();
+    },
     setView,
     get cuts() {
       return cutsNow();
@@ -1005,6 +1135,9 @@ export function createLaunchAnim(ctx) {
       dirtyFn();
     },
     graphicsShown: () => hud.root.style.display !== 'none',
+    /** Keyboard and controller: input.device, input.label('action'),
+     *  input.rumble('liftoff'), input.pads.rumbleOn. See pilot/controls.js. */
+    input: controls,
     state: S,
   };
 

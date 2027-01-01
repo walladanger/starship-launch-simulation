@@ -1,18 +1,15 @@
 name: Windows app
 
+# Started by hand only, to save paid Windows minutes (user decision 2026-12-30):
+#   gh workflow run "Windows app" --ref <branch>
 on:
-  push:
-    branches: [main]
-    paths: ['desktop/**', 'viewer/**', 'package*.json', '.github/workflows/desktop.yml']
-  pull_request:
-    paths: ['desktop/**', 'viewer/**', 'package*.json', '.github/workflows/desktop.yml']
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  windows:
+  build:
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -34,18 +31,49 @@ jobs:
           name: Starship-Setup
           path: desktop/dist/Starship-Setup-*.exe
           if-no-files-found: error
-      - name: Install it and drive every scene
+
+  windows:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: smoke
+            parts: all
+          - suite: home
+            parts: all
+          - suite: notes
+            parts: launch
+          - suite: notes
+            parts: look
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Install test dependencies
+        working-directory: desktop
+        run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v8
+        with:
+          name: Starship-Setup
+          path: desktop/dist
+      - name: Install and test the packaged app
         working-directory: desktop
         env:
-          # No graphics card here: draw in software, and let slow frames finish.
           ELECTRON_ARGS: --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader --disable-gpu-watchdog
+          # Smaller notes viewport on software rendering only. Keep the 12:7 aspect ratio.
+          SIZE: 864x504
+          SUITE: ${{ matrix.suite }}
+          SUBSET: ${{ matrix.parts }}
         run: |
           $setup = Get-Item dist/Starship-Setup-*.exe
           $target = "$env:RUNNER_TEMP\StarshipApp"
-          Start-Process $setup.FullName -ArgumentList '/S', "/D=$target" -Wait
-          node test/home.mjs "$target\Starship.exe"
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          node test/smoke.mjs "$target\Starship.exe"
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          node test/notes.mjs "$target\Starship.exe"
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $install = Start-Process $setup.FullName -ArgumentList '/S', "/D=$target" -Wait -PassThru
+          if ($install.ExitCode) { exit $install.ExitCode }
+          # Leave PARTS unset for smoke so new scenes are included automatically.
+          if ($env:SUBSET -ne 'all') { $env:PARTS = $env:SUBSET }
+          node "test/$env:SUITE.mjs" "$target\Starship.exe"
+          exit $LASTEXITCODE

@@ -7,6 +7,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { groundTexture, groundUV, groundY } from './terrain.js';
 import { buildFarm } from './farm.js';
 import { buildPadWorks } from './padworks.js';
+import { buildYard } from './yard/index.js';
 import { buildFactoryDetail } from './factory.js';
 import { kitMaterials } from './kit.js';
 import { mulberry32 } from './materials.js';
@@ -177,7 +178,7 @@ export function buildLaunchSite(M0) {
     }
   }
   const g = b.done();
-  g.add(buildFarm(), buildPadWorks());
+  g.add(buildFarm(), buildPadWorks(), buildYard());
   return g;
 }
 

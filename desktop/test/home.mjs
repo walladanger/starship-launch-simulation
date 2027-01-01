@@ -11,7 +11,7 @@ import { _electron } from 'playwright-core';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const exe = process.argv[2];
 const user = fs.mkdtempSync(path.join(os.tmpdir(), 'starship-home-')); // its own settings, not the player's
-const extra = [`--user-data-dir=${user}`, ...(process.env.ELECTRON_ARGS || '').split(' ').filter(Boolean)];
+const extra = ['--mute-audio', '--windowed', `--user-data-dir=${user}`, ...(process.env.ELECTRON_ARGS || '').split(' ').filter(Boolean)];
 const app = await _electron.launch({ executablePath: exe || createRequire(import.meta.url)('electron'), args: exe ? extra : [root, ...extra], timeout: 60000 });
 const page = await app.firstWindow();
 page.setDefaultTimeout(60000);
@@ -29,7 +29,7 @@ const live = () => page.waitForSelector('#stage.live', { timeout: 60000 }).catch
 
 try {
   await page.waitForSelector('[data-scene=launch]');
-  assert.deepEqual(await page.evaluate(() => Object.keys(shell).sort()), ['fullscreen', 'open', 'quit', 'source']);
+  assert.deepEqual(await page.evaluate(() => Object.keys(shell).sort()), ['fullscreen', 'isFullscreen', 'open', 'quit', 'source']);
   const software = /swiftshader|basic render/i.test(await page.textContent('#gpu'));
   if (!software) assert.ok(await live(), 'the ship turns on the start screen');
   await shot('home');
@@ -47,7 +47,7 @@ try {
   await page.click('#toShips');
   await page.waitForSelector('[data-ship]');
   const ids = await page.$$eval('[data-ship]', (b) => b.map((x) => x.dataset.ship));
-  assert.equal(ids.length, 17);
+  assert.equal(ids.length, 20);
   await shot('ships');
   await page.click('[data-ship=starhopper]');
   for (let i = 0; i < ids.length; i++) {
@@ -93,14 +93,14 @@ try {
   assert.equal(await scenes('v2'), 'launch,tower,pilotLaunch,pilotCatch,pilotBarge,pilotArms,fly,look,walk');
   await page.keyboard.press('Escape');
   await page.click('#toSettings');
-  await page.click('fieldset label:nth-of-type(3)');
+  await page.click('fieldset label:nth-of-type(4)');
   assert.equal(await page.evaluate(() => localStorage.getItem('starship.quality')), 'ultra');
   await page.selectOption('#skyPick', 'sunset');
   assert.equal(await page.evaluate(() => localStorage.getItem('starship.sky')), 'sunset');
   await shot('settings');
-  await page.click('label.switch:has([name="starship.fullscreen"])');
+  await page.click('label.switch:has([name="fullscreen"])');
   await until('w.isFullScreen()', true);
-  await page.click('label.switch:has([name="starship.fullscreen"])');
+  await page.click('label.switch:has([name="fullscreen"])');
   await until('w.isFullScreen()', false);
 
   // the smallest window still shows everything without scrolling sideways

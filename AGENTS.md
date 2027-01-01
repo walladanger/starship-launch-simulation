@@ -137,3 +137,104 @@ Append-only. Newest entries at the bottom. Never overwrite another agent's entri
 - **Traps:** `desktop/start.html` is a build product like `starship-viewer.html`: run `node desktop/home/build.mjs` after changing `desktop/home/` or the catalogue. `tools/walktest.mjs` opens a debug bundle by default; pass `--url` for the normal one. Its three eye-height checks fail, and did so before this work: they expect ground at 0, and it is at -1.65.
 - **Numbers:** ones nobody published are marked "estimate" on the pages. Fandom refuses automated reading, so it was not used. Prototypes fly from today's Starbase, not the site of their time.
 - **Verification:** unit tests 159/159, fxtest, flytest, lifetest, notes, home, and smoke for launch, tower, fly, restart, pilotHop, safe, pilotOrbit, pilotFlip and pilotCatch pass from source. The packaged 0.10.0 app passes home and smoke for launch, pilotLaunch, pilotHop, pilotOrbit, walk and look. `npm run render-kit:test` cannot run on this machine (no `zip` program), so the render kit is not tested with the new catalogue.
+
+---
+
+### ARS-20261230-001 — 3D yards, ridge relief, effects menu, source folder
+
+- **Agent:** Claude Code (in-place, branch `fix/windows-ci-notes-test`), role: implementer/QA
+- **Date:** 2026-12-30
+- **Added (user requests):** (1) 3D yards in place of vehicles that were only in the ground photo (`viewer/yard/`, `assets/site/yard.json`). (2) A finer ground tier over the beach ridges (`west.jpg`, `west.bin`), drawn 2.2 times surveyed height, with 13,614 bushes from the laser scan (`viewer/brush.js`). (3) Effects menu on F6 (`viewer/fx/tuning.js`, `viewer/effects/`). (4) `source-material/`: a copy of every source; only its index and checksums are in git.
+- **Rule:** a menu setting at its default must leave the picture as it was. Checked by drawing nine moments with the old and the new effect code: no pixel differed by more than 1 in 255. Recorded pictures (`?shot=1`) never read saved settings.
+- **Trap, measuring frame rate:** with vsync off the browser queues seconds of finished frames. A reading taken within about 4 s of a change shows the old scene. This session wasted time on a "10 ms slower at liftoff" that did not exist. Also set `BRAIN.fx.pass.adapts = false`, or the smoke changes its own sharpness meanwhile.
+- **Liftoff cost:** RTX 4070, 1920x1080, High, smoke sharpness fixed: T+3 took 37 to 51 ms a frame before and 40 to 53 ms after; the smoke is nearly all of it.
+- **Size decision:** the new ground data adds 3.8 MB to the repo and the viewer is now 24.6 MB.
+- **Known:** `node --test scripts/video-render-kit.test.mjs` needs a `zip` command, so two of its three tests fail on this Windows PC at the final zip step.
+- **Frame rate elsewhere (old to new, same settings):** T-45 240 to 167 fps, T-10 60 to 60, walking the build yard 274 to 209, walking the roadside 255 to 195.
+- **Verification:** unit tests 66/66, fxtest, the new `tools/effectstest.mjs`, lifetest, flytest, notes test and all seven smoke scenes pass.
+- **Known, not from this work:** `tools/walktest.mjs` opens a debug file the build no longer makes (pass `--url`), and three of its height checks fail the same way on 7d6b035, because they expect the ground from before the laser survey.
+
+---
+
+### ARS-20261230-002 — Low vapour, two-fan deluge, pad fire, shockwaves, sound
+
+- **Agent:** Claude Code (in-place, branch `fix/windows-ci-notes-test`), role: implementer/QA
+- **Date:** 2026-12-30
+- **Added (user request, four launch videos and a NASASpaceflight clip as reference):** (1) The engines drag the cold vapour down the rocket (`pullAt` in `viewer/fx/mist.js`), and the launch cloud stays about 60 m high at first (was 175 m). (2) The deluge is two fans and a ring, as filmed at Pad 2 on 12 April 2026, and also runs for the catch. (3) Fire out of both sides of the mount. (4) Shockwaves (`wavesAt`, `COMPOSITE_FRAG`). (5) Sound made in code (`viewer/sound/`), `M` switches it. (6) Three closer film shots between -8.7 and 2. (7) Menu sections Shockwaves and Sound.
+- **Research:** `reports/Starship launch plume deluge and sound.md`, notes in `research_notes/`. No source gives measured Pad 2 cloud sizes; wave spacing and vapour speeds are estimates.
+- **Decisions:** the deluge starts at -8 s (Pad 1), not -17 s (Pad 2). Shockwaves are drawn about three times stronger than first judged natural, because the user wants them visible. Sound and spoken calls are on by default.
+- **Speed:** RTX 4070, 1920x1080, High, smoke sharpness fixed at 60 %, same camera, old to new: deluge close-up 35 to 26 ms a frame, liftoff close-up 65 to 46, liftoff wide 31 to 18, T+12 wide 78 to 51. The first version of the water cost 96 ms close up; skipping empty air (`sprayAt` in `mist.js`) fixed that.
+- **Trap:** test runs are kept silent with `--mute-audio` and by replacing `speechSynthesis.speak`; muting alone does not silence the computer voice.
+- **Verification:** unit tests 74/74, fxtest, effectstest, lifetest, flytest, all seven smoke scenes. The notes test aims lower at the smoke now, because the cloud is lower. Of its last three runs with that aim, two passed; one ended with the app window closed at the smoke click, cause unknown (the same unexplained closing as in ARS-20261229-003).
+- **Trap, slow machine:** on the software renderer, several app tests at once run into their time limits. Run them one or two at a time.
+- **Not checked by ear:** loudness and frequency spread were measured from rendered samples; nobody has listened yet.
+- **Not changed:** the vehicle is still Block 1; the Blender film has no sound, shockwaves or new water. It does get the lower cloud, and no Blender picture has been made with it yet.
+
+---
+
+### ARS-20261230-003 — Main's faster smoke merged with the new launch effects
+
+- **Agent:** Claude Code (in-place, branch `fix/windows-ci-notes-test`), role: implementer/QA
+- **Date:** 2026-12-30
+- **Context:** PR #41 on main draws the live smoke from a coarse grid (`viewer/fx/smokeVolume.js`) and skips the pass when nothing is in view. It was written before the mist, deluge, shockwaves and pad fire of this branch.
+- **Joined by hand, not marked by git as conflicts:** the in-view check counts mist, spray and shockwaves (`mistBoxes` in `mist.js`, guarded in `fxtest`); smoke held between flame steps includes the pad fire; the grid's box stays wide enough for that fire; the grid is redone when an effects setting changes while paused.
+- **Rule:** a new effect in the march must also be added to `inView()` in `volumetrics.js`, or it disappears whenever no flame or smoke is in the picture. `?fxfull=1` draws the live view with the full formulas, to compare.
+- **Verification:** nine recorded frames before and after the merge differ by at most 1 in 255. Unit tests 78/78, fxtest, effectstest, flytest, lifetest, notes test and all seven smoke scenes pass. `lifetest` timed out once with three heavy tests at once and passed alone.
+- **Speed:** RTX 4070, 1920x1080, High, smoke sharpness fixed, before to after, ms a frame: T-10 18.6 to 20.7, T+0.5 47.7 to 43.6, T+3 66.1 to 58.1, wide at T+8 39.1 to 28.1. The mist is not on the grid, so the count gains nothing.
+
+---
+
+### ARS-20261230-004 — Windows builds are started by hand only
+
+- **Agent:** Claude Code (worktree, branch `ci/manual-windows-build`), role: implementer
+- **Date:** 2026-12-30
+- **Changed (user decision, to save paid Windows minutes):** `.github/workflows/desktop.yml` no longer runs on pull requests or pushes to `main`; `workflow_dispatch` stays. Pull requests therefore show no Windows check. Start one before merging: `gh workflow run "Windows app" --ref <branch>`.
+- **Correction to B-02 in BLOCKERS.md:** the `startup_failure` runs came from a repository Actions policy, "Owner-only manual Actions", which allowed only runs started by hand by the owner. It was not an outage or billing. The policy was gone by 2026-12-30, and automatic builds passed that day.
+
+---
+
+### ARS-20261231-001 — Touch controls and a Phone quality level, for the Android app
+
+- **Agent:** Claude (cloud thread), role: implementer
+- **Date:** 2026-12-31
+- **Branch:** `claude/android-capacitor` from main 112c38f
+- **Context:** the user asked for an Android version (Capacitor, by the user's pick) and keeps it in its own repo, `walladanger/Starship-Launch-Android`, which carries a synced copy of `starship-viewer.html`. The parts every app shares are here.
+- **Added:** (1) `viewer/input/touch.js`: on-screen stick and buttons that press the same keys a keyboard would, for pilot, walk and the fly camera, plus pinch to zoom; shown on touch screens or after the first touch, `?touch=1`/`?touch=0` to force. (2) Phone quality level, first in `LEVELS`, sized for the user's Galaxy S24 (Adreno 750); the desktop menu lists it too. (3) `viewer/ocean/hullwash.js` uses half floats where the chip cannot smooth full floats (many phone chips draw those black); unchanged on desktop.
+- **Decisions:** touch sends synthetic key events rather than editing `pilot/controls.js`, so it does not clash with `claude/gamepad-controls` (controllers) or `claude/pilot-3d-keycaps`, and the key guide stays true for touch. The stick is eight-way, like the keys.
+- **Not verified:** nothing ran on a phone or in a browser in this session; unit tests cover the stick mapping and that the buttons press keys the pilot controls listen for.
+- **Verification:** `npm test` passes except the 8 tests in `viewer/yard.test.mjs`, which fail the same way on main under Node 24 (`Uint8Array.fromBase64`); `npm run build` rebuilt the bundle.
+
+---
+
+### ARS-20261231-001 — PlayStation and Xbox controllers, by cable or Bluetooth
+
+- **Agent:** Claude Code (cloud, branch `claude/gamepad-controls`), role: implementer
+- **Date:** 2026-12-31
+- **Added (user request: Bluetooth PlayStation and Xbox controllers on desktop and Android):** `viewer/input/gamepad.js`, a shared controller layer with no three.js: tells PlayStation, Xbox and other pads apart (`kindOf`), names buttons by position (`south`, `east`, `l1`, ...) and by what is printed on them (`glyph`: ✕ / A, Share or Create / View), follows the pad last picked up when two are connected, and shakes the pad (`FEEL`; off with `pads.rumbleOn = false`, kept in localStorage `starship.rumble`). `viewer/pilot/controls.js` now reads pads through it; its layout is one table, `PAD_LAYOUT`.
+- **Changed for the pilot:** the D-pad steers as well as the left stick; R1 / RB flies again; on a briefing or end card the D-pad moves between buttons and ✕ / A presses the one picked (it always pressed the first). The pad shakes at ignition, liftoff, staging, engines on, touchdown and a crash. A toast says when a controller comes or goes.
+- **For other work:** `BRAIN.anim.input` (also `api.input` in anim.js) gives `device` ('keyboard' or the make last used) and `label(what)`, the key or button for a thing to do once, so prompts can show ✕ or A instead of Space. The Android port can use the same layer: the Android WebView lists paired Bluetooth pads in `navigator.getGamepads()`.
+- **Bluetooth:** pairing is done by Windows or Android; nothing in the app pairs. Chromium reports a pad only after its first button press.
+- **Verification:** `viewer/input.test.mjs` (11 tests, faked pads) and the existing unit tests pass, except the 8 yard tests, which fail the same way on unchanged main under Node 22 here (`Uint8Array.fromBase64` needs a newer Node); fxtest passes; bundle rebuilt. No real controller and no browser were available, so rumble and the Bluetooth pads themselves are untested.
+
+---
+
+### ARS-20261231-001 — Desktop: back button, keep-awake, full screen; launch bar cut from 18 buttons to 9 with see-through panels
+
+- **Agent:** Claude Code (cloud workspace, branch `claude/desktop-controls-camera-panel`), role: implementer/QA
+- **Date:** 2026-12-31
+- **Added (user request, to match the Android app):** desktop/main.cjs: the mouse Back button (`app-command` browser-backward) and Alt+Left return to the menu (no effect on the menu itself); `powerSaveBlocker` keeps the screen on while a scene is open; the window starts full screen and remembers the choice in `userData/window.json`; minimizing pauses the film. desktop/preload.cjs: a Full screen button beside Menu (F2). `--windowed` starts in a window; smoke.mjs and notes.mjs pass it because they resize the window.
+- **Changed (user decision, "cut to 9 buttons"):** viewer/icons.js gained `addPanel` (see-through pop-up in sections, a line about each choice) and `add({ panel })`, which puts a tool into a panel instead of the bar. In viewer/anim.js the camera modes, the camera views and the picture layouts are one Camera panel (C); landing and the pilot missions are one panel; quality, hide and Effects (effects/panel.js) are one Display panel. Each camera in viewer/cameras.js has an `about` line.
+- **Trap:** `.iconbar div` styles every div in the bar as a flex row; the panel sets `display:block` itself.
+- **Verification:** Electron app under Xvfb with SwiftShader: menu, launch scene, all three panels, a preset pick and the Back command checked by script, with screenshots. tools/qualitytest.mjs now opens the Display panel. `npm test`: the yard tests need Node 25+ (`Uint8Array.fromBase64`), so they fail on Node 22 here, as they do on main.
+
+---
+
+### ARS-20261231-002 — 0.9.4: PRs 47, 49 and 50 joined with main, and tested in a browser
+
+- **Agent:** Claude (cloud thread, branch `claude/project-thread-bkty84`), role: implementer/QA
+- **Date:** 2026-12-31
+- **Context:** the user asked to finish what was unfinished and push everything. The three branches conflicted only in this file (all entries kept) and in the built viewer (rebuilt).
+- **Fixed, found by opening the joined version in a browser:** (1) the 3D key guide's help line did not wrap, so the guide stretched over the briefing; it now keeps to 344 px, and cards lie on top of it. (2) "Press Space" and "Backspace takes you back" named the keyboard even with a controller in use; they now use `controls.label()`. (3) The launch graphics drew their labels on top of each other if shown before the film had run (`C` first); `showHud` now fills them in. (4) The guide's tags (PRESS!, WRONG, countdown) landed at the bottom of the screen, because the guide's camera had not been updated before the first draw.
+- **Tests:** new `tools/pilottest.mjs` (panels, keyboard, faked Xbox and PlayStation controllers, briefing by controller). `tools/qualitytest.mjs` knows the Phone level, which `F4` reaches after Ultra.
+- **Trap:** each software-drawn browser page takes about 3 GB. More than two heavy tests at once on a 16 GB machine ends in "Target crashed".
+- **Not tested:** a real controller, rumble in the hand, Bluetooth.

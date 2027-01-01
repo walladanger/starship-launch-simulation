@@ -14,10 +14,13 @@ Run `npm run build` in the repository root first if `viewer/` has changed.
 
 | Key | Action |
 |---|---|
-| F2 | Start menu |
+| F2, Alt+← or the mouse Back button | Start menu |
 | F3 | Show or hide the frame rate |
-| F11 | Full screen |
+| F11 | Full screen (the app starts full screen and remembers your choice; the button beside Menu does the same) |
+| C | Camera panel in the launch scenes: how the camera moves, the presets, the pictures |
 | N | Add a note, in any scene |
+
+The screen stays on while a scene is open, and minimizing the window pauses the film.
 
 ## Notes
 
@@ -37,5 +40,7 @@ three seconds. The rate cannot go above your monitor's refresh rate.
 On Linux without Wine, `npx electron-builder --win zip` makes a version that needs no
 installation. The "Windows app" workflow builds the installer, installs it, opens every
 scene and attaches the installer to the run.
+It only runs when started by hand, on the Actions page or with
+`gh workflow run "Windows app" --ref <branch>`.
 
 The app is not code-signed, so Windows SmartScreen warns the first time it runs.

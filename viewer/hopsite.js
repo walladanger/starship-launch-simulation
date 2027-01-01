@@ -5,8 +5,8 @@
 import * as THREE from 'three';
 import { SITE } from './flights/hop.js';
 import { merge } from './vehicle/parts.js';
-import { paint, metreUV } from './olm.js';
-import { mulberry32 } from './materials.js';
+import { paint, mulberry32 } from './materials.js';
+import { metreUV } from './kit.js';
 
 const TAU = Math.PI * 2;
 
