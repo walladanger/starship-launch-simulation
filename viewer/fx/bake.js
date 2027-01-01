@@ -13,6 +13,7 @@ export function bakeFields(renderer, field, groups, { voxel = 2.5, maxDim = 420,
     uY: { value: 0 }, uMode: { value: 0 }, uWhich: { value: 0 },
   };
   const mat = new THREE.ShaderMaterial({
+    defines: field.uGas.value ? { FAST: 1, GAS: 1 } : {},
     glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader: SLICE_FRAG, uniforms: u,
     depthTest: false, depthWrite: false, blending: THREE.NoBlending,
   });
@@ -58,7 +59,10 @@ export function bakeFields(renderer, field, groups, { voxel = 2.5, maxDim = 420,
   }
 
   const c = field.uCloud.value;
-  if (c.z > 0.002) {
+  if (c.z > 0.002 && field.uGas.value) { // the gas simulation has a box of its own
+    const lo = field.uGLo.value.toArray();
+    run('cloud', lo, field.uGSpan.value.toArray().map((v, i) => lo[i] + v), 3, 0, 0, [voxel, voxel, voxel]);
+  } else if (c.z > 0.002) {
     const o = field.uCloudC.value;
     const R = c.x * 1.75 + 30;
     run('cloud',

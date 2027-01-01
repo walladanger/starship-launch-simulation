@@ -9,6 +9,7 @@ import { FLIGHT15 } from './flights/flight15.js';
 import { boosterEngines as startUp } from './fx/launchState.js';
 import { takeOver, MISSIONS, STAND_MISSIONS } from './pilot/pilot.js';
 import { fitBodies } from './pilot/physics.js';
+import { filmSteering } from './pilot/steering.js';
 import { stackingAt, fitArms, setArms, STACK_END } from './arms.js';
 import { BARGE } from './ocean/seastate.js';
 import { clamp, lerp, smooth, curve, series, squeeze } from './flights/curve.js';
@@ -297,6 +298,31 @@ export const canTakeOver = (t) => (SOLO ? t >= T_START && SOLO.takeOverAt.some((
 
 export const boosterAt = (t) => flown?.track.vehicleAt('booster', t) ?? showBooster(t);
 export const shipAt = (t) => flown?.track.vehicleAt('ship', t) ?? showShip(t);
+
+const RAMS = [0, 0.15, 0.3, 0.45, 0.6];
+/** How far the engines swing to steer: tan of the angle [along the flight, to the
+ *  side]. Flown by hand it is what the pilot's engines do; in the film it is worked
+ *  out from how the vehicle turns (pilot/steering.js). */
+export function steeringAt(who, t) {
+  const at = who === 'ship' ? shipAt : boosterAt;
+  const now = at(t);
+  if (now.gim) return now.gim;
+  if (now.lost || (SOLO && who === 'booster')) return [0, 0];
+  if (!(now.thr > 0)) return [0, 0];
+  // the rams take a moment: the mean of the last 0.6 seconds
+  const sum = [0, 0];
+  for (const ago of RAMS) {
+    const v = ago ? at(t - ago) : now;
+    const one = !SOLO && (v.mt ?? t) < SEP;
+    const g = one && who === 'ship' ? [0, 0] : filmSteering(at, t - ago, {
+      body: one ? 'stack' : who, shipTank: SOLO ? v.tank : one ? 1 : shipAt(t).tank, boosterTank: v.tank,
+      hold: 1 - smooth(clamp((v.mt ?? t) / 1.5)), // the clamps let go at zero
+    });
+    sum[0] += g[0] / RAMS.length;
+    sum[1] += g[1] / RAMS.length;
+  }
+  return sum;
+}
 
 /** Everything about one moment. */
 export function flightAt(t) {

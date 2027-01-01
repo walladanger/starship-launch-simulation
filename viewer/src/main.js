@@ -538,6 +538,7 @@ function init() {
       body: SHIP.body,
       scale: Q.smoke, // share of screen resolution: 1 = sharpest
       steps: Q.smokeSteps,
+      gasLevel: Q.gas,
       propellant: P.get('prop') || 'methalox', // methalox | kerolox | hydrolox
       rocks: P.get('debris') !== '0', // ?debris=0 leaves out the thrown rocks
     });
@@ -620,8 +621,8 @@ function init() {
       const alt = world.booster.position.y;
       FX.update({
         t: num('fxt', 7.5),
-        booster: { alt, thr: 1, lit: [1, 1, 1], pitchAt: () => 0 },
-        ship: { alt, thr: 0, lit: [0, 0], pitchAt: () => 0 },
+        booster: { alt, thr: 1, lit: [1, 1, 1], gim: [0, 0] },
+        ship: { alt, thr: 0, lit: [0, 0], gim: [0, 0] },
         altAt: () => alt,
       });
     }
@@ -875,13 +876,13 @@ function init() {
         hot = T.length ? [T[0], Math.min(T[0] + 25, T[T.length - 1])] : [];
       }
       const down = showTimeOf(FLIGHT.touchdown);
-      return { flame: [-3.5, 22], waves: [-3.5, 12], sound: [-10, 30], smoke: [-4, 40], fog: [TUNE.fog.start, -4], water: [TUNE.water.start - 0.5, 6], debris: [-3.2, 16], rubble: [-3.2, 16], blast: [-3.2, 16],
+      return { flame: [-3.5, 22], waves: [-3.5, 12], sound: [-10, 30], smoke: [-4, 40], gas: [-4, 40], gasLook: [-4, 40], fog: [TUNE.fog.start, -4], water: [TUNE.water.start - 0.5, 6], debris: [-3.2, 16], rubble: [-3.2, 16], blast: [-3.2, 16],
         entry: hot.length ? hot : null, sea: landing === 'barge' ? [down - 12, down + 4] : null, sky: [-3, 14] };
     };
     if (ANIM) window.BRAIN.sound = SOUND = createSound(ANIM.api);
     EFFECTS = createEffectsPanel({
       anim: ANIM && ANIM.api,
-      only: ANIM ? ['rubble', 'blast', 'flame', 'waves', 'smoke', 'fog', 'water', 'debris', 'entry', 'sea', 'sky', 'life', 'sound', 'perf'] : ['sky', 'life', 'perf'],
+      only: ANIM ? ['rubble', 'blast', 'flame', 'waves', 'gas', 'gasLook', 'gasCost', 'smoke', 'fog', 'water', 'debris', 'entry', 'sea', 'sky', 'life', 'sound', 'perf'] : ['sky', 'life', 'perf'],
       moments,
       auto: (path) => {
         const id = path.split('.')[1];
@@ -1094,7 +1095,7 @@ function qualityNow() {
 function setQuality(id) {
   quality = levelOf(id).id;
   Q = qualityNow();
-  if (FX) FX.setQuality({ scale: Q.smoke, steps: Q.smokeSteps, adapts: Q.adapts });
+  if (FX) FX.setQuality({ scale: Q.smoke, steps: Q.smokeSteps, adapts: Q.adapts, gas: Q.gas });
   for (const v of skyViews) {
     v.scenePass.setSamples(Q.edges);
     v.clouds.setQuality(cloudQuality(v.inset));
@@ -1215,7 +1216,7 @@ function loop(now) {
     ANIM.api.resettle();
   }
   if (FX) FX.pass.live = !SHOT;
-  if (FX && !SHOT) FX.pass.pace(dt);
+  if (FX && !SHOT) { FX.pass.pace(dt); FX.catchUp(); }
   stepWalk(Math.min(dt, 0.1));
   if (!SHOT) lifeClock += Math.min(dt, 0.25);
   if (!SHOT || dirty) render();

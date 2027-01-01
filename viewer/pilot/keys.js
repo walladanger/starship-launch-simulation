@@ -10,7 +10,7 @@
  *   hold  with landing help: [pitch, side], the share of a held key wanted,
  *         -1..1, else null: the keys turn the nose
  */
-import { BODY, turnPower } from './physics.js';
+import { BODY, turnPower, rateSoon } from './physics.js';
 
 export const THROTTLE = 0.6; // of the lever, per second
 const SHORTEST = 0.25; // seconds a key stays down or up at least
@@ -23,7 +23,11 @@ const NONE = { pitch: 0, side: 0, throttle: 0, go: false, owed: [0, 0], stick: [
 
 /** Turn to an angle: press until it will coast there by itself. */
 function turnTo(want, angle, rate, was, power, slack) {
-  const rest = angle + (rate * Math.abs(rate)) / (2 * power) + rate * 0.06;
+  // letting go: a hard stop at full power while it turns fast, then a soft end;
+  // and the engines need a moment to swing over
+  const soft = 0.35 * power;
+  const v = Math.abs(rate);
+  const rest = angle + Math.sign(rate) * (v > soft ? (v * v) / (2 * power) + (0.35 * soft) / 2 : 0.35 * v) + rate * 0.06;
   const off = want - rest;
   if (was) return off * was > 0 ? was : 0;
   return Math.abs(off) > slack ? Math.sign(off) : 0;
@@ -47,11 +51,12 @@ export function press(s, g, hold, dt) {
     return now;
   };
   const power = turnPower(s);
+  const rates = rateSoon(s);
   const slack = s.body === 'stack' ? 0.5 : BODY[s.body].turn / 14;
   ['pitch', 'side'].forEach((k, i) => {
     let now;
     if (hold) [now, out.owed[i]] = tap(hold[i], was.stick[i], was.owed[i], was[k], dt);
-    else now = turnTo(g.aim[i], s[k], i ? s.ws : s.wp, was[k], power, slack);
+    else now = turnTo(g.aim[i], s[k], rates[i], was[k], power, slack);
     out[k] = settle(i, was[k], now);
     out.stick[i] = follow(was.stick[i], out[k], dt); // as it is if the keys are pressed
   });

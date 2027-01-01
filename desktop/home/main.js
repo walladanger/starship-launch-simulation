@@ -1,9 +1,11 @@
 /* The start screen: choose a ship, read about it, choose a mission, settings.
- * Views follow the address: #home #ships #ship/<id> #missions #settings, and for
+ * Views follow the address: #home #ships #ship/<id> #missions #settings #smoke, and for
  * an invented ship #paper/<id>/<n> and #sheet/<id>. */
 import { SHIPS, GROUPS, shipById, engineCount } from '../../viewer/ships/catalogue.js';
 import { createStudio } from '../../viewer/ships/studio.js';
 import { LEVELS, DEFAULT_LEVEL, STORAGE_KEY } from '../../viewer/quality.js';
+import { SECTIONS, TABS, TUNE, setTune, resetTune, isChanged, loadSaved, saveNow } from '../../viewer/fx/tuning.js';
+import '../../viewer/input/padnav.js';
 import { playFor, PLACE } from './play.js';
 import * as pictures from './pictures.js';
 import { extras, paperPage, sheetPage, power } from './tomorrow.js';
@@ -157,7 +159,7 @@ function shipPage(id) {
       h('p.lead', {}, ship.summary),
       h('div.big', {}, big.map(([n, t]) => h('div', {}, h('b', {}, String(n)), t))),
       h('div.acts', {},
-        h('button.primary', { onclick: () => { choose(ship.id); start('launch', ship); } }, 'Launch it'),
+        h('button.primary', { autofocus: true, onclick: () => { choose(ship.id); start('launch', ship); } }, 'Launch it'),
         h('button', { id: 'load', disabled: loaded, onclick: () => { choose(ship.id); render(); } }, loaded ? 'Loaded' : 'Load this ship'),
         h('button', { id: 'pick', onclick: () => { choose(ship.id); go('missions'); } }, 'Choose a mission')),
       place && h('p.small', {}, place),
@@ -195,27 +197,66 @@ function settings() {
   about.textContent = QUALITY[radios.find((r) => r.checked).value];
   const check = (key, dflt, title, text, then) => h('label.switch', {}, h('input', { type: 'checkbox', name: key, checked: store.get(key, dflt) === '1', onchange: (e) => { store.set(key, e.target.checked ? '1' : '0'); then?.(e.target.checked); } }), h('span', {}, h('b', {}, title), text));
   const sky = h('select', { id: 'skyPick', onchange: (e) => store.set('starship.sky', e.target.value) }, Object.entries(SKIES).map(([v, t]) => h('option', { value: v, selected: v === store.get('starship.sky', '') }, t)));
-  // the app itself remembers this one (desktop/main.cjs)
-  const fullBox = h('input', { type: 'checkbox', name: 'fullscreen', onchange: (e) => window.shell.fullscreen(e.target.checked) });
-  window.shell.isFullscreen().then((on) => { fullBox.checked = on; });
-  const full = h('label.switch', {}, fullBox, h('span', {}, h('b', {}, 'Full screen'), 'F11 switches at any time. The app starts the way you left it.'));
+  // the app itself remembers this one, as F11 and the button in a scene change it too
+  const full = check('starship.fullscreen', '1', 'Start in full screen', 'F11 switches at any time.', (on) => window.shell.fullscreen(on));
+  window.shell.isFullscreen().then((on) => { full.querySelector('input').checked = on; });
   return h('section.narrow', {}, h('h2', {}, 'Settings'),
     h('fieldset', {}, h('legend', {}, 'Picture quality'), radios.map((r, i) => h('label', {}, r, LEVELS[i].name))), about,
     h('label.field', {}, 'Sky', sky),
+    h('button.more', { id: 'toSmoke', onclick: () => go('smoke') }, 'Smoke simulation', h('span', {}, 'Spread, density, particle size, energy, cost')),
     full,
     check('starship.fps', '1', 'Show the frame rate', 'F3 switches it during a scene.'),
     h('h3', {}, 'Keys'),
-    h('dl.keys', {}, [['F2', 'Back to this screen, also Alt + ← or the mouse Back button'], ['F3', 'Frame rate'], ['F4', 'Picture quality'], ['F11', 'Full screen'], ['N', 'Add a note during any scene'], ['Esc', 'Back']].map(([k, t]) => h('div', {}, h('dt', {}, k), h('dd', {}, t)))),
+    h('dl.keys', {}, [['F2, Alt+← or mouse Back', 'Back to this screen'], ['F3', 'Frame rate'], ['F4', 'Picture quality'], ['F11', 'Full screen'], ['N', 'Add a note during any scene'], ['Esc', 'Back'], ['Pad', 'Left stick moves, ✕ / A picks, ○ / B goes back, right stick scrolls']].map(([k, t]) => h('div', {}, h('dt', {}, k), h('dd', {}, t)))),
     h('p.small', {}, 'This is a fan project. It is not made or approved by SpaceX.'));
 }
 
+/** The smoke simulation's own page: the same settings as under F6 in a scene, kept
+ *  in the same place. */
+function smoke() {
+  const keep = () => saveNow(localStorage);
+  loadSaved(localStorage);
+  const shows = [];
+  const refresh = () => shows.forEach((f) => f());
+  const row = (s, i) => {
+    const path = `${s.id}.${i.id}`;
+    const id = `set-${s.id}-${i.id}`;
+    const set = (v) => { setTune(path, v); keep(); refresh(); };
+    const now = () => TUNE[s.id][i.id];
+    const name = h('span', {}, h('b', {}, i.name), i.about);
+    if (i.kind === 'toggle') {
+      const box = h('input', { type: 'checkbox', name: path, onchange: () => set(box.checked) });
+      shows.push(() => { box.checked = now(); });
+      return h('label.switch', {}, box, name);
+    }
+    if (i.kind === 'select') {
+      const list = h('select', { id, name: path, onchange: () => set(list.value) }, i.options.map(([v, t]) => h('option', { value: v }, t)));
+      shows.push(() => { list.value = now(); });
+      return h('label.slide', { htmlFor: id }, name, list);
+    }
+    const k = i.percent ? 100 : 1;
+    const limits = { min: i.min * k, max: i.max * k, step: i.step * k };
+    const slide = h('input', { type: 'range', id, name: path, ...limits, oninput: () => set(Number(slide.value) / k) });
+    const box = h('input', { type: 'number', 'aria-label': i.name, ...limits, onchange: () => { if (box.value !== '') set(Number(box.value) / k); else refresh(); } });
+    const el = h('div.slide', {}, h('label', { htmlFor: id }, name), h('div', {}, slide, box, h('i', {}, i.percent ? '%' : i.unit)));
+    shows.push(() => { slide.value = box.value = Number((now() * k).toFixed(3)); el.classList.toggle('changed', isChanged(path)); });
+    return el;
+  };
+  const parts = TABS.find((x) => x.id === 'gas').sections.map((id) => SECTIONS.find((s) => s.id === id));
+  const page = h('section.narrow.smoke', {}, h('h2', {}, 'Smoke simulation'),
+    parts.map((s) => [h('h3', {}, s.name), h('p.about', {}, s.about), s.items.map((i) => row(s, i))]).flat(2),
+    h('button.reset', { id: 'smokeReset', onclick: () => { parts.forEach((s) => resetTune(s.id)); keep(); refresh(); } }, 'Back to normal'));
+  refresh();
+  return page;
+}
+
 /* ------------------------------------------------------------ navigation */
-const TITLES = { ships: 'Load ship', missions: 'Load mission', settings: 'Settings' };
+const TITLES = { ships: 'Load ship', missions: 'Load mission', settings: 'Settings', smoke: 'Smoke simulation' };
 const go = (to, replace) => { if (replace) location.replace(`#${to}`); else location.hash = to; };
 function render() {
   const [view, id, nth] = location.hash.slice(1).split('/');
   const doc = ['paper', 'sheet'].includes(view) && shipById(id).abilities ? shipById(id) : null;
-  const page = doc ? (view === 'paper' ? paperPage(doc, Number(nth), { h, go }) : sheetPage(doc, { h, go, picture: pictures[doc.id] })) : ['ship', 'paper', 'sheet'].includes(view) ? shipPage(id) : { ships, missions, settings }[view]?.() || home();
+  const page = doc ? (view === 'paper' ? paperPage(doc, Number(nth), { h, go }) : sheetPage(doc, { h, go, picture: pictures[doc.id] })) : ['ship', 'paper', 'sheet'].includes(view) ? shipPage(id) : { ships, missions, settings, smoke }[view]?.() || home();
   const atHome = page.classList.contains('home');
   document.body.dataset.view = page.classList[0];
   stage.hidden = !atHome && view !== 'ship';
@@ -225,11 +266,11 @@ function render() {
   page.append(h('p.small', { id: 'gpu' }, gl ? `Graphics: ${card}` : 'This PC did not offer WebGL 2, so the 3D scenes will not run.'));
   app.replaceChildren(page);
   app.scrollTop = 0;
-  (page.querySelector('.primary, .paper') || page.querySelector('button'))?.focus({ preventScroll: true });
+  (page.querySelector('.primary, .paper') || page.querySelector('button, input:checked, select'))?.focus({ preventScroll: true });
 }
 const back = () => {
   const [view, id] = location.hash.slice(1).split('/');
-  go(view === 'ship' ? 'ships' : view === 'paper' || view === 'sheet' ? `ship/${shipById(id).id}` : 'home');
+  go(view === 'ship' ? 'ships' : view === 'paper' || view === 'sheet' ? `ship/${shipById(id).id}` : view === 'smoke' ? 'settings' : 'home');
 };
 $('back').onclick = back;
 addEventListener('hashchange', render);
@@ -242,3 +283,4 @@ addEventListener('keydown', (e) => {
 });
 render();
 requestAnimationFrame(frame);
+StarshipPadNav.start(); // a game controller moves round the screen

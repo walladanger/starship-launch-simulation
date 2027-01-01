@@ -6,6 +6,7 @@ import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { WALL_DIR } from './launchState.js';
 import { SmokeVolume, cloudBox } from './smokeVolume.js';
 import { mistBoxes } from './mist.js';
+import { gasUniforms } from './gas.js';
 import { NOISE_FRAG, MARCH_FRAG, STEADY_FRAG, MEAN_FRAG, COMPOSITE_FRAG } from './shaders.js';
 
 const VERT = `out vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
@@ -59,12 +60,12 @@ export function makeFieldUniforms(noise) {
     uNoise: { value: noise }, uWallDir: { value: WALL_DIR }, uBlast: { value: v4() }, uSplash: { value: 0 }, uTime: { value: 0 },
     uCloud: { value: v4() }, uCloudB: { value: v4() }, uCloudC: { value: v4() },
     uMist: { value: v4() }, uMistB: { value: v4() }, uMistL: { value: [v4(), v4()] }, uPull: { value: v4() }, uSpray: { value: v4() },
+    ...gasUniforms(),
     uVol: { value: null }, uShade: { value: null }, uVLo: { value: new THREE.Vector3() }, uVSpan: { value: new THREE.Vector3(1, 1, 1) },
     uLayA: { value: [v4(), v4()] }, uLayB: { value: [v4(), v4()] },
     uP: { value: [plume(), plume()] },
     uNozzle: c(), uCore: c(), uAfter: c(), uEdge: c(), uHigh: c(), uGlow: c(),
-    uTint: { value: v4() }, uShock: { value: v4() },
-    uProp: { value: v4() },
+    uProp: { value: v4() }, uTint: { value: v4() }, uShock: { value: v4() },
     // set from the effects menu (tuning.js); all 1 in the normal look
     uTuneA: { value: new THREE.Vector4(1, 1, 1, 1) }, uTuneB: { value: new THREE.Vector4(1, 1, 1, 1) }, uTuneC: { value: new THREE.Vector3(1, 1, 1) }, uTuneD: { value: new THREE.Vector4(1, 0, 0, 0) },
     uWave: { value: v4() }, uWaveB: { value: v4() }, uWaveC: { value: new THREE.Vector3() },
@@ -105,6 +106,7 @@ export class VolumetricPass extends Pass {
     };
     this.march = new FullScreenQuad(quadMat(MARCH_FRAG, this.u));
     this.quick = new FullScreenQuad(quadMat(MARCH_FRAG, this.u, { FAST: 1 })); // live view: smoke read from a grid
+    this.gas = new FullScreenQuad(quadMat(MARCH_FRAG, this.u, { FAST: 1, GAS: 1 })); // smoke from the gas simulation
     this.hide = new THREE.Vector4(); // part of this picture another one covers, 0..1 from the bottom left
     this.drawn = false;
     const v3 = () => ({ value: new THREE.Vector3() });
@@ -130,9 +132,12 @@ export class VolumetricPass extends Pass {
    *  moment the first smoke appears. */
   warm(renderer) {
     const prev = renderer.getRenderTarget();
-    this.u.volume ||= new SmokeVolume(renderer, this.u);
-    this.u.volume.warm(renderer);
-    for (const q of [this.march, this.quick]) {
+    const sim = this.u.uGas.value > 0;
+    if (!sim) {
+      this.u.volume ||= new SmokeVolume(renderer, this.u);
+      this.u.volume.warm(renderer);
+    }
+    for (const q of sim ? [this.march, this.gas] : [this.march, this.quick]) {
       renderer.setRenderTarget(this.rt);
       q.render(renderer);
     }
@@ -203,7 +208,8 @@ export class VolumetricPass extends Pass {
     if (u.uQ.value.x > 0) return true;
     frustum.setFromProjectionMatrix(mat.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
     if (u.uCloud.value.z > 0.001) {
-      cloudBox(u.uCloud.value, u.uCloudC.value, box.min, box.max);
+      if (u.uGas.value) box.max.copy(box.min.copy(u.uGLo.value)).add(u.uGSpan.value);
+      else cloudBox(u.uCloud.value, u.uCloudC.value, box.min, box.max);
       // its shadow falls away from the sun, 190 m at most
       const s = u.uSun.value;
       at.copy(box.min).addScaledVector(s, -190).setY(0);
@@ -247,7 +253,8 @@ export class VolumetricPass extends Pass {
     if (this.live) this.u.uHide.value.copy(this.hide);
     else this.u.uHide.value.set(0, 0, 0, 0);
     let march = this.march;
-    if (this.live && !SLOW && this.cloudFills()) {
+    if (this.u.uGas.value) march = this.gas;
+    else if (this.live && !SLOW && this.cloudFills()) {
       this.u.volume ||= new SmokeVolume(renderer, this.u);
       this.u.volume.update(renderer);
       march = this.quick;
@@ -306,6 +313,7 @@ export class VolumetricPass extends Pass {
     this.mean.material.dispose();
     this.march.material.dispose();
     this.quick.material.dispose();
+    this.gas.material.dispose();
     this.comp.material.dispose();
   }
 }

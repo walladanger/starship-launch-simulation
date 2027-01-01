@@ -1,6 +1,7 @@
 /* Moving round a menu with a game controller: the D-pad or left stick moves
  * to the nearest button that way, the bottom face button (✕ / A) presses it,
- * and the right one (○ / B) goes back. For the start screens of the desktop
+ * and the right one (○ / B) goes back. Left and right move a slider, the
+ * bottom button takes a list's next choice, and the right stick scrolls. For the start screens of the desktop
  * and Android apps, which are plain pages of buttons.
  *
  * Written as a plain script with no imports or exports, so a page can load it
@@ -15,7 +16,7 @@
  * 12-15 D-pad up, down, left, right; axes 0 and 1 the left stick.
  */
 (() => {
-  const SELECT = 'button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"]), [role="button"]';
+  const SELECT = 'button, a[href], input:not([type=number]), select, textarea, [tabindex]:not([tabindex="-1"]), [role="button"]';
   const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
   const FIRST = 0.4; // seconds a held direction waits before it repeats
   const AGAIN = 0.16;
@@ -47,8 +48,8 @@
     return best;
   }
 
-  /** What to measure and press: a hidden radio button goes by its label. */
-  const boxOf = (el) => (el.matches('input[type=radio], input[type=checkbox]') && el.closest('label')) || el;
+  /** What to measure and mark: a hidden radio button, a switch or a list goes by its label. */
+  const boxOf = (el) => (el.matches('input[type=radio], input[type=checkbox], select') && el.closest('label')) || el;
   const shown = (el) => {
     if (el.disabled || el.closest('[hidden], [inert], dialog:not([open])')) return false;
     const r = boxOf(el).getBoundingClientRect();
@@ -86,6 +87,7 @@
       const from = current(list);
       let to = from;
       if (!from) to = list[0];
+      else if (from.type === 'range' && DIRS[dir][0]) return slide(from, DIRS[dir][0]);
       else {
         const rects = list.map((el) => boxOf(el).getBoundingClientRect());
         const i = nearest(rects[list.indexOf(from)], rects, dir);
@@ -96,12 +98,29 @@
       mark(to);
       shake(0.05);
     }
+    const changed = (el) => ['input', 'change'].forEach((type) => el.dispatchEvent(new win.Event(type, { bubbles: true })));
+    /** a twentieth of the way along a slider, or one step if steps are bigger */
+    function slide(el, way) {
+      const [min, max, step] = [Number(el.min), Number(el.max), Number(el.step) || 1];
+      const by = Math.max(step, Math.round((max - min) / 20 / step) * step);
+      el.value = Math.min(Math.max(Number(el.value) + way * by, min), max);
+      mark(el);
+      changed(el);
+    }
+    function scroll(amount) {
+      for (let el = doc.activeElement; el; el = el.parentElement) {
+        if (el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(win.getComputedStyle(el).overflowY)) { el.scrollTop += amount; return; }
+      }
+    }
     function press() {
       const list = items();
       const el = current(list) || list[0];
       if (!el) return;
       mark(el);
-      el.click();
+      if (el.tagName === 'SELECT') { // a page cannot open the list itself
+        el.selectedIndex = (el.selectedIndex + 1) % el.options.length;
+        changed(el);
+      } else el.click();
     }
     function back() {
       if (onBack) return onBack();
@@ -124,13 +143,15 @@
       const pads = [...(nav.getGamepads?.() || [])].filter((p) => p && p.connected);
       let dir = null;
       for (const p of pads) {
-        const down = p.buttons.map((b) => b.pressed);
+        const down = Object.assign(p.buttons.map((b) => b.pressed), { at: now });
         const before = was.get(p.index);
         was.set(p.index, down);
         if (!before) continue; // held when it was first seen
         const fresh = (i) => down[i] && !before[i];
         if (fresh(0)) { pad = p; press(); }
         if (fresh(1)) { pad = p; back(); }
+        const tilt = p.axes[3] || 0; // right stick
+        if (Math.abs(tilt) > 0.15) scroll(tilt * Math.min(now - before.at, 50) * 1.2);
         const [x, y] = [p.axes[0] || 0, p.axes[1] || 0];
         const d = down[12] || y < -0.6 ? 'up' : down[13] || y > 0.6 ? 'down' : down[14] || x < -0.6 ? 'left' : down[15] || x > 0.6 ? 'right' : null;
         if (d) { dir = d; pad = p; }

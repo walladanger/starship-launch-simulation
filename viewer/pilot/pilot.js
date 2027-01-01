@@ -8,6 +8,7 @@
  *   p.rewind(seconds)
  */
 import { BODY, FLAPS, step, separate, enginesOf, baseOf, fromBase, massOf, lowPoint, fallsAt, STACK_GAP } from './physics.js';
+import { swayOf } from './steering.js';
 import { guide, ORBIT } from './guide.js';
 import { press, follow, THROTTLE } from './keys.js';
 
@@ -17,6 +18,7 @@ export const DT = 1 / 30;
 const D2R = Math.PI / 180;
 const clamp = (v, a = 0, b = 1) => Math.min(Math.max(v, a), b);
 const smooth = (u) => u * u * (3 - 2 * u);
+const sideOf = (v) => v.lean || v.side || 0; // the film calls it lean
 const turnBack = (a) => a - 360 * Math.round(a / 360);
 
 /** What can be flown, and where each one starts. t: show time. */
@@ -47,15 +49,15 @@ export function takeOver(show, { t: t0, keep = 'ship', who = null, home = 'barge
   function begin() {
     const v = at(t0);
     const h = 0.25;
-    const place = (t) => { const a = at(t); return fromBase(body, [t0 > 600 || (solo && aim === 'land') ? a.east : a.down, a.alt, a.z || 0], a.pitch, 0); };
+    const place = (t) => { const a = at(t); return fromBase(body, [t0 > 600 || (solo && aim === 'land') ? a.east : a.down, a.alt, a.z || 0], a.pitch, sideOf(a)); };
     const [a, b, c] = [place(t0 - h), place(t0), place(t0 + h)];
     const still = (solo || body === 'stack') && clock0 < 0;
     const seconds = show.clockAt(t0 + h) - show.clockAt(t0 - h); // the show may run a little fast here
     const speed = (k) => (still ? 0 : (c[k] - a[k]) / seconds);
     return {
-      t: t0, body, ...b, vx: speed('x'), vy: speed('y'), vz: speed('z'), pitch: turnBack(v.pitch), side: 0,
-      wp: still ? 0 : (at(t0 + h).pitch - at(t0 - h).pitch) / seconds, ws: 0,
-      lever: body === 'stack' || still ? 1 : 0.7, lit: v.thr > 0, spool: v.thr > 0 ? 1 : 0, pushP: 0, pushS: 0,
+      t: t0, body, ...b, vx: speed('x'), vy: speed('y'), vz: speed('z'), pitch: turnBack(v.pitch), side: sideOf(v),
+      wp: still ? 0 : (at(t0 + h).pitch - at(t0 - h).pitch) / seconds, ws: still ? 0 : (sideOf(at(t0 + h)) - sideOf(at(t0 - h))) / seconds,
+      lever: body === 'stack' || still ? 1 : 0.7, lit: v.thr > 0, spool: v.thr > 0 ? 1 : 0, pushP: 0, pushS: 0, gim: [0, 0], fin: [0, 0],
       // a little more to land with than the real one had: people need longer
       shipTank: apart ? Math.max(show.shipAt(t0).tank, 0.055) : 1, boosterTank: apart ? Math.max(show.boosterAt(t0).tank, 0.05) : show.boosterAt(t0).tank,
       // the prototypes climb with their flaps folded back, as in the film
@@ -156,7 +158,7 @@ export function takeOver(show, { t: t0, keep = 'ship', who = null, home = 'barge
    *  letting go stops the drift, the way a camera drone is flown: the last
    *  metres of lining up are the pilot's. */
   const highUp = (s) => clamp((s.y - plan(s).target[1] - 260) / 200);
-  function steady(s, c, ring) {
+  function steady(s, c, ring, [vx, vz] = swayOf(s)) {
     const high = highUp(s);
     const most = 9 + 15 * high;
     const slide = SLIDE + clamp((s.y - plan(s).target[1] - 90) / 170) * 20; // faster while there is height to stop it
@@ -165,18 +167,19 @@ export function takeOver(show, { t: t0, keep = 'ship', who = null, home = 'barge
       const free = clamp(Math.atan2(0.55 * (want * slide - v), push) / D2R, -most, most);
       return zero + free * (1 - high) + (ring[i] - zero + want * most * 0.6) * high;
     };
-    return [hold(c.pitch || 0, s.vx, 0, 360 * Math.round(s.pitch / 360)), hold(c.side || 0, s.vz, 1, 0)];
+    return [hold(c.pitch || 0, vx, 0, 360 * Math.round(s.pitch / 360)), hold(c.side || 0, vz, 1, 0)];
   }
 
   /** The other way round: how much of a held key gives the lean that is wanted. */
   function keyShare(s, ring) {
     if (highUp(s) > 0.9) return [0, 0]; // landing help follows the ring by itself
+    const sway = swayOf(s);
     return [0, 1].map((i) => {
       const k = i ? 'side' : 'pitch';
       let [lo, hi] = [-1, 1];
       for (let n = 0; n < 12; n++) {
         const mid = (lo + hi) / 2;
-        if (steady(s, { [k]: mid }, ring)[i] < ring[i]) lo = mid;
+        if (steady(s, { [k]: mid }, ring, sway)[i] < ring[i]) lo = mid;
         else hi = mid;
       }
       return (lo + hi) / 2;
@@ -199,7 +202,7 @@ export function takeOver(show, { t: t0, keep = 'ship', who = null, home = 'barge
   function move(s, c, a) {
     const cmd = { pitch: c.pitch, side: c.side, lever: c.setLever ?? s.lever + (c.throttle || 0) * THROTTLE * DT, lit: c.engines ? !s.lit : s.lit };
     const stick = [follow(s.stick?.[0] || 0, c.pitch || 0, DT), follow(s.stick?.[1] || 0, c.side || 0, DT)];
-    if (c.help && steadies(s)) cmd.aim = c.slide ? [360 * Math.round(s.pitch / 360), 0] : steady(s, { pitch: stick[0], side: stick[1] }, a.aim); // upright while the ion engines slide it
+    if (c.help && steadies(s)) cmd.aim = !c.auto && c.slide ? [360 * Math.round(s.pitch / 360), 0] : steady(s, { pitch: stick[0], side: stick[1] }, a.aim); // upright while the ion engines slide it
     if (!c.auto) Object.assign(cmd, { slide: c.slide, empty: c.empty });
     if (s.held) {
       // on the mount until the count reaches zero
@@ -245,7 +248,7 @@ export function takeOver(show, { t: t0, keep = 'ship', who = null, home = 'barge
     n.lit = false;
     n.spool = Math.max(s.spool - DT / 0.4, 0);
     if (n.ions) n.ions = [0, 0, 0, 0];
-    Object.assign(n, { vx: 0, vy: 0, vz: 0, wp: 0, ws: 0, pushP: 0, pushS: 0, load: 0, q: 0, gforce: 1 });
+    Object.assign(n, { vx: 0, vy: 0, vz: 0, wp: 0, ws: 0, pushP: 0, pushS: 0, gim: s.gim.map((g) => g * 0.9), fin: [0, 0], load: 0, q: 0, gforce: 1 });
     if (e.kind === 'lost') return n;
     if (e.kind === 'caught') n.arm = clamp(s.arm + DT / 1.2);
     // it settles upright; the arms also bring it to the middle
@@ -293,6 +296,7 @@ export function takeOver(show, { t: t0, keep = 'ship', who = null, home = 'barge
     const u = clamp(i - k);
     const n = { ...a, t };
     for (const key of ['x', 'y', 'z', 'vx', 'vy', 'vz', 'pitch', 'side', 'lever', 'spool', 'pushP', 'pushS', 'arm', 'shipTank', 'boosterTank']) n[key] = a[key] + (b[key] - a[key]) * u;
+    for (const key of ['gim', 'fin']) n[key] = a[key].map((v, j) => v + (b[key][j] - v) * u);
     n.flaps = a.flaps.map((v, j) => v + (b.flaps[j] - v) * u);
     return n;
   }
@@ -311,7 +315,7 @@ export function takeOver(show, { t: t0, keep = 'ship', who = null, home = 'barge
       down, east: show.squeeze(down), alt: by + up * cp * cq, z: bz + up * sq, pitch: s.pitch, side: s.side, lean: 0,
       kmh, thr, lit: riding ? [0, 0] : s.held ? (solo ? show.shipAt : show.boosterAt)(s.t).lit : thr > 0 ? e.lit : e.lit.map(() => 0),
       engines: thr > 0.02 ? e.n : 0, tank: who === 'ship' ? s.shipTank : s.boosterTank,
-      heat: 0, hover: 0, gim: [s.pushP * 0.14, s.pushS * 0.14], flaps: riding ? null : s.flaps, mt: s.t, flown: true,
+      heat: 0, hover: 0, gim: s.gim.map(Math.tan), flaps: riding ? null : s.flaps, mt: s.t, flown: true,
       done: !!s.end && s.end.kind !== 'orbit', lost: s.end?.kind === 'lost', arm: s.arm,
       landed: s.end?.kind === 'landed', since: s.end ? s.t - s.end.t : 0,
       ...(solo && solo.pilot.dress(s, thr)),

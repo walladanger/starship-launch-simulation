@@ -14,7 +14,7 @@ import { ACTIVE, eventsFor } from './timeline.js';
 import { createWebcast } from './webcast.js';
 import { chaseCam, otherVehicle, pairedAt, pictureRects } from './director.js';
 import { createIconBar } from './icons.js';
-import { FLIGHT, BODY, SCALE, SOLO, landings, landing, setLanding, T_START, T_END, boosterAt, shipAt, flightAt, clockAt, showTimeOf, smooth, missions, flown, startFlying, stopFlying, canTakeOver } from './flight.js';
+import { FLIGHT, BODY, SCALE, SOLO, landings, landing, setLanding, T_START, T_END, boosterAt, shipAt, steeringAt, flightAt, clockAt, showTimeOf, smooth, missions, flown, startFlying, stopFlying, canTakeOver } from './flight.js';
 import { kick } from './flights/tomorrow.js';
 import { VIEWS } from './cameras.js';
 import { SHIP } from './ships/active.js';
@@ -418,7 +418,10 @@ export function createLaunchAnim(ctx) {
 
   function missionSections() {
     const goals = Object.fromEntries(missions().map((m) => [m.id, m.goal]));
-    const ABOUT = { barge: 'The booster is caught, then the ship lands at sea.', tower: 'Two towers catch both at the same moment.' };
+    const ABOUT = {
+      barge: BODY?.stand ? 'The booster lands on its stand, then the ship lands at sea.' : 'The booster is caught, then the ship lands at sea.',
+      tower: 'Two towers catch both at the same moment.', real: 'The whole flight, from start to finish.', safe: 'The ending they hoped for.',
+    };
     const EXTRA = { stop: 'Hand the rocket back to the film.', now: 'Fly on from this moment of the film.' };
     return [
       {
@@ -723,7 +726,7 @@ export function createLaunchAnim(ctx) {
     if (s.lean) ship.group.quaternion.premultiply(tilt.setFromAxisAngle(EAST, s.lean * D2R));
     if (sea && !SOLO) sea.land(ship.group, s, t);
     ship.pose?.(s.fx ? { ...s, t } : { open: s.open, heat: s.heatOut, rings: s.rings, legsDown: s.legsDown });
-    if (flaps) for (const [pivot, side, aft] of flaps) pivot.rotation.y = side * flapAngle(s, t, aft);
+    if (flaps && !s.flaps) for (const [pivot, side, aft] of flaps) pivot.rotation.y = side * flapAngle(s, t, aft);
     ions?.update(t, s, shipAt);
     exotics?.update(t, s);
   }
@@ -754,11 +757,11 @@ export function createLaunchAnim(ctx) {
     if (fx) {
       fx.update({
         t,
-        booster: { alt: b.alt, thr: b.thr, lit: b.lit, hover: b.hover, gim: b.gim, pitchAt: (x) => boosterAt(x).pitch * D2R },
-        ship: { alt: s.alt, thr: s.thr, flame: s.flame, flash: s.fx?.pulse === undefined ? undefined : kick(t, s.fx.pulse).flash, lit: s.lit, heat: s.heat, shock: s.shock, wind: s.wind, hover: s.hover, gim: s.gim, trim: s.trim, yaw: rollAt(t), tint: s.tint || (s.green ? { rgb: [0.28, 1, 0.34], share: s.green } : null), lamp: !SOLO && (landing === 'tower' || !!s.flown),
-          pitchAt: (x) => shipAt(x).pitch * D2R, leanAt: s.hover ? (x) => shipAt(x).lean * D2R : null,
-        },
+        booster: { alt: b.alt, thr: b.thr, lit: b.lit, hover: b.hover, gim: steeringAt('booster', t) },
+        ship: { alt: s.alt, thr: s.thr, flame: s.flame, flash: s.fx?.pulse === undefined ? undefined : kick(t, s.fx.pulse).flash, lit: s.lit, heat: s.heat, shock: s.shock, wind: s.wind, hover: s.hover, gim: steeringAt('ship', t), trim: s.trim, yaw: rollAt(t), tint: s.tint || (s.green ? { rgb: [0.28, 1, 0.34], share: s.green } : null), lamp: !SOLO && (landing === 'tower' || !!s.flown) },
         altAt: (x) => boosterAt(x).alt,
+        lowestAt: (x) => { const v = (SOLO ? shipAt : boosterAt)(x); return { alt: v.alt, thr: v.thr, lit: v.lit, x: v.east, z: v.z || 0 }; },
+        flown,
       });
     }
 
@@ -1016,11 +1019,11 @@ export function createLaunchAnim(ctx) {
     }
     if (S.auto && (c.pitch || c.side || c.slide || c.throttle || wish.stage || wish.engines)) S.auto = false; // hands on: yours again
     const m = mirrorOf(view.az - swungBy());
-    pressed = { ...c, pitch: c.pitch * m, side: -c.side * m, slide: c.slide && [c.slide[0] * m, -c.slide[1] * m] };
+    pressed = { ...c, pitch: c.pitch * m, side: -c.side * m };
     if (wish.stage || wish.engines) went = S.t;
     // the autopilot always flies with landing help
     const before = flown.now;
-    flown.advance(t, { ...pressed, ...wish, auto: S.auto, help: S.auto || S.help, empty: S.empty });
+    flown.advance(t, { ...pressed, slide: c.slide && [c.slide[0] * m, -c.slide[1] * m], ...wish, auto: S.auto, help: S.auto || S.help, empty: S.empty });
     wish = {};
     const s = flown.now;
     feel(before, s);

@@ -40,9 +40,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - suite: smoke
-            parts: all
           - suite: home
+            parts: all
+          - suite: smoke
             parts: all
           - suite: notes
             parts: launch

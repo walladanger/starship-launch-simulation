@@ -5,7 +5,7 @@
  *
  * read() -> { pitch, side: -1..1, right and away from the viewer; throttle:
  *             -1..1; slide: the same as [right, away] for a ship that can slide,
- *             left out when not asked for; setLever: 0..1 or undefined; plus things to do once }
+ *             or null; setLever: 0..1 or undefined; plus things to do once }
  * device      'keyboard', or the make of the controller used last
  * label(what) the key or button for a thing to do once, as printed on it
  */
@@ -85,10 +85,11 @@ export function createControls({ active, onOnce, onPad = () => {}, pads = create
       pitch += px;
       side += py;
       throttle += pt;
-      slide[0] += soft(pad.rx || 0);
-      slide[1] -= soft(pad.ry || 0);
+      const [sx, sy] = [soft(pad.rx), -soft(pad.ry)];
+      slide[0] += sx;
+      slide[1] += sy;
       const pressed = (n) => pad.fresh[n];
-      if (Object.keys(d).some(pressed) || px || py || Math.abs(pt) > 0.05) { device = pad.kind; padId = pad.id; }
+      if (Object.keys(d).some(pressed) || px || py || sx || sy || Math.abs(pt) > 0.05) { device = pad.kind; padId = pad.id; }
       for (const n in PAD_LAYOUT) if (pressed(n)) onOnce(PAD_LAYOUT[n]);
       for (const n in NAV) if (pressed(n)) onOnce(NAV[n]);
     }
@@ -99,7 +100,7 @@ export function createControls({ active, onOnce, onPad = () => {}, pads = create
       side += m.y * lv.share;
     }
     const lim = (v) => Math.min(Math.max(v, -1), 1);
-    return { pitch: lim(pitch), side: lim(side), throttle: lim(throttle), ...((slide[0] || slide[1]) && { slide: slide.map(lim) }) };
+    return { pitch: lim(pitch), side: lim(side), throttle: lim(throttle), slide: slide[0] || slide[1] ? slide.map(lim) : null };
   }
 
   /** The key or button for a thing to do once, for whoever draws prompts:

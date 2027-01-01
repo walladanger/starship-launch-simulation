@@ -20,7 +20,7 @@ const ss = (a, b, x) => {
   const u = clamp01((x - a) / (b - a));
   return u * u * (3 - 2 * u);
 };
-const TOP_GIMBAL = Math.tan((9 * Math.PI) / 180);
+const TOP_GIMBAL = Math.tan((15 * Math.PI) / 180);
 const clampG = (v) => Math.max(-TOP_GIMBAL, Math.min(TOP_GIMBAL, v));
 
 /** Staggered start of the booster rings [centre 3, middle 10, outer 20]. Which
@@ -42,20 +42,6 @@ export function setCatchBurn(t) {
   if (t === T_CATCH_BURN) return;
   T_CATCH_BURN = t;
   launchFlow = catchFlow = null;
-}
-
-/** Steering deflection (tan of angle, along world x and z) from how hard the
- *  vehicle is turning, plus the small constant corrections every rocket makes.
- *  Turning the nose one way takes exhaust blown out to that same side. leanAt is
- *  the tilt towards z, where the flight has one. */
-export function gimbalAt(pitchAt, t, leanAt = null) {
-  const h = 0.6;
-  const acc = (f) => (f(t + h) - 2 * f(t) + f(t - h)) / (h * h);
-  const wob = ss(0.2, 2.5, t);
-  return [
-    clampG(acc(pitchAt) * 0.5 + wob * (0.018 * Math.sin(t * 2.3) + 0.010 * Math.sin(t * 5.1 + 1))),
-    clampG((leanAt ? acc(leanAt) * 0.5 : 0) + wob * (0.020 * Math.sin(t * 1.9 + 2) + 0.009 * Math.sin(t * 4.3))),
-  ];
 }
 
 /** The three middle engines, each steering on its own: [[x, z] x 3], tan of
@@ -82,6 +68,8 @@ export function setHop(plan) {
   T_CATCH_BURN = plan ? plan.lands : 384;
   launchFlow = catchFlow = null;
 }
+/** That plan, or null with a booster underneath. */
+export const hopPlan = () => hop;
 /** Where the cloud stands: [x, z]. */
 export const cloudSpot = (t) => (!hop ? [0, 0] : t >= T_CATCH_BURN ? hop.to : hop.from);
 function dustAt(t) {
