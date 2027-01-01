@@ -30,8 +30,10 @@ export const PAD_LAYOUT = {
 };
 const NAV = { left: 'prev', up: 'prev', right: 'next', down: 'next' };
 
-/** onPad({ kind, name, connected }) when a controller comes or goes. */
-export function createControls({ active, onOnce, onPad = () => {}, pads = createPads({ onChange: onPad }) }) {
+/** onPad({ kind, name, connected }) when a controller comes or goes.
+ *  motion: a tilt reader (input/motion.js) whose read() adds to the stick, or
+ *  null; tilt() -> 0..1, how much of it to use now. */
+export function createControls({ active, onOnce, onPad = () => {}, pads = createPads({ onChange: onPad }), motion = null, tilt = () => 1 }) {
   const keys = new Set();
   let device = 'keyboard';
   let padId = '';
@@ -72,6 +74,12 @@ export function createControls({ active, onOnce, onPad = () => {}, pads = create
       if (Object.keys(d).some(pressed) || px || py || Math.abs(pt) > 0.05) { device = pad.kind; padId = pad.id; }
       for (const n in PAD_LAYOUT) if (pressed(n)) onOnce(PAD_LAYOUT[n]);
       for (const n in NAV) if (pressed(n)) onOnce(NAV[n]);
+    }
+    const share = motion ? tilt() : 0;
+    if (share > 0) {
+      const m = motion.read();
+      pitch += m.x * share;
+      side += m.y * share;
     }
     const lim = (v) => Math.min(Math.max(v, -1), 1);
     return { pitch: lim(pitch), side: lim(side), throttle: lim(throttle) };
