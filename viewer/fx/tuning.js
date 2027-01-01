@@ -9,13 +9,32 @@ const item = (id, name, about, o) => ({ id, name, about, ...o });
 /** Names of the skies in sky/index.js. */
 const SKIES = { morning: 'Morning', sunrise: 'Sunrise', golden: 'Golden hour', midday: 'Midday', hazy: 'Gulf haze', broken: 'Broken cloud', clear: 'Clear', sunset: 'Sunset' };
 /** A multiplier: 1 is the normal look. */
-const scale = (id, name, about, max = 2, min = 0) => item(id, name, about, { kind: 'range', min, max, step: 0.05, def: 1, unit: '×' });
+const scale = (id, name, about, max = 2, min = 0, more = {}) => item(id, name, about, { kind: 'range', min, max, step: 0.05, def: 1, unit: '×', ...more });
 const range = (id, name, about, min, max, step, def, unit = '', more = {}) => item(id, name, about, { kind: 'range', min, max, step, def, unit, ...more });
+/** The same as a percentage of the normal look. */
+const percent = (id, name, about, max = 2, min = 0, more = {}) => scale(id, name, about, max, min, { percent: true, ...more });
 const toggle = (id, name, about, def = true) => item(id, name, about, { kind: 'toggle', def });
 const color = (id, name, about) => item(id, name, about, { kind: 'color', def: null });
 const pick = (id, name, about, options, def) => item(id, name, about, { kind: 'select', options, def });
 
+/** The pages of the settings menu, and which sections stand on each. */
+export const TABS = [
+  { id: 'vfx', name: 'VFX', sections: ['rubble', 'blast', 'debris', 'waves'] },
+  { id: 'gas', name: 'Smoke simulation', sections: ['gas', 'gasLook', 'gasCost'] },
+  { id: 'fire', name: 'Fire and smoke', sections: ['flame', 'smoke', 'fog', 'water', 'entry', 'sea'] },
+  { id: 'place', name: 'Sky and site', sections: ['sky', 'life'] },
+  { id: 'rest', name: 'Sound and speed', sections: ['sound', 'perf'] },
+];
+
 export const SECTIONS = [
+  { id: 'rubble', name: 'Rocks and rubble', about: 'Broken concrete and rock thrown out of the pad by the exhaust at liftoff. Each piece is moved by the gas, the air and its own weight.', items: [
+    toggle('on', 'Show rocks and rubble', 'Throw rocks and concrete out of the pad.'),
+    percent('range', 'Range', 'How far pieces are thrown: the speed of the gas that drives them. Heavy pieces need more.', 2, 0.2),
+    percent('size', 'Rubble size', 'Drawn size of every piece. Its flight stays the same.', 4, 0.2),
+    percent('amount', 'Rubble amount', 'Number of slabs and rocks.', 4),
+    percent('small', 'Small rubble amount', 'Number of smaller pieces: gravel and chips.', 4),
+    percent('dust', 'Dust', 'Dust the pieces trail and kick up where they land.', 1),
+  ] },
   { id: 'flame', name: 'Flames', about: 'Engine exhaust of booster and ship, and the light it throws.', items: [
     toggle('on', 'Show flames', 'Draw the exhaust and its light.'),
     pick('fuel', 'Fuel', 'Changes colour, soot and shock pattern together. Starship burns methane.', [['methalox', 'Methane'], ['kerolox', 'Kerosene'], ['hydrolox', 'Hydrogen']], null),
@@ -45,9 +64,9 @@ export const SECTIONS = [
     scale('mist', 'Mist behind them', 'White fog that flashes up in the low pressure behind each wave.', 4),
     scale('start', 'Ignition thumps', 'The first strong waves as the engines light.', 4),
     scale('spacing', 'Distance between them', 'Normal is about 20 m from crest to crest.', 4, 0.4),
-    scale('speed', 'Speed', 'Normal is the speed of sound, 350 m a second. Slow them down to watch them.', 2, 0.05),
+    scale('speed', 'Speed', 'How fast they leave the engines. Normal is 525 m a second, the speed of sound in hot steam; in cool air it would be 350. Slow them down to watch them.', 2, 0.05),
   ] },
-  { id: 'smoke', name: 'Launch smoke', about: 'Steam and dust thrown out by the engines at liftoff and at the catch.', items: [
+  { id: 'smoke', name: 'Launch smoke', about: 'Steam and dust thrown out by the engines at liftoff and at the catch. Apart from the first switch, these shape the earlier smoke: they count when the smoke simulation is off.', items: [
     toggle('on', 'Show smoke', 'Draw the ground cloud.'),
     scale('radius', 'Spread', 'How far out the cloud reaches. Normal is about 320 m, as the FAA reported.', 2, 0.2),
     scale('height', 'Height', 'How high the walls of smoke stand.', 2.5, 0.2),
@@ -59,6 +78,40 @@ export const SECTIONS = [
     scale('drift', 'Wind drift', 'How far the wind carries it.', 5),
     scale('shade', 'Shading', 'Darkness of the side away from the sun.', 3),
     scale('shadow', 'Shadow on the ground', 'Shadow the cloud lays on things behind it.', 1.6),
+  ] },
+  { id: 'gas', name: 'How the gas behaves', about: 'Launch smoke worked out as real gas: thrust, heat and water go in, and it flows round the ground and the buildings. Turn it off for the earlier smoke, which is drawn from a formula and is set under Fire and smoke. 100% is the physical figure, or the best estimate where none is published. Each change works the cloud out again from the start.', items: [
+    toggle('on', 'Use the smoke simulation', 'On: simulated gas. Off: the earlier smoke.'),
+    percent('spread', 'Spread', 'Room the new gas takes up. More pushes the cloud wider and fills it out.', 2, 0.3, { slow: true }),
+    percent('energy', 'Energy', 'Push of the exhaust: how hard it drives the smoke outward.', 2, 0.2, { slow: true }),
+    percent('react', 'Reactivity', 'How fiercely left-over fuel burns in the air. More is hotter, and swells and rises faster.', 3, 0, { slow: true }),
+    percent('rise', 'Lift', 'How strongly hot gas rises through the cooler air.', 2, 0, { slow: true }),
+    percent('cooling', 'Cooling', 'How fast the heat goes into the air. Slower leaves it clear and rising for longer.', 3, 0.2, { slow: true }),
+    percent('swirl', 'Swirl', 'Rolling and curling of the eddies.', 2.5, 0, { slow: true }),
+    percent('steam', 'Steam', 'Water boiled off by the exhaust.', 2.5, 0.1, { slow: true }),
+    percent('dust', 'Dust', 'Sand and dirt the blast lifts off the ground.', 3, 0, { slow: true }),
+    percent('weight', 'Weight of drops and dust', 'How much they drag the cloud down as it cools.', 4, 0, { slow: true }),
+    percent('life', 'Lasting time', 'How long the droplets take to dry.', 3, 0.2, { slow: true }),
+    range('wind', 'Wind speed', 'At 10 m above the ground; stronger higher up.', 0, 15, 0.5, 2, 'm/s', { slow: true }),
+    range('windDir', 'Wind direction', 'Which way it blows, all the way round.', 0, 355, 5, 330, '°', { slow: true }),
+  ] },
+  { id: 'gasLook', name: 'How it looks', about: 'How the simulated smoke is drawn. These change at once and do not work the cloud out again.', items: [
+    percent('density', 'Density', 'How solid the smoke is.', 3, 0.05),
+    percent('clear', 'Transparency', 'How much thin smoke fades to clear air. Less shows every wisp; more leaves only the thick parts.', 3, 0.25),
+    percent('puff', 'Particle size', 'Size of the puffs and folds.', 3, 0.35),
+    percent('fold', 'Fold depth', 'How deeply the surface is folded.', 2.5, 0),
+    percent('fine', 'Fine detail', 'The smallest wisps and crumbs.', 3, 0),
+    percent('soft', 'Soft edges', 'Crisp edges at low values, misty ones at high values.', 5, 0.3),
+    percent('dirt', 'Dust colour', 'How brown the dust makes it.', 2.5),
+    percent('shade', 'Shading', 'Darkness of the side away from the sun.', 3),
+    percent('hollow', 'Depth in the hollows', 'How dark it gets between the billows.', 1.5),
+    percent('shadow', 'Shadow on the ground', 'Shadow the cloud lays on things behind it.', 1.6),
+    percent('glow', 'Burning gas', 'Brightness of the fire inside the smoke.', 3),
+  ] },
+  { id: 'gasCost', name: 'Resources', about: 'What the simulation takes from the graphics card. If the picture slows down, lower the grid first.', items: [
+    pick('grid', 'Grid', 'Number of cells the air is cut into. Finer shows smaller eddies and costs more.', [['auto', 'As the picture quality'], ['low', 'Coarse: 130,000 cells'], ['medium', 'Medium: 370,000 cells'], ['high', 'Fine: 790,000 cells'], ['ultra', 'Finest: 2,360,000 cells']], 'auto'),
+    range('rate', 'Steps a second', 'How often the gas is worked out while it is fast. It is half as often after 22 s, and a quarter after 70 s.', 8, 40, 1, 20, '', { slow: true }),
+    range('rounds', 'Flow accuracy', 'Rounds spent on the pressure in each step. Fewer is faster, and the gas squeezes a little.', 2, 40, 1, 8, '', { slow: true }),
+    range('keep', 'Rewind points', 'Moments kept so that going back is quick. Each takes 25 MB at the fine grid.', 0, 12, 1, 5, '', { slow: true }),
   ] },
   { id: 'fog', name: 'Cold fog', about: 'White vapour from the cold tanks before launch.', items: [
     toggle('on', 'Show fog', 'Draw the cold vapour.'),
@@ -86,14 +139,14 @@ export const SECTIONS = [
     range('stop', 'Stops', 'Time after liftoff.', 2, 40, 1, 22, 's'),
     toggle('atCatch', 'Water at the catch', 'Run it again when the booster comes back.'),
   ] },
-  { id: 'debris', name: 'Debris and ice', about: 'Rocks and broken concrete thrown out by the exhaust, and ice shaken off the tanks.', items: [
-    toggle('on', 'Show debris and ice', 'Draw flying pieces.'),
-    scale('grit', 'Rock amount', 'Number of slabs, rocks and gravel. 0 leaves them out.', 4),
-    scale('gritSize', 'Rock size', 'Drawn size of each piece. Its flight stays the same.', 4, 0.2),
-    scale('throw', 'Blast force', 'Speed of the gas that throws them. Heavier pieces need more.', 2, 0.2),
-    scale('dust', 'Dust from rocks', 'Dust they trail and kick up where they land.', 1),
-    scale('ice', 'Ice amount', 'Number of falling flakes.', 4),
-    scale('iceSize', 'Ice size', 'Size of each flake.', 4, 0.2),
+  { id: 'blast', name: 'Blast on the site', about: 'What the exhaust does to light masts, fences and loose gear round the pad, worked out from their weight and stiffness. The camera never shakes.', items: [
+    toggle('on', 'Move things on the site', 'Let the exhaust sway, bend and tip things over.'),
+    percent('force', 'Blast force', 'Speed of the gas that reaches them. The push grows with its square.', 1.5, 0.2),
+  ] },
+  { id: 'debris', name: 'Falling ice', about: 'Ice shaken off the cold tanks at liftoff.', items: [
+    toggle('on', 'Show falling ice', 'Draw flakes coming off the tanks.'),
+    percent('ice', 'Ice amount', 'Number of falling flakes.', 4),
+    percent('iceSize', 'Ice size', 'Size of each flake.', 4, 0.2),
   ] },
   { id: 'entry', name: 'Re-entry glow', about: 'Hot gas round the ship as it comes back.', items: [
     toggle('on', 'Show the glow', 'Draw the plasma.'),
@@ -122,7 +175,7 @@ export const SECTIONS = [
     range('exposure', 'Exposure', 'Brightness of the whole picture.', 0.3, 3, 0.05, 1, '×'),
     range('bloom', 'Glow round bright things', 'Soft light spilling from flames and sun.', 0, 1.2, 0.02, 0.2),
     scale('glare', 'Sun glare', 'Lens flare and veil when the sun is in view.', 3),
-    scale('shake', 'Camera shake', 'Rumble at liftoff, re-entry and catch.', 4),
+    range('shake', 'Camera shake', 'Shakes the picture at liftoff, re-entry and catch. Normally off.', 0, 4, 0.05, 0, '×'),
   ] },
   { id: 'life', name: 'Site and ground', about: 'People, vehicles, birds and the land round the pads.', items: [
     toggle('clear', 'Clear the site', 'Launch-day look: no workers, vehicles or loose equipment.', false),

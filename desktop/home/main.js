@@ -1,8 +1,9 @@
 /* The start screen: choose a ship, read about it, choose a mission, settings.
- * Views follow the address: #home #ships #ship/<id> #missions #settings. */
+ * Views follow the address: #home #ships #ship/<id> #missions #settings #smoke. */
 import { SHIPS, GROUPS, shipById, engineCount } from '../../viewer/ships/catalogue.js';
 import { createStudio } from '../../viewer/ships/studio.js';
 import { LEVELS, DEFAULT_LEVEL, STORAGE_KEY } from '../../viewer/quality.js';
+import { SECTIONS, TABS, TUNE, setTune, resetTune, isChanged, loadSaved, saveNow } from '../../viewer/fx/tuning.js';
 import { playFor, PLACE } from './play.js';
 import * as pictures from './pictures.js';
 
@@ -197,6 +198,7 @@ function settings() {
   return h('section.narrow', {}, h('h2', {}, 'Settings'),
     h('fieldset', {}, h('legend', {}, 'Picture quality'), radios.map((r, i) => h('label', {}, r, LEVELS[i].name))), about,
     h('label.field', {}, 'Sky', sky),
+    h('button.more', { id: 'toSmoke', onclick: () => go('smoke') }, 'Smoke simulation', h('span', {}, 'Spread, density, particle size, energy, cost')),
     full,
     check('starship.fps', '1', 'Show the frame rate', 'F3 switches it during a scene.'),
     h('h3', {}, 'Keys'),
@@ -204,12 +206,51 @@ function settings() {
     h('p.small', {}, 'This is a fan project. It is not made or approved by SpaceX.'));
 }
 
+/** The smoke simulation's own page: the same settings as under F6 in a scene, kept
+ *  in the same place. */
+function smoke() {
+  const keep = () => saveNow(localStorage);
+  loadSaved(localStorage);
+  const shows = [];
+  const refresh = () => shows.forEach((f) => f());
+  const row = (s, i) => {
+    const path = `${s.id}.${i.id}`;
+    const id = `set-${s.id}-${i.id}`;
+    const set = (v) => { setTune(path, v); keep(); refresh(); };
+    const now = () => TUNE[s.id][i.id];
+    const name = h('span', {}, h('b', {}, i.name), i.about);
+    if (i.kind === 'toggle') {
+      const box = h('input', { type: 'checkbox', name: path, onchange: () => set(box.checked) });
+      shows.push(() => { box.checked = now(); });
+      return h('label.switch', {}, box, name);
+    }
+    if (i.kind === 'select') {
+      const list = h('select', { id, name: path, onchange: () => set(list.value) }, i.options.map(([v, t]) => h('option', { value: v }, t)));
+      shows.push(() => { list.value = now(); });
+      return h('label.slide', { htmlFor: id }, name, list);
+    }
+    const k = i.percent ? 100 : 1;
+    const limits = { min: i.min * k, max: i.max * k, step: i.step * k };
+    const slide = h('input', { type: 'range', id, name: path, ...limits, oninput: () => set(Number(slide.value) / k) });
+    const box = h('input', { type: 'number', 'aria-label': i.name, ...limits, onchange: () => { if (box.value !== '') set(Number(box.value) / k); else refresh(); } });
+    const el = h('div.slide', {}, h('label', { htmlFor: id }, name), h('div', {}, slide, box, h('i', {}, i.percent ? '%' : i.unit)));
+    shows.push(() => { slide.value = box.value = Number((now() * k).toFixed(3)); el.classList.toggle('changed', isChanged(path)); });
+    return el;
+  };
+  const parts = TABS.find((x) => x.id === 'gas').sections.map((id) => SECTIONS.find((s) => s.id === id));
+  const page = h('section.narrow.smoke', {}, h('h2', {}, 'Smoke simulation'),
+    parts.map((s) => [h('h3', {}, s.name), h('p.about', {}, s.about), s.items.map((i) => row(s, i))]).flat(2),
+    h('button.reset', { id: 'smokeReset', onclick: () => { parts.forEach((s) => resetTune(s.id)); keep(); refresh(); } }, 'Back to normal'));
+  refresh();
+  return page;
+}
+
 /* ------------------------------------------------------------ navigation */
-const TITLES = { ships: 'Load ship', missions: 'Load mission', settings: 'Settings' };
+const TITLES = { ships: 'Load ship', missions: 'Load mission', settings: 'Settings', smoke: 'Smoke simulation' };
 const go = (to, replace) => { if (replace) location.replace(`#${to}`); else location.hash = to; };
 function render() {
   const [view, id] = location.hash.slice(1).split('/');
-  const page = view === 'ship' ? shipPage(id) : { ships, missions, settings }[view]?.() || home();
+  const page = view === 'ship' ? shipPage(id) : { ships, missions, settings, smoke }[view]?.() || home();
   const atHome = page.classList.contains('home');
   document.body.dataset.view = page.classList[0];
   stage.hidden = !atHome && view !== 'ship';
@@ -221,7 +262,7 @@ function render() {
   app.scrollTop = 0;
   (page.querySelector('.primary, .paper') || page.querySelector('button'))?.focus({ preventScroll: true });
 }
-const back = () => go(location.hash.startsWith('#ship/') ? 'ships' : 'home');
+const back = () => go(location.hash.startsWith('#ship/') ? 'ships' : location.hash === '#smoke' ? 'settings' : 'home');
 $('back').onclick = back;
 addEventListener('hashchange', render);
 addEventListener('keydown', (e) => {

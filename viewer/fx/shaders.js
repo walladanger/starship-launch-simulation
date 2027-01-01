@@ -3,6 +3,7 @@
  * so the two can never drift apart. */
 
 import { MIST_GLSL } from './mist.js';
+import { GRID_GLSL } from './gasShaders.js';
 import { TRENCH_GLSL } from '../trench.js';
 
 export const NOISE_FRAG = /* glsl */ `
@@ -63,9 +64,54 @@ float wave(float r, vec3 n) {
   float burst = smoothstep(0.25, 0.60, hash(floor(id / uWaveB.y * 2.6) + 13.0)) * step(0.30, h);
   if (burst == 0.0 && tau > 1.1) return 0.0;
   float patchy = smoothstep(-0.5, 0.9, sin(dot(n, vec3(3.1, 4.3, 2.7)) + h * 40.0) + 0.6 * sin(dot(n, vec3(-6.3, 5.1, 7.7)) + g * 40.0));
-  float p = nwave((k - id - 0.58 * g) / 0.42) * (0.25 + 0.95 * h * h) * patchy * burst;
+  float p = nwave((k - id - 0.70 * g) / 0.30) * (0.25 + 0.95 * h * h) * patchy * burst;
   if (tau < 1.1) for (int i = 0; i < 3; i++) p += uWave.w * 1.5 * nwave((tau - float(i) * 0.45) * 13.0);
   return p * level / (1.0 + r / 170.0);
+}
+`;
+
+/* The simulated smoke (gas.js) in place of the formula below: how much there is
+ * comes from the grid, and the folds too small for it from a pattern that the gas
+ * has carried along. */
+const GAS_GLSL = /* glsl */ `
+uniform sampler2D tGas, tGasA, tGasB, tGasRoom, tGasShade;
+uniform vec4 uGN, uGFew, uGHalf;
+uniform vec3 uGLo, uGSpan;
+uniform vec4 uGLay[2], uGW, uGLook, uGTint;
+vec4 gasHere; // smoke, dust share, degrees, fuel at the place last looked at
+${GRID_GLSL}
+// thin gas lies far from the surface, thick gas far inside it
+float gasShape(float s) { return clamp(0.62 * log2(max(s, 1e-4) / (0.20 * uGLook.w)), -1.6, 2.6); }
+`;
+const GAS_DENSITY_GLSL = /* glsl */ `
+float gasFold(vec3 q, bool fine) {
+  float n = texture(uNoise, q / 230.0).r * 0.60 + texture(uNoise, q / 97.0 + 0.37).r * 0.28;
+  if (fine) n += ((texture(uNoise, q / 41.0 + 0.71).g - 0.447) * 0.19 + (texture(uNoise, q / 15.0).g - 0.45) * 0.10) * uGLook.y;
+  return n + 0.085;
+}
+float gasDensity(vec3 p, bool fine, float sh) {
+  if (sh <= -1.55 || p.y < 0.0 || uCloud.z <= 0.001) return 0.0;
+  float squeeze = 0.0;
+  if (fine) gSqueeze = 0.0;
+  if (fine && uWave.x > 0.001) {
+    vec3 v = p - uWaveC;
+    float r = length(v);
+    if (r < 320.0) {
+      v /= max(r, 1.0);
+      squeeze = uWave.x * wave(r + 3.5 * (sin(p.y * 0.11 + p.x * 0.047) + sin(p.z * 0.13 - p.y * 0.071)), v);
+      sh += 0.09 * squeeze;
+      gSqueeze = squeeze * uWaveB.w;
+    }
+  }
+  vec3 g = (p - uGLo) / uGSpan;
+  float n = 0.0;
+  if (uGW.x > 0.004) n += uGW.x * (gasFold((p + gridAt(tGasA, uGN, g).xyz) / (uGLay[0].w * uGTint.w) + uGLay[0].xyz, fine) - 0.515);
+  if (uGW.y > 0.004) n += uGW.y * (gasFold((p + gridAt(tGasB, uGN, g).xyz) / (uGLay[1].w * uGTint.w) + uGLay[1].xyz, fine) - 0.515);
+  n /= length(uGW.xy);
+  float d = sh + n * mix(9.6, 6.8, smoothstep(12.0, 26.0, uGW.z)) * uTuneA.z; // rougher while it is driven hard
+  float thick = smoothstep(0.0, 0.5, gasHere.r);
+  d = smoothstep(0.0, mix(1.3, 0.22, thick) * uGLook.z, d) * mix(0.30, 1.0, thick) * uCloud.z * uGLook.x;
+  return d * clamp(1.0 + 0.30 * squeeze, 0.5, 1.8);
 }
 `;
 
@@ -90,8 +136,24 @@ float sat(float x) { return clamp(x, 0.0, 1.0); }
 uniform float uSplash; // 0: the trench takes all the exhaust, 1: it spreads over the pad
 uniform vec4 uBlast;    // fire spreading at the pad: strength, radius, x, z
 uniform float uWallDir; // ground angle of the two smoke walls
+#ifdef GAS
+${GAS_GLSL}
+#endif
 float wayOff; // how far p is from anything the cloud can reach, in the march's units
-#ifdef FAST
+#if defined(GAS)
+float cloudShape(vec3 p, out float rr) {
+  rr = 0.5;
+  vec3 g = (p - uGLo) / uGSpan;
+  if (any(lessThan(g, vec3(0.0))) || any(greaterThan(g, vec3(1.0)))) return -10.2;
+  gasHere = gridAt(tGas, uGN, g);
+  if (gasHere.r > 0.006) { rr = gasHere.g; return gasShape(gasHere.r); }
+  // clear air: as far as the nearest coarse cell with smoke in it allows
+  ivec3 c = ivec3(g * uGFew.xyz); int w = int(uGFew.w);
+  float n = texelFetch(tGasRoom, ivec2(c.x + (c.y % w) * int(uGFew.x), c.z + (c.y / w) * int(uGFew.z)), 0).r;
+  vec3 h = uGSpan / uGFew.xyz;
+  return -10.0 - max((n - 1.0) * min(h.x, h.y), 0.35 * uGSpan.x / uGN.x) / 16.0;
+}
+#elif defined(FAST)
 // looked up on the grid smokeVolume.js fills: outline, wayOff, rr
 uniform sampler3D uVol;
 uniform vec3 uVLo, uVSpan;
@@ -155,6 +217,9 @@ float cloudShape(vec3 p, out float rr) {
 
 // 0..1 share of dirt: thick at the skirt, dragged up in streaks, clean on top
 float cloudDirt(vec3 p, float rr) {
+#ifdef GAS
+  return sat(rr * uGTint.x);
+#endif
   vec2 q = (p.xz - uCloudC.xy - uCloudC.zw * sat(p.y / 60.0)) * 300.0 / uCloud.x;
   float n = texture(uNoise, vec3(q.x / 190.0, p.y * 130.0 / uCloud.y / 170.0 - uTime * 0.006, q.y / 190.0) + 0.17).b;
   float m = smoothstep(0.38, 0.66, n);
@@ -212,8 +277,14 @@ float fireTongue(vec3 p) {
 
 ${WAVE_GLSL}
 float gSqueeze = 0.0; // how hard a wave squeezes the smoke last looked at
+#ifdef GAS
+${GAS_DENSITY_GLSL}
+#endif
 // 0..1 density. fine=false drops detail for the light march.
 float cloudDensity(vec3 p, bool fine, float sh, float rr) {
+#ifdef GAS
+  return gasDensity(p, fine, sh);
+#endif
   if (sh <= -0.35 || p.y < 0.0 || uCloud.z <= 0.001) return 0.0;
   // a passing pressure wave shoves the smoke outward and squeezes it, then lets
   // it spring back; the smoke in turn wrinkles the wave
@@ -558,7 +629,14 @@ vec2 boxHit(vec3 o, vec3 inv, vec3 lo, vec3 hi) {
 
 // off: 0..1, a different start per pixel, so the few samples never line up
 // into visible bands across the shaded side
+#ifdef GAS
+float gasSky; // smoke straight above
+#endif
 float sunThrough(vec3 p, float off) {
+#ifdef GAS
+  vec3 g0 = (p - uGLo) / uGSpan;
+  return all(greaterThan(g0, vec3(0.0))) && all(lessThan(g0, vec3(1.0))) ? gridAt(tGasShade, uGHalf, g0).r * uCloud.z * uGLook.x : 0.0;
+#endif
   float tau = 0.0, st = 5.0, d = 5.0 * off + 0.5, rr;
   for (int i = 0; i < 6; i++) {
     tau += cloudDensity(p + uSun * d, false, rr) * st;
@@ -574,7 +652,15 @@ float mistSun(vec3 p, float off) {
 }
 
 // the same, with everything past the first three steps read from the grid
-#ifdef FAST
+#if defined(GAS)
+float sunQuick(vec3 p, float off) {
+  float rr, tau = cloudDensity(p + uSun * (5.0 * off + 0.5), false, rr) * 5.0;
+  tau += cloudDensity(p + uSun * (5.0 + 8.75 * off), false, rr) * 8.75;
+  vec2 far2 = gridAt(tGasShade, uGHalf, (p + uSun * 13.75 - uGLo) / uGSpan).rg;
+  gasSky = gridAt(tGasShade, uGHalf, (p + vec3(0.0, 3.0, 0.0) - uGLo) / uGSpan).g;
+  return tau + far2.r * uCloud.z * uGLook.x;
+}
+#elif defined(FAST)
 uniform sampler3D uShade;
 float sunQuick(vec3 p, float off) {
   float rr, tau = cloudDensity(p + uSun * (5.0 * off + 0.5), false, rr) * 5.0;
@@ -614,7 +700,9 @@ void main() {
   vec3 cc = vec3(uCloudC.x, 0.0, uCloudC.y);
   vec3 bLo = cc + vec3(min(uCloudC.z, 0.0) - R, 0.0, min(uCloudC.w, 0.0) - R);
   vec3 bHi = cc + vec3(max(uCloudC.z, 0.0) + R, uCloud.y * 3.2 + 25.0, max(uCloudC.w, 0.0) + R);
-#ifdef FAST
+#if defined(GAS)
+  bLo = uGLo; bHi = uGLo + uGSpan;
+#elif defined(FAST)
   bLo = uVLo; bHi = uVLo + uVSpan;
 #endif
   vec2 C = uCloud.z > 0.001 // down into the trench while fire runs through it
@@ -749,6 +837,9 @@ void main() {
     if (held) { src += srcHeld; sig += sigHeld; }
     else if (inC) {
       dens = cloudDensity(p, true, sh, rr);
+#ifdef GAS
+      vec4 gas = sh > -10.0 ? gasHere : vec4(0.0);
+#endif
       if (dens > 0.003 && gap > 0.0 && sig < 1e-4) {
         // stepped in from clear air: back up to the true surface, otherwise
         // the step size shows as contour rings on the smoke
@@ -781,6 +872,9 @@ void main() {
         float sun = exp(-tau) * (0.35 + 0.30 * phase) + exp(-tau * 0.25) * 0.20 + exp(-tau * 0.06) * 0.05;
         float powder = 1.0 - 0.45 * exp(-dens * 5.0);
         vec3 amb = mix(uGndCol, uSkyCol, 0.35 + 0.65 * hgt) * (0.42 + 0.58 * exp(-tau * 0.10));
+#ifdef GAS
+        amb *= mix(1.0, 0.25 + 0.90 * exp(-gasSky * 0.035), uGTint.z); // less sky reaches the hollows
+#endif
         vec3 lit = uSunCol * sun * powder + amb;
         lit += uGlow * (jetLight(0, p) + jetLight(1, p));
         lit = mix(lit, uFog, smoothstep(uFogR.x, uFogR.y, t) * 0.8);
@@ -796,6 +890,16 @@ void main() {
         src += mix(mix(uEdge, uAfter, sat(heat * 1.5)), uCore, sat(heat * 1.3 - 0.62)) * f * 0.34 * uTuneD.x;
         sig += f * 0.07;
       }
+#ifdef GAS
+      // left-over fuel burning as it mixes with air
+      float burn = gas.a * smoothstep(320.0, 800.0, gas.b) * uGTint.y;
+      if (burn > 0.01) {
+        float fl = texture(uNoise, vec3(p.xz / 29.0, p.y / 23.0 - uTime * 0.8)).b;
+        burn *= smoothstep(0.30, 0.62, fl);
+        src += mix(uEdge, uAfter, sat(gas.b / 900.0)) * burn * 0.30 * uTuneD.x;
+        sig += burn * 0.05;
+      }
+#endif
       srcHeld = src - em; sigHeld = sig - sigFlame;
     }
     if (mist) {

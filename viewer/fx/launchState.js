@@ -82,6 +82,8 @@ export function setHop(plan) {
   T_CATCH_BURN = plan ? plan.lands : 384;
   launchFlow = catchFlow = null;
 }
+/** That plan, or null with a booster underneath. */
+export const hopPlan = () => hop;
 /** Where the cloud stands: [x, z]. */
 export const cloudSpot = (t) => (!hop ? [0, 0] : t >= T_CATCH_BURN ? hop.to : hop.from);
 function dustAt(t) {
@@ -139,7 +141,10 @@ export function cloudAt(t) {
  *  pictures a second showing them. y: height they come from, just above the pad.
  *  from: when the engines started. power: 0 once the rocket has left the pad, and
  *  for the catch. */
-export const WAVE = { speed: 350, spacing: 20 }; // m/s and m between crests, estimated from Falcon 9 photos
+/* They show only inside the cloud, which is mostly hot steam: sound runs at about
+ * 525 m/s in steam at 180 C, against 350 in the air outside.  The temperature is
+ * an estimate.  spacing: metres between crests, estimated from Falcon 9 photos. */
+export const WAVE = { speed: 525, spacing: 20 };
 export function wavesAt(t, alt, thr, share) {
   return {
     y: 12,

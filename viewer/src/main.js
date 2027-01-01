@@ -35,6 +35,8 @@ import { seaOn } from '../ocean/coast.js';
 import { boosterAt, FLIGHT, landing, setLanding, shipAt, showTimeOf } from '../flight.js';
 import { buildLife } from '../life/index.js';
 import { updateYard, yardLife } from '../yard/index.js';
+import { asBuilt } from '../standing.js';
+import { BERM } from '../padworks.js';
 import { createFollow } from '../life/follow.js';
 import { createTouch } from '../input/touch.js';
 
@@ -531,6 +533,7 @@ function init() {
       body: SHIP.body,
       scale: Q.smoke, // share of screen resolution: 1 = sharpest
       steps: Q.smokeSteps,
+      gasLevel: Q.gas,
       propellant: P.get('prop') || 'methalox', // methalox | kerolox | hydrolox
       rocks: P.get('debris') !== '0', // ?debris=0 leaves out the thrown rocks
     });
@@ -541,7 +544,7 @@ function init() {
 
   // launch-cycle animation: deterministic seek(t), webcast HUD, auto camera
   if (P.get('anim') === '1') {
-    // camera shake: pad-view rumble at liftoff and at the catch — pure
+    // camera shake, off unless asked for in the effects menu: rumble at liftoff and at the catch — pure
     // deterministic sines of t, so recorded frames stay reproducible.
     // ?shakerate=0.35 for 24 pictures a second: at full speed (up to 12 a second)
     // they would catch it at opposite ends each time, which looks like flicker
@@ -605,6 +608,7 @@ function init() {
       atOnce: P.get('launch') === '1', // a still picture
       ground: groundY,
       boxes: walkBoxes.map(({ min, max }) => [min.x, min.y, min.z, max.x, max.y, max.z]),
+      berm: BERM,
       climb: (t) => rise[Math.min(Math.max(Math.round((t + 5) * 10), 0), 499)],
     });
     if (P.get('launch') === '1') {
@@ -864,13 +868,13 @@ function init() {
         hot = T.length ? [T[0], Math.min(T[0] + 25, T[T.length - 1])] : [];
       }
       const down = showTimeOf(FLIGHT.touchdown);
-      return { flame: [-3.5, 22], waves: [-3.5, 12], sound: [-10, 30], smoke: [-4, 40], fog: [TUNE.fog.start, -4], water: [TUNE.water.start - 0.5, 6], debris: [-3.2, 16],
+      return { flame: [-3.5, 22], waves: [-3.5, 12], sound: [-10, 30], smoke: [-4, 40], gas: [-4, 40], gasLook: [-4, 40], fog: [TUNE.fog.start, -4], water: [TUNE.water.start - 0.5, 6], debris: [-3.2, 16], rubble: [-3.2, 16], blast: [-3.2, 16],
         entry: hot.length ? hot : null, sea: landing === 'barge' ? [down - 12, down + 4] : null, sky: [-3, 14] };
     };
     if (ANIM) window.BRAIN.sound = SOUND = createSound(ANIM.api);
     EFFECTS = createEffectsPanel({
       anim: ANIM && ANIM.api,
-      only: ANIM ? ['flame', 'waves', 'smoke', 'fog', 'water', 'debris', 'entry', 'sea', 'sky', 'life', 'sound', 'perf'] : ['sky', 'life', 'perf'],
+      only: ANIM ? ['rubble', 'blast', 'flame', 'waves', 'gas', 'gasLook', 'gasCost', 'smoke', 'fog', 'water', 'debris', 'entry', 'sea', 'sky', 'life', 'sound', 'perf'] : ['sky', 'life', 'perf'],
       moments,
       auto: (path) => {
         const id = path.split('.')[1];
@@ -961,6 +965,7 @@ function bakeInstanced(im) {
 }
 
 async function exportGLB(root) {
+  asBuilt(root);
   const instances = [];
   const unseen = [];
   root.traverse((o) => {
@@ -1082,7 +1087,7 @@ function qualityNow() {
 function setQuality(id) {
   quality = levelOf(id).id;
   Q = qualityNow();
-  if (FX) FX.setQuality({ scale: Q.smoke, steps: Q.smokeSteps, adapts: Q.adapts });
+  if (FX) FX.setQuality({ scale: Q.smoke, steps: Q.smokeSteps, adapts: Q.adapts, gas: Q.gas });
   for (const v of skyViews) {
     v.scenePass.setSamples(Q.edges);
     v.clouds.setQuality(cloudQuality(v.inset));
@@ -1202,7 +1207,7 @@ function loop(now) {
     ANIM.api.resettle();
   }
   if (FX) FX.pass.live = !SHOT;
-  if (FX && !SHOT) FX.pass.pace(dt);
+  if (FX && !SHOT) { FX.pass.pace(dt); FX.catchUp(); }
   stepWalk(Math.min(dt, 0.1));
   if (!SHOT) lifeClock += Math.min(dt, 0.25);
   if (!SHOT || dirty) render();

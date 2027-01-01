@@ -25,7 +25,7 @@ Open `starship-viewer.html` in Chrome (double-click works — it runs from
 | **WALK** button (or `V`) | first-person walkthrough, WASD + mouse look, Shift sprint, F fly |
 | `?anim=1&autoplay=1&free=1` | the launch animation, live, with a free camera that tracks the vehicle |
 | corner icons in the launch | restart, event skip, play, speed · film camera, orbit, fly · small picture, side by side, swap · hide graphics; hover for names and keys. Click the bottom bar to scrub |
-| `F6`, or the flame icon | effects menu: tune flames, shockwaves, smoke, fog, water, sound, sky and site life while it runs |
+| `F6`, or the flame icon | settings menu: a VFX page (rocks and rubble, ice, blast, shockwaves), fire and smoke, sky and site, sound and speed, all changed while it runs |
 | `M`, or the speaker icon | sound on or off |
 | `V` while walking | exit walkthrough |
 | `B` / **BIRDS & DRONES** | follow the next bird or drone, `Esc` leaves |
@@ -188,6 +188,8 @@ scene, so they glow, cast shadows and hide the tower correctly.
 | `mist.js` | cold fog, its pull down the rocket, and the fine spray of the deluge |
 | `debrisPhysics.js` | slabs, rocks and gravel thrown out by the exhaust: pushed by the gas, slowed by air, bouncing and rolling on the ground and off buildings; worked out once in fixed steps and stored |
 | `debris.js` | draws them, their dust, and the falling ice |
+| `blastPhysics.js` | what the exhaust does to the site: floodlight masts bend and sway, fence posts lean and give, loose gear slides, tips and rolls; each from its own size, weight and stiffness, worked out once and stored. Drawn by `viewer/standing.js`, which also lists where everything stands |
+| `gas.js`, `gasPhysics.js`, `gasShaders.js` | the smoke and gas simulation, see below |
 | `bake.js` | voxel export for Blender |
 
 URL options: `&fxq=0.6` effect resolution (1 = sharpest, lower = faster) ·
@@ -238,6 +240,44 @@ the hull and flaps: a hot layer on the heat shield, then torn sheets leaving
 every edge. It follows `ship.heat` from the flight data. A first version, tuned
 by eye; it does not bake to Blender yet.
 
+### Smoke and gas simulation (`viewer/fx/gas.js`)
+
+The launch smoke is simulated gas. The air round the pad is cut into cells, and the
+graphics card works out for each of them, 20 times a second, how the gas moves:
+it is carried by its own flow, pushed by the engines, lifted by heat, weighed down by
+drops and dust, turned by eddies, and kept from squeezing together by pressure. It flows
+round the ground, tanks and buildings, and through the towers, which slow it.
+Steam above the boiling point is clear, so the gap at the flame diverter comes by itself.
+
+The cells are 2 to 3 m wide at first; the box grows with the cloud, to more than 10 m
+a cell. Smaller folds come from a pattern that the gas carries along with it.
+
+| from published figures | estimated |
+|---|---|
+| thrust of the ship on the pad and its exhaust speed (3,210 m/s), and from them about 23 t of exhaust a second | its temperature once mixed with air (about 950 degrees), and how much speed the trench takes |
+| how a free jet slows with distance, and how hot gas rises | dust lifted, water boiled off, how fast drops dry and heat is lost |
+| trench outline, ground heights and buildings | wind of 2 m/s, left-over fuel |
+
+Every ship blows with its own thrust, the same figure the flying uses (74 MN for V3, V2
+and V1; V3's page gives 80.8 MN). One without a booster stands on a plain pad: no
+trench, no water, more dust.
+
+**Settings**: "Smoke simulation" in the start screen's Settings, or its own page under
+`F6`. Switch it off for the earlier smoke, which is drawn from a formula and unchanged.
+*How the gas behaves*: spread, energy, reactivity, lift, cooling, swirl, steam, dust,
+weight, lasting time, wind. *How it looks*: density, transparency, particle size, folds,
+detail, edges, colour, shading, glow. *Resources*: grid (130,000 to 2.4 million cells),
+steps a second, accuracy, rewind points. Most are in percent, where 100 is the physical
+figure or the best estimate.
+
+Steps and seeds are fixed, so a moment looks the same however you reach it. A jump far
+ahead has to be worked out first: the live view catches up over a few frames, recordings
+wait for it. A few moments are kept, so going back is quick.
+
+Measured with software drawing at 640 x 360, four seconds after liftoff: the earlier
+smoke adds about 770 ms to a frame, the simulated smoke about 285 ms, and each step of the
+coarse grid 74 ms. Not measured on a graphics card yet.
+
 ## Sound (`viewer/sound/`)
 
 Everything is made in the browser from filtered noise; there are no recordings.
@@ -257,9 +297,12 @@ Recorded pictures (`?shot=1`) are silent, and so is the Blender film.
 
 ## Effects menu (`F6`, `viewer/fx/tuning.js`, `viewer/effects/`)
 
-Twelve sections that open and close: flames, shockwaves, launch smoke, cold fog,
-water, debris and ice, re-entry glow, sea landing, light and sky, site and ground,
-sound, performance.
+Five pages of sections that open and close. **Smoke simulation** has its own chapter above. **VFX**: rocks and rubble (on/off, range,
+size, amount, small pieces, dust, in percent), falling ice, blast on the launch site
+(on/off, force), shockwaves. **Fire and
+smoke**: flames, launch smoke, cold fog, water, re-entry glow, sea landing. **Sky and
+site**, and **Sound and speed**. The picture never shakes unless camera shake is turned
+up under "Light, sky and haze".
 Each setting has a slider, its value (type one if you like), a line saying what it
 does, and Reset. Most effects have an on/off switch in their heading.
 

@@ -98,6 +98,21 @@ try {
   await page.selectOption('#skyPick', 'sunset');
   assert.equal(await page.evaluate(() => localStorage.getItem('starship.sky')), 'sunset');
   await shot('settings');
+
+  // the smoke simulation has a page of its own, kept where the scenes read it
+  const kept = () => page.evaluate(() => JSON.parse(localStorage.getItem('starship.effects') || '{}'));
+  await page.click('#toSmoke');
+  await page.waitForSelector('.smoke [name="gas.spread"]');
+  await page.fill('.smoke [aria-label=Density]', '150');
+  await page.keyboard.press('Tab');
+  await page.click('label.switch:has([name="gas.on"])');
+  await page.selectOption('[name="gasCost.grid"]', 'low');
+  assert.deepEqual(await kept(), { 'gas.on': false, 'gasLook.density': 1.5, 'gasCost.grid': 'low' });
+  await shot('smoke');
+  await page.click('#smokeReset');
+  assert.deepEqual(await kept(), {});
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('#toSmoke');
   await page.click('label.switch:has([name="starship.fullscreen"])');
   await until('w.isFullScreen()', true);
   await page.click('label.switch:has([name="starship.fullscreen"])');
@@ -106,7 +121,7 @@ try {
   // the smallest window still shows everything without scrolling sideways
   await win('w.setSize(960, 540)');
   await page.waitForFunction(() => innerWidth < 1000);
-  for (const v of ['home', 'ships', 'missions', 'settings', 'ship/v3']) {
+  for (const v of ['home', 'ships', 'missions', 'settings', 'smoke', 'ship/v3']) {
     await page.evaluate((h) => { location.hash = h; }, v);
     await page.waitForTimeout(150);
     assert.ok(await page.evaluate(() => document.getElementById('app').scrollWidth <= innerWidth), v);

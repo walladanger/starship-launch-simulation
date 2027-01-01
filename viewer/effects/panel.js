@@ -1,5 +1,5 @@
-/* The effects menu (F6): every setting in fx/tuning.js, with sliders, search,
- * a moment to loop for each effect, and named sets of settings.
+/* The settings menu (F6): every setting in fx/tuning.js, on a few pages (VFX
+ * first), with sliders, search, a moment to loop for each effect, and named sets of settings.
  *
  * ctx = { anim, only, moments, auto, options, levels, quality, pickQuality, speed }
  *   only       ids of the sections that do something on this page
@@ -7,7 +7,7 @@
  *   auto(path) what a setting left at "as the sky" or "as the fuel" comes to
  */
 import {
-  SECTIONS, tuneOf, setTune, resetTune, isChanged, changedTune, loadTune, onTune, presets, savePreset, removePreset,
+  SECTIONS, TABS, tuneOf, setTune, resetTune, isChanged, changedTune, loadTune, onTune, presets, savePreset, removePreset,
 } from '../fx/tuning.js';
 import CSS_TEXT from './panel.css';
 
@@ -54,18 +54,20 @@ export function createEffectsPanel(ctx) {
     const now = () => tuneOf(path) ?? ctx.auto(path);
     let show;
     if (i.kind === 'range') {
-      const slide = h('input', { type: 'range', min: i.min, max: i.max, step: i.step });
+      const k = i.percent ? 100 : 1; // shown as a percentage, kept as a multiplier
+      const limits = { min: i.min * k, max: i.max * k, step: i.step * k };
+      const slide = h('input', { type: 'range', ...limits });
       slide.setAttribute('aria-label', i.name);
-      const box = h('input', { id, type: 'number', min: i.min, max: i.max, step: i.step });
+      const box = h('input', { id, type: 'number', ...limits });
       // slow ones rebuild something, so they wait until the slider is let go
-      slide.addEventListener('input', () => { if (i.slow) box.value = slide.value; else send(path, Number(slide.value)); });
-      if (i.slow) slide.addEventListener('change', () => setTune(path, Number(slide.value)));
+      slide.addEventListener('input', () => { if (i.slow) box.value = slide.value; else send(path, Number(slide.value) / k); });
+      if (i.slow) slide.addEventListener('change', () => setTune(path, Number(slide.value) / k));
       slide.addEventListener('pointerup', () => slide.blur()); // the keyboard flies the camera
-      box.addEventListener('change', () => { if (box.value !== '') setTune(path, Number(box.value)); show(); });
-      line.append(box, h('span.fxm-unit', { textContent: i.unit }));
+      box.addEventListener('change', () => { if (box.value !== '') setTune(path, Number(box.value) / k); show(); });
+      line.append(box, h('span.fxm-unit', { textContent: i.percent ? '%' : i.unit }));
       el.append(slide);
       show = () => {
-        const v = now();
+        const v = now() * k;
         slide.value = v;
         if (document.activeElement !== box || Number(box.value) !== v) box.value = Number(v.toFixed(3));
       };
@@ -112,7 +114,10 @@ export function createEffectsPanel(ctx) {
   }
 
   const body = h('div.fxm-body');
-  for (const s of SECTIONS.filter((x) => ctx.only.includes(x.id))) {
+  body.id = 'fxm-page';
+  body.setAttribute('role', 'tabpanel');
+  const order = TABS.flatMap((x) => x.sections);
+  for (const s of SECTIONS.filter((x) => ctx.only.includes(x.id)).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id))) {
     const count = h('span.fxm-count');
     const head = h('summary', {}, h('span', { textContent: s.name }), count);
     const items = s.items.filter((i) => i.id !== 'on').map((i) => row(s, i));
@@ -144,13 +149,48 @@ export function createEffectsPanel(ctx) {
     body.append(part.el);
   }
 
+  /* ------------------------------------------------------------- pages */
+  const tabs = TABS.filter((x) => x.sections.some((id) => ctx.only.includes(id))).map((x) => {
+    const b = h('button', { type: 'button', textContent: x.name, onclick: () => turnTo(x.id) });
+    b.setAttribute('role', 'tab');
+    b.setAttribute('aria-controls', 'fxm-page');
+    return { ...x, b };
+  });
+  const bar = h('div.fxm-tabs', {}, ...tabs.map((x) => x.b));
+  bar.setAttribute('role', 'tablist');
+  let page = tabs[0].id;
+  /** Shows one page; while searching, every page. */
+  function turnTo(id = page) {
+    if (id !== page) { find.value = ''; if (folded) parts.forEach((p, k) => { p.el.open = folded[k]; }); folded = null; }
+    page = id;
+    for (const x of tabs) {
+      x.b.setAttribute('aria-selected', x.id === id);
+      x.b.tabIndex = x.id === id ? 0 : -1;
+    }
+    const mine = tabs.find((x) => x.id === id).sections;
+    for (const p of parts) {
+      p.el.hidden = !mine.includes(p.id);
+      for (const r of p.items) r.el.hidden = false;
+    }
+    body.scrollTop = 0;
+  }
+  bar.addEventListener('keydown', (e) => {
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (!step) return;
+    const at = tabs.findIndex((x) => x.id === page);
+    const to = tabs[(at + step + tabs.length) % tabs.length];
+    turnTo(to.id);
+    to.b.focus();
+  });
+
   const find = h('input.fxm-search', { type: 'search', placeholder: 'Find a setting' });
   find.setAttribute('aria-label', 'Find a setting');
   let folded = null; // which sections were open before searching
   find.addEventListener('input', () => {
     const q = find.value.trim().toLowerCase();
+    if (!q) { parts.forEach((p, k) => { if (folded) p.el.open = folded[k]; }); folded = null; turnTo(); return; }
     folded ||= parts.map((p) => p.el.open);
-    parts.forEach((p, k) => {
+    parts.forEach((p) => {
       const all = p.text.includes(q);
       let any = false;
       for (const r of p.items) {
@@ -159,10 +199,11 @@ export function createEffectsPanel(ctx) {
         any ||= hit;
       }
       p.el.hidden = !any;
-      p.el.open = q ? any : folded[k];
+      p.el.open = any;
     });
-    if (!q) folded = null;
   });
+  parts[0].el.open = true; // the first page opens on its first subject
+  turnTo();
 
   /* ------------------------------------------------- named settings */
   const list = h('select');
@@ -212,9 +253,9 @@ export function createEffectsPanel(ctx) {
     pasted, say);
 
   const close = h('button', { type: 'button', textContent: 'Close (F6)', onclick: () => toggle(false) });
-  const root = h('section.fxm', { hidden: true }, h('header', {}, h('b', { textContent: 'Effects' }),
-    h('button', { type: 'button', textContent: 'Reset all', onclick: () => tell(resetTune() ? 'Everything is back to normal' : 'Nothing was changed') }), close), find, body, foot);
-  root.setAttribute('aria-label', 'Effects');
+  const root = h('section.fxm', { hidden: true }, h('header', {}, h('b', { textContent: 'Settings' }),
+    h('button', { type: 'button', textContent: 'Reset all', onclick: () => tell(resetTune() ? 'Everything is back to normal' : 'Nothing was changed') }), close), bar, find, body, foot);
+  root.setAttribute('aria-label', 'Settings');
   document.body.append(root);
   // typing here must not move the camera; F keys still work
   root.addEventListener('keydown', (e) => {
@@ -265,12 +306,12 @@ export function createEffectsPanel(ctx) {
     const wait = setInterval(() => {
       if (!anim.bar) return;
       clearInterval(wait);
-      const b = anim.bar.add({ id: 'effects', group: 'screen', panel: 'display', icon: 'effects', label: 'Effects', about: 'Adjust the smoke, flame and other launch effects.', key: 'F6', onClick: () => toggle() });
+      const b = anim.bar.add({ id: 'effects', group: 'screen', panel: 'display', icon: 'effects', label: 'Settings', about: 'VFX such as rocks and rubble, fire and smoke, sky, sound and speed.', key: 'F6', onClick: () => toggle() });
       button = (on) => b.setActive(on);
       button(!root.hidden);
     }, 300);
   } else {
-    const b = h('button', { type: 'button', id: 'effectsBtn', textContent: 'EFFECTS', title: 'Effects (F6)', onclick: () => { toggle(); b.blur(); } });
+    const b = h('button', { type: 'button', id: 'effectsBtn', textContent: 'SETTINGS', title: 'Settings (F6)', onclick: () => { toggle(); b.blur(); } });
     document.getElementById('views')?.append(b);
   }
 
