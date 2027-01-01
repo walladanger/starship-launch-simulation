@@ -611,8 +611,8 @@ function init() {
       const alt = world.booster.position.y;
       FX.update({
         t: num('fxt', 7.5),
-        booster: { alt, thr: 1, lit: [1, 1, 1], pitchAt: () => 0 },
-        ship: { alt, thr: 0, lit: [0, 0], pitchAt: () => 0 },
+        booster: { alt, thr: 1, lit: [1, 1, 1], gim: [0, 0] },
+        ship: { alt, thr: 0, lit: [0, 0], gim: [0, 0] },
         altAt: () => alt,
       });
     }

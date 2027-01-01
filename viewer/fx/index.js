@@ -2,7 +2,7 @@
  * debris, engine steering and flame light. */
 import * as THREE from 'three';
 import { PROPELLANTS, jetAt, ambientPressure } from './plumePhysics.js';
-import { boosterThrottle, gimbalAt, engineGimbals, cloudAt, cloudSpot, smokeLayers, wavesAt, WAVE } from './launchState.js';
+import { boosterThrottle, engineGimbals, cloudAt, cloudSpot, smokeLayers, wavesAt, WAVE } from './launchState.js';
 import { mistAt } from './mist.js';
 import { VolumetricPass, makeNoise, makeFieldUniforms } from './volumetrics.js';
 import { bakeFields } from './bake.js';
@@ -174,7 +174,7 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
   }
   let tinted = false;
 
-  /** s: { t, booster:{alt,thr,lit,pitchAt,hover}, ship:{alt,thr,lit,heat,pitchAt,leanAt,hover,yaw,lamp}, altAt };
+  /** s: { t, booster:{alt,thr,lit,gim,hover}, ship:{alt,thr,lit,heat,gim,hover,yaw,lamp}, altAt };
    *  lit = burning share of each ring, hover = how much the middle engines trim
    *  one by one, yaw = roll about its own axis, lamp = light the pad */
   function update(s) {
@@ -185,8 +185,8 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
     U.uTuneB.value.set(K.shadow, V.vents, V.fall, E.bright);
     U.uTuneD.value.x = F.bright;
     U.uTuneC.value.set(1 / V.billowSize, V.billow, K.shade);
-    const gb = s.booster.gim || gimbalAt(s.booster.pitchAt, t); // a pilot's own steering, or the film's
-    const push = s.ship.gim || gimbalAt(s.ship.pitchAt, t, s.ship.leanAt);
+    const gb = s.booster.gim; // how far the engines swing, from flight.js
+    const push = s.ship.gim;
     const gs = rolled([push[0] + (s.ship.trim || 0), push[1]], s.ship.yaw || 0);
     tintFlame(s.ship.tint);
     const eb = engineGimbals(gb, t, s.booster.hover || 0, BOOSTER_RINGS[0]?.[2] || 0);
