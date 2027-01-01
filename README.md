@@ -187,10 +187,11 @@ is in `reports/Starship launch plume deluge and sound.md`:
 - **Water** follows a Pad 2 test filmed on 12 April 2026: a long fan, a short one and
   spray in the middle. This pad starts it 8 s before liftoff; Pad 2 starts at 17 s.
 - **Fire** leaves both sides of the mount until the rocket has climbed away.
-- **Shockwaves** are a train of thin arcs at 350 m/s from the noisiest part of the jet
-  (`wavesAt`), drawn in the last pass (`COMPOSITE_FRAG`) by bending and shading the
-  picture. The 20 m spacing is an estimate. They are drawn stronger than a normal
-  camera would show.
+- **Shockwaves** are thin arcs at 350 m/s from just above the pad (`wavesAt`), at launch
+  only. Inside the smoke (`cloudDensity`) each one shoves the smoke outward, squeezes and
+  brightens it, then lets it spring back; the last pass (`COMPOSITE_FRAG`) adds a trace
+  of white mist, only where there is smoke. The 20 m spacing is an estimate. By choice
+  they are only just visible, irregular, and run sideways, not up.
 
 Smoke never loops. Each layer of billows rides the cloud's own growth and is
 wound up by eddies, and is swapped for a fresh one only after the gas has been
@@ -363,14 +364,17 @@ a downloaded model by `tools/site/tower.py` and placed by `viewer/tower.js`.
 **The source and licence of that model are not known.** Settle them before making
 this repo public or sharing builds that contain `viewer/assets/tower/`.
 
-The Pad 1 launch mount (`viewer/olm.js`) is built in code to the 2023 USGS laser
-scan: median distance to the scan points is 4 cm on the deck, 7 cm on the hood and
-17 cm on the legs. Panels, colours and pipework follow a SpaceX photo; the clamps,
-the steel plate and the side the scan could not see are estimated. Moving parts:
-`OLM1_Clamp01` to `OLM1_Clamp20` and `OLM1_BQDArm`.
+The launch mount and flame trench (`viewer/olm.js`) are built in code in the style
+of the rebuilt pads: a flat table on four legs over a concrete trench, with a
+steel ridge that splits the flame and sends it out of both ends. The trench
+outline (84 by 18 m) is the mapped one; its depth, the curve of the steel and the
+direction it runs in are estimates or chosen for the camera. `viewer/trench.js`
+holds its shape for the ground, the mount, the flame, the smoke and the water.
+Moving parts are named `OLM1_Clamp01` to `OLM1_Clamp20`, `OLM1_BQDArm1` and
+`OLM1_BQDArm2`.
 
-`?export=site` downloads `starbase-site.glb` (ground and buildings only, real
-scale) for Blender or Unity.
+`?export=site` downloads `starbase-site.glb` (ground, buildings and launch
+mount, real scale) for Blender or Unity.
 
 **Credits:** aerial photos NOAA National Geodetic Survey; elevation U.S.
 Geological Survey 3D Elevation Program; contains modified Copernicus Sentinel

@@ -24,6 +24,7 @@ import farBin from './assets/site/far.bin';
 import { giveWay } from './ocean/coast.js';
 import shrubBin from './assets/site/shrubs.bin';
 import YARD from './assets/site/yard.json';
+import { TRENCH, fromTrench, inTrench, toTrench, trenchFloor } from './trench.js';
 
 const IMG = { near: nearImg, west: westImg, prod: prodImg, mid: midImg, far: farImg };
 const BIN = { near: nearBin, west: westBin, prod: prodBin, mid: midBin, far: farBin };
@@ -117,10 +118,29 @@ function sample(t, x, z) {
   return (a * (1 - tz) + b * tz) / 100;
 }
 
-/** Ground height (m, 0 = pad concrete) anywhere on the map. */
-export function groundY(x, z) {
+/** Surveyed ground height (m, 0 = pad concrete), as if there were no trench. */
+export function surveyY(x, z) {
   for (const k of ['near', 'west', 'prod', 'mid']) if (inside(FIELD[k], x, z)) return sample(FIELD[k], x, z);
   return sample(FIELD.far, x, z);
+}
+
+/** Ground height anywhere on the map: the floor of the flame trench inside it. */
+export function groundY(x, z) {
+  return inTrench(x, z) ? trenchFloor(toTrench(x, z)[0]) : surveyY(x, z);
+}
+
+/* The photo ground is cut away under the trench, whole squares at a time; the
+ * concrete apron round the trench (olm.js) covers the ragged edge. */
+export const APRON = TRENCH.wall + 5;
+const cut = [];
+{
+  const t = FIELD.near, L = TRENCH.half, W = TRENCH.width + TRENCH.wall;
+  for (let s = -L; s <= L; s += 0.5) {
+    for (let q = -W; q <= W; q += 0.5) {
+      const [x, z] = fromTrench(s, q);
+      cut[Math.floor((z - t.z0) / t.step) * t.cells + Math.floor((x - t.x0) / t.step)] = true;
+    }
+  }
 }
 
 const textures = {};
@@ -297,20 +317,23 @@ function tierMesh(k, rng) {
       const z = t.z0 + j * t.step;
       const under = FINER[k].some((f) => inside(FIELD[f], x, z, t.step * 0.5));
       pos[i * 3] = x;
-      pos[i * 3 + 1] = t.h[i] / 100 - (under ? 9 : FINER[k].length ? 0.12 : 0);
+      pos[i * 3 + 1] = t.h[i] / 100 - (under ? 16 : FINER[k].length ? 0.12 : 0);
       pos[i * 3 + 2] = z;
       uv[i * 2] = c / t.cells;
       uv[i * 2 + 1] = 1 - j / t.cells;
     }
   }
-  const idx = new Uint32Array(t.cells * t.cells * 6);
-  for (let j = 0, q = 0; j < t.cells; j++) {
+  let idx = new Uint32Array(t.cells * t.cells * 6);
+  let q = 0;
+  for (let j = 0; j < t.cells; j++) {
     for (let c = 0; c < t.cells; c++) {
+      if (k === 'near' && cut[j * t.cells + c]) continue;
       const a = j * n + c;
       idx[q++] = a; idx[q++] = a + n; idx[q++] = a + 1;
       idx[q++] = a + 1; idx[q++] = a + n; idx[q++] = a + n + 1;
     }
   }
+  idx = idx.slice(0, q);
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
@@ -362,9 +385,9 @@ function apron(side, color, far, rough) {
     line.forEach((u, i) => {
       // the coast, as a straight line; land and sea overlap and coast.js draws the real shore
       const x = (side > 0 ? u - 1200 : 1200 - u) + 0.3186 * z + 590;
-      const under = inside(t, x, z, -1200);
+      const under = inside(t, x, z, -1200); // well below the flame trench, even when flattened
       const drop = Math.max(0, x * x + z * z - 25000 ** 2) / (2 * R); // stays level with the planet's own curve
-      pos.push(x, (under ? -14 : side > 0 ? -0.8 : 0) - drop, z);
+      pos.push(x, (under ? -120 : side > 0 ? -0.8 : 0) - drop, z);
       cc.copy(ca).lerp(cb, Math.min(Math.max((Math.hypot(x, z) - 14000) / 46000, 0), 1));
       col.push(cc.r, cc.g, cc.b);
       if (!i || !j) return;
@@ -424,7 +447,7 @@ export function buildShrubs(rng) {
     const z = p[i * 2 + 1] / 10;
     const s = 0.35 + rng() * 0.75;
     q.setFromAxisAngle(up, rng() * Math.PI * 2);
-    m4.compose(new THREE.Vector3(x, groundY(x, z) + s * 0.25, z), q, new THREE.Vector3(s, s * 0.6, s));
+    m4.compose(new THREE.Vector3(x, groundY(x, z) + s * 0.25, z), q, new THREE.Vector3(s, s * 0.6, s).multiplyScalar(inTrench(x, z, APRON) ? 0 : 1));
     mesh.setMatrixAt(i, m4);
     const k = 0.75 + rng() * 0.5;
     mesh.setColorAt(i, col.setRGB(0.075 * k, 0.078 * k, 0.045 * k));

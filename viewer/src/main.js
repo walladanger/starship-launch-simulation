@@ -591,8 +591,11 @@ function init() {
   if (exporting === 'glb' || exporting === 'site') {
     // the export uses the geometric tiles and full engines
     world.detail.full();
+    const site = world.root.getObjectByName('Starbase');
+    // the mount lines the trench, which is an open hole in the ground without it
+    if (exporting === 'site') site.attach(world.root.getObjectByName('OLM1'));
     setTimeout(() => {
-      exportGLB(exporting === 'site' ? world.root.getObjectByName('Starbase') : world.root)
+      exportGLB(exporting === 'site' ? site : world.root)
         .then(() => {
           window.BRAIN.exported = true;
         })

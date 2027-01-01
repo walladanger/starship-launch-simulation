@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { PROPELLANTS, jetAt } from '../viewer/fx/plumePhysics.js';
 import { mistAt, mistBoxes, MIST_GLSL } from '../viewer/fx/mist.js';
 import { waterRows } from '../viewer/fx/water.js';
+import { TRENCH, TRENCH_GLSL, fromTrench, inTrench, toTrench, trenchFloor } from '../viewer/trench.js';
 import { boosterThrottle, boosterEngines, cloudAt, smokeLayers, T_CATCH_BURN, gimbalAt, T_IGNITION, T_DELUGE, WALL_DIR, wavesAt } from '../viewer/fx/launchState.js';
 
 for (const [k, p] of Object.entries(PROPELLANTS)) {
@@ -29,7 +30,7 @@ for (let t = 25; t <= 165; t += 5) {
 }
 assert.equal(waterRows(T_DELUGE - 0.1, 2000).length, 0, 'no water before the deluge');
 const jets = waterRows(T_IGNITION, 2000);
-assert(jets.length > 500 && jets.every((d) => d[1] > 0 && d[1] < 50), 'the water arcs off the deck and stays low before ignition');
+assert(jets.length > 500 && jets.every((d) => d[1] > TRENCH.floor && d[1] < 50), 'the water arcs out of the trench and stays low before ignition');
 // two fans, one longer, as in the pad test filmed in April 2026
 const fanOut = (s) => Math.max(...jets.map((d) => s * (d[0] * Math.cos(WALL_DIR) + d[2] * Math.sin(WALL_DIR))));
 assert(fanOut(1) > 1.25 * fanOut(-1) && fanOut(-1) > 30, `fans reach ${fanOut(1)} and ${fanOut(-1)} m`);
@@ -37,10 +38,19 @@ assert(waterRows(T_CATCH_BURN - 1, 2000).length > 500 && waterRows(200, 2000).le
 // vapour is dragged down, never up, and is gone at liftoff
 for (let t = T_IGNITION; t < 1; t += 0.05) assert(mistAt(t + 0.05).top <= mistAt(t).top, 'the vapour only comes down');
 assert(mistAt(T_IGNITION - 0.1).top > 100 && mistAt(-1.5).top < 95 && mistAt(0.3).top < 1, 'pulled down between ignition and liftoff');
-// shockwaves: from ignition until the rocket is far up
+// shockwaves: only at launch, until the rocket has left the pad
 assert.equal(wavesAt(-4, 18, 0, 0).power, 0);
-assert(wavesAt(3, 18, 1, 1).power > 0.95 && wavesAt(40, 2500, 1, 1).power === 0 && wavesAt(390, 40, 0.8, 3 / 33).power < 0.3);
+assert(wavesAt(3, 18, 1, 1).power > 0.95 && wavesAt(18, 800, 1, 1).power === 0 && wavesAt(390, 40, 0.8, 3 / 33).power === 0);
 const reach = (rows) => Math.max(...rows.map((d) => Math.hypot(d[0], d[2])));
+// the trench: one shape for ground, model and shaders
+const [ts, tq] = toTrench(...fromTrench(17, -3));
+assert(Math.abs(ts - 17) < 1e-9 && Math.abs(tq + 3) < 1e-9, 'trench coordinates turn back');
+assert(Math.abs(trenchFloor(0) - TRENCH.ridge) < 1e-9 && trenchFloor(15) === TRENCH.floor && Math.abs(trenchFloor(40) - TRENCH.lip[1]) < 1e-9, 'ridge, floor and lip');
+for (let s = -39.9; s < 40; s += 0.1) assert(Math.abs(trenchFloor(s) - trenchFloor(s + 0.1)) < 0.35, 'no steps in the trench floor');
+assert(inTrench(0, 0) && !inTrench(-30.5, 9.5), 'the tower stands clear of the trench');
+assert(TRENCH_GLSL.includes(TRENCH.floor.toFixed(4)));
+const inGround = jets.filter(([x, y, z]) => (inTrench(x, z) ? y < trenchFloor(toTrench(x, z)[0]) - 0.01 : y < -1.2));
+assert.equal(inGround.length, 0, 'no water inside the ground');
 assert(reach(waterRows(-1, 2000)) > 2 * reach(jets), 'exhaust throws the water outward');
 assert.deepEqual(waterRows(-4, 500), waterRows(-4, 500), 'water repeats exactly');
 assert.deepEqual(boosterEngines(20), [1, 1, 1]);
