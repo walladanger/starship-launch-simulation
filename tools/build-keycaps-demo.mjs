@@ -21,7 +21,7 @@ const js = out.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
 const html = `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Starship pilot key guide</title>
-<meta name="claude:search" content="A preview of the Starship launch simulation's pilot key guide: a 3D mechanical keyboard and two game controllers whose buttons turn orange before a press, green and press themselves when it is time, and red when the wrong one is pressed, beside the older falling-bar guide. It plays a short scripted loop of a flight.">
+<meta name="claude:search" content="A preview of the Starship launch simulation's pilot key guide: a 3D mechanical keyboard and four game controllers (Xbox, PlayStation and Nintendo layouts, and a pad from another maker drawn with its own name) whose buttons turn orange before a press, green and press themselves when it is time, and red when the wrong one is pressed, beside the older falling-bar guide. It plays a short scripted loop of a flight.">
 <style>
 :root{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
