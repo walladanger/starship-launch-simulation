@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { bareShip, cyl, bluntOgive } from '../hull.js';
 import { turned, steps } from '../shell.js';
-import { skin, metal, glow, shine, ring, rib, bar, pt, greebles, windows, merge, mark, mount, TAU } from './kit.js';
+import { skin, metal, glow, shine, ring, bar, pt, windows, merge, mark, mount, TAU } from './kit.js';
+import { paint, noseOf, thrusters, frame, raceway, lettering } from './real.js';
 import { kick } from '../../flights/tomorrow.js';
 
 export const PLATE = { r: 13, rest: 1.6 };
@@ -10,8 +11,9 @@ const BASE = 21; // where the hull begins, above the pistons
 
 export function thunderhead(MAT, H) {
   const g = new THREE.Group();
-  const white = skin('ThunderHull', 0xdfe0da, { seed: 51, cols: 14, rows: 8, rough: 0.46, metal: 0.25, coat: 0.15, tall: 15, around: 2, tone: 0.14 });
-  const orange = skin('ThunderOrange', 0xd8511d, { seed: 52, cols: 10, rows: 4, rough: 0.5, metal: 0.1, coat: 0.2, tall: 9, around: 2 });
+  const white = paint(MAT, 'ThunderHull', 0xdcddd8, { rough: 0.55 });
+  const orange = paint(MAT, 'ThunderOrange', 0xc2491c, { rough: 0.55 });
+  const grey = metal('ThunderGrey', 0x7d8288, 0.42);
   const iron = skin('ThunderIron', 0x54575c, { seed: 53, cols: 18, rows: 3, rough: 0.5, metal: 0.9, coat: 0, tall: 8, around: 2, unit: 1 });
   const chrome = metal('ThunderChrome', 0xe9edf2, 0.07);
   const dark = metal('ThunderDark', 0x26282c, 0.5);
@@ -62,21 +64,25 @@ export function thunderhead(MAT, H) {
   const floor = mark(cyl(7.0, 7.0, 0.5, 96, dark));
   floor.position.y = BASE + 0.1;
   g.add(floor);
-  for (const [y0, y1] of [[BASE + 1.4, BASE + 3.6], [44, 45.4]]) g.add(turned(orange, y0, y1, () => 7.54, { steps: 4, ease: 1 }));
+  for (const [y0, y1] of [[BASE + 1.4, BASE + 2.4], [44, 44.7]]) g.add(turned(orange, y0, y1, () => 7.54, { steps: 4, ease: 1 }));
   for (let i = 0; i < 6; i++) {
     const a = ((i + 0.5) / 6) * TAU;
     const drum = new THREE.Group();
     drum.position.copy(pt(7.9, a, 0));
-    drum.add(turned(i % 2 ? white : orange, 27, 42, (y) => 1.75 * Math.sqrt(Math.max(1 - Math.max(Math.abs(y - 34.5) - 6.2, 0) ** 2 / 1.7, 0.0001)), { steps: 60, seg: 48, ease: 1 }));
+    drum.add(turned(white, 27, 42, (y) => 1.75 * Math.sqrt(Math.max(1 - Math.max(Math.abs(y - 34.5) - 6.2, 0) ** 2 / 1.7, 0.0001)), { steps: 60, seg: 48, ease: 1 }));
     drum.add(merge([ring(30, 1.8, 0.1, 48), ring(39, 1.8, 0.1, 48), new THREE.BoxGeometry(0.5, 12, 0.5).translate(0, 34.5, 1.7).rotateY(a)], dark, 'DrumBands'));
     g.add(drum);
   }
-  const lines = [];
-  for (let i = 0; i < 12; i++) lines.push(rib(() => 7.5, (i / 12) * TAU, 45.6, 55.4, 0.09, 0.03));
-  for (const y of [47, 51, 55.7]) lines.push(ring(y, 7.54, 0.09));
-  g.add(merge([...lines, ...greebles(() => 7.5, 303, 46, 55, 34)], dark, 'HullLines'));
+  // joints, doors and a white radiator between every two magazines higher up
+  const body = () => 7.5;
+  g.add(merge([...[45.6, 50.8, 55.7].map((y) => ring(y, 7.51, 0.06)), ...frame(body, 180, 48.2, 2.0, 2.8, 0.07), ...frame(body, 40, 48.2, 3.2, 3.2, 0.06), ...frame(body, 300, 48.2, 3.2, 3.2, 0.06), ...frame(body, 0, 24.6, 2.4, 1.6, 0.06)], grey, 'Joints'));
+  const fins = [];
+  for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; for (let k = -3; k <= 3; k++) fins.push(new THREE.BoxGeometry(0.06, 13, 0.34).translate(0, 34.5, 7.6).rotateY(a + k * 0.035)); }
+  g.add(merge(fins, grey, 'Radiators'));
+  thrusters(g, grey, body, [[54.4, 0], [54.4, 90], [54.4, 180], [54.4, 270]]);
+  for (const az of [75, 255]) raceway(g, grey, az, 7.5, 45.8, 55.4, 0.7);
   const lamp = glow('ThunderWindows', 0xffe2b0);
-  g.add(merge([49, 53].flatMap((y) => windows(() => 7.5, y, { n: 54, w: 0.36, h: 0.6 })), lamp, 'Windows'));
+  g.add(merge([49, 53].flatMap((y) => windows(() => 7.5, y, { n: 12, from: y > 50 ? 1.9 : 3.6, to: y > 50 ? 4.4 : 4.9, w: 0.4, h: 0.6 })), lamp, 'Windows'));
 
   // crew dome that closes the ship once the cargo has gone
   const dome = bluntOgive(63.6, 7.5, 6.1, 2.6);
@@ -87,11 +93,12 @@ export function thunderhead(MAT, H) {
 
   // ---- cargo: a small town with its own nose
   const cargo = new THREE.Group();
-  const nose = bluntOgive(74, H - 74, 6.3, 1.0);
-  cargo.add(turned(white, 64.1, H, (y) => (y < 74 ? 6.3 : nose.rAt(y)), { steps: 90 }));
+  const nose = noseOf(74, H, 6.3, 2, 0.55);
+  cargo.add(turned(white, 64.1, H, nose, { steps: 90 }));
   cargo.add(turned(orange, 73.2, 74.2, () => 6.34, { steps: 3, ease: 1 }));
-  cargo.add(merge(windows(() => 6.3, 68, { n: 40, w: 0.5, h: 0.9 }), lamp, 'TownWindows'));
-  cargo.add(merge([...greebles(() => 6.3, 12, 65, 73, 18), ring(64.2, 6.35, 0.14), ...Array.from({ length: 8 }, (_, i) => rib(() => 6.3, (i / 8) * TAU, 64.4, 73, 0.12, 0.02))], dark, 'TownLines'));
+  cargo.add(merge(windows(() => 6.3, 70.6, { n: 12, w: 0.5, h: 0.8 }), lamp, 'TownWindows'));
+  cargo.add(merge([ring(64.2, 6.33, 0.1), ring(69, 6.31, 0.05), ...frame(() => 6.3, 200, 66.6, 2.6, 3.0, 0.07), ...frame(() => 6.3, 60, 66.6, 2.6, 3.0, 0.07)], grey, 'TownLines'));
+  for (const az of [-8, 150]) lettering(cargo, 'THUNDERHEAD', { rAt: nose, az, y: 72, size: 1.7 });
   g.add(cargo);
 
   // ---- dish, mast and beacon

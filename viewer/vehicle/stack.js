@@ -8,12 +8,13 @@ import { heliotrope } from './heliotrope.js';
 import { emberlance } from './tomorrow/emberlance.js';
 import { thunderhead } from './tomorrow/thunderhead.js';
 import { lantern } from './tomorrow/lantern.js';
-import { stormpetrel } from './tomorrow/stormpetrel.js';
-import { ariadne } from './tomorrow/ariadne.js';
-import { vesper } from './tomorrow/vesper.js';
-import { halcyon } from './tomorrow/halcyon.js';
-import { threshold } from './tomorrow/threshold.js';
-import { ouroboros } from './tomorrow/ouroboros.js';
+// models only, not in the catalogue yet: kestrel, meridian, perseus, tricorn, selene, parasol
+import { kestrel } from './tomorrow/kestrel.js';
+import { meridian } from './tomorrow/meridian.js';
+import { perseus } from './tomorrow/perseus.js';
+import { tricorn } from './tomorrow/tricorn.js';
+import { selene } from './tomorrow/selene.js';
+import { parasol } from './tomorrow/parasol.js';
 
 const LOOKS = {
   v1: (M, rng) => ({ booster: boosterV1(M), ship: shipV1(M, rng) }),
@@ -28,7 +29,7 @@ const LOOKS = {
   s2019: (M, rng, b) => starship2019(M, b),
   big: (M, rng, b) => starship18(M, rng, b),
   heliotrope: (M, rng, b) => ({ ship: heliotrope(M, b.ship.height) }),
-  ...Object.fromEntries(Object.entries({ emberlance, thunderhead, lantern, stormpetrel, ariadne, vesper, halcyon, threshold, ouroboros }).map(([id, make]) => [id, (M, rng, b) => ({ ship: make(M, b.ship.height) })])),
+  ...Object.fromEntries(Object.entries({ emberlance, thunderhead, lantern, kestrel, meridian, perseus, tricorn, selene, parasol }).map(([id, make]) => [id, (M, rng, b) => ({ ship: make(M, b.ship.height, b.ship.engines) })])),
 };
 
 export function buildVehicle(MAT, rng, { id, body }) {

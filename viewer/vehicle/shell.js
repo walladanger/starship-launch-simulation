@@ -23,6 +23,7 @@ export function turned(mat, y0, y1, rAt, { steps = 90, seg = 128, ease = 1.6, re
  *  the belly line. */
 export function patch(name, mat, y0, y1, rAt, half, out, rows = 160, cols = 96) {
   const pos = [];
+  const uv = []; // metres along and up
   const idx = [];
   for (let j = 0; j <= rows; j++) {
     const y = y0 + ((y1 - y0) * j) / rows;
@@ -31,6 +32,7 @@ export function patch(name, mat, y0, y1, rAt, half, out, rows = 160, cols = 96) 
     for (let i = 0; i <= cols; i++) {
       const a = -h + (2 * h * i) / cols;
       pos.push(r * Math.sin(a), y, r * Math.cos(a));
+      uv.push(r * a, y);
       if (i < cols && j < rows) {
         const k = j * (cols + 1) + i;
         idx.push(k, k + 1, k + cols + 2, k, k + cols + 2, k + cols + 1);
@@ -39,6 +41,7 @@ export function patch(name, mat, y0, y1, rAt, half, out, rows = 160, cols = 96) 
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(idx);
   g.computeVertexNormals();
   const m = new THREE.Mesh(g, mat);
