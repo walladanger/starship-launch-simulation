@@ -2,7 +2,8 @@
  *
  * Five square tiers, sharpest first: near (launch site), west (the beach ridges
  * beside the highway), prod (factory), mid
- * (6 km), far (25 km).  Coarser tiers dip under finer ones so nothing z-fights.
+ * (6 km), far (25 km).  Coarser tiers dip under finer ones so nothing z-fights;
+ * seams.js makes them meet at the edges.
  * Data and frame come from tools/site/build.py + frame.py; heights are int16
  * centimetres above the pad concrete, row-major, +X along a row, +Z down rows.
  *
@@ -24,6 +25,7 @@ import farBin from './assets/site/far.bin';
 import { giveWay } from './ocean/coast.js';
 import shrubBin from './assets/site/shrubs.bin';
 import YARD from './assets/site/yard.json';
+import { rim, seamPoint } from './seams.js';
 import { TRENCH, fromTrench, inTrench, toTrench, trenchFloor } from './trench.js';
 
 const IMG = { near: nearImg, west: westImg, prod: prodImg, mid: midImg, far: farImg };
@@ -96,12 +98,34 @@ export function setRidges(k) {
   for (let i = 0; i < t.h.length; i++) pos.array[i * 3 + 1] += (t.h[i] - ridge.last[i]) / 100;
   ridge.last = t.h;
   pos.needsUpdate = true;
-  ridge.mesh.geometry.computeVertexNormals();
+  const nor = ridge.mesh.geometry.attributes.normal;
+  nor.array.set(slopes(t));
+  nor.needsUpdate = true;
   ridge.after.forEach((f) => f());
 }
 /** Things standing on the ridges say how to follow them. */
 export const onRidges = (f) => ridge.after.push(f);
 setRidges(RIDGES);
+
+/** Normals from the ground's own heights, not the mesh: where a square dips under
+ *  a finer one, the steep part would shade its edge as a dark or bright line. */
+function slopes(t) {
+  const { n, h, step } = t;
+  const out = new Float32Array(n * n * 3);
+  for (let j = 0, i = 0; j < n; j++) {
+    const up = j ? n : 0, down = j < n - 1 ? n : 0;
+    for (let c = 0; c < n; c++, i++) {
+      const l = c ? 1 : 0, r = c < n - 1 ? 1 : 0;
+      const gx = (h[i + r] - h[i - l]) / (100 * step * (l + r));
+      const gz = (h[i + down] - h[i - up]) / (100 * step * ((up + down) / n));
+      const k = 1 / Math.hypot(gx, 1, gz);
+      out[i * 3] = -gx * k;
+      out[i * 3 + 1] = k;
+      out[i * 3 + 2] = -gz * k;
+    }
+  }
+  return out;
+}
 
 const inside = (t, x, z, m = 0) => x > t.x0 + m && x < t.x0 + t.size - m && z > t.z0 + m && z < t.z0 + t.size - m;
 
@@ -122,6 +146,11 @@ function sample(t, x, z) {
 export function surveyY(x, z) {
   for (const k of ['near', 'west', 'prod', 'mid']) if (inside(FIELD[k], x, z)) return sample(FIELD[k], x, z);
   return sample(FIELD.far, x, z);
+}
+
+/** Height of the finer ground at a point on its outline. */
+function rimY(finer, x, z) {
+  return sample(FIELD[finer.find((f) => inside(FIELD[f], x, z, -0.01))], x, z);
 }
 
 /** Ground height anywhere on the map: the floor of the flame trench inside it. */
@@ -309,18 +338,25 @@ function addDetail(mat, rng, px) {
 function tierMesh(k, rng) {
   const t = FIELD[k];
   const n = t.n;
+  const finer = FINER[k].map((f) => FIELD[f]);
   const pos = new Float32Array(n * n * 3);
   const uv = new Float32Array(n * n * 2);
   for (let j = 0, i = 0; j < n; j++) {
     for (let c = 0; c < n; c++, i++) {
-      const x = t.x0 + c * t.step;
-      const z = t.z0 + j * t.step;
-      const under = FINER[k].some((f) => inside(FIELD[f], x, z, t.step * 0.5));
+      let x = t.x0 + c * t.step;
+      let z = t.z0 + j * t.step;
+      let y = t.h[i] / 100 - (FINER[k].length ? 0.12 : 0);
+      const seam = seamPoint(finer, x, z, t.step);
+      if (seam === 'under') y -= 16;
+      else if (seam) {
+        [x, z] = seam;
+        y = rimY(FINER[k], x, z) - 0.02;
+      }
       pos[i * 3] = x;
-      pos[i * 3 + 1] = t.h[i] / 100 - (under ? 16 : FINER[k].length ? 0.12 : 0);
+      pos[i * 3 + 1] = y;
       pos[i * 3 + 2] = z;
-      uv[i * 2] = c / t.cells;
-      uv[i * 2 + 1] = 1 - j / t.cells;
+      uv[i * 2] = (x - t.x0) / t.size;
+      uv[i * 2 + 1] = 1 - (z - t.z0) / t.size;
     }
   }
   let idx = new Uint32Array(t.cells * t.cells * 6);
@@ -338,13 +374,42 @@ function tierMesh(k, rng) {
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
-  geo.computeVertexNormals();
+  geo.setAttribute('normal', new THREE.BufferAttribute(slopes(t), 3));
   const mat = new THREE.MeshStandardMaterial({ map: groundTexture(k), color: 0xc4c4c4, roughness: 0.96, metalness: 0, envMapIntensity: 0.5 });
   if (k !== 'mid' && k !== 'far') addDetail(mat, rng, t.px);
   const m = new THREE.Mesh(geo, mat);
   m.name = k === 'near' ? 'Terrain' : `Terrain_${k}`;
   m.receiveShadow = true;
   if (k === 'west') { ridge.mesh = m; ridge.last = t.h; }
+  if (k !== 'far') m.add(hem(geo, mat, n));
+  return m;
+}
+
+/* A short strip hanging from the edge of a square.  The coarser ground beside it
+ * has far fewer points, so between them it runs a little lower than the edge;
+ * the strip fills that with the edge's own colour and light. */
+const HEM = 6; // metres
+function hem(geo, mat, n) {
+  const ring = rim(n);
+  const src = geo.attributes;
+  const pos = [], nor = [], uv = [], idx = [];
+  ring.forEach((v, i) => {
+    for (const d of [0, HEM]) {
+      pos.push(src.position.getX(v), src.position.getY(v) - d, src.position.getZ(v));
+      nor.push(src.normal.getX(v), src.normal.getY(v), src.normal.getZ(v));
+      uv.push(src.uv.getX(v), src.uv.getY(v));
+    }
+    const a = i * 2, b = ((i + 1) % ring.length) * 2;
+    idx.push(a, b, a + 1, b, b + 1, a + 1); // faces outwards
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  const m = new THREE.Mesh(g, mat);
+  m.name = 'Terrain_hem';
+  m.receiveShadow = true;
   return m;
 }
 
