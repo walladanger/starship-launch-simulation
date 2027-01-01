@@ -45,6 +45,30 @@ void main() {
   o = vec4(w1 * 0.62 + w2 * 0.27 + w3 * 0.11, w2 * 0.6 + w3 * 0.28 + w4 * 0.12, v, w1);
 }`;
 
+// pressure waves: used inside the smoke, which they move, and in the last pass
+const WAVE_GLSL = /* glsl */ `
+uniform vec4 uWave;  // strength, time, mist behind the crests, thump at ignition
+uniform vec4 uWaveB; // time the engines lit, waves per second, speed, strength on smoke and ground
+uniform vec3 uWaveC; // where they come from
+float hash(float n) { return fract(sin(n * 127.1 + 311.7) * 43758.5453); }
+float nwave(float x) { return x < 0.0 || x > 1.0 ? 0.0 : (1.0 - 2.0 * x) * smoothstep(0.0, 0.10, x) * smoothstep(1.0, 0.75, x); }
+// air pressure r metres out in direction n: sharp crests, each followed by a
+// dip. They come in short bursts with quiet between, no two alike, and run out
+// sideways: what goes up is left out
+float wave(float r, vec3 n) {
+  float tau = uWave.y - r / uWaveB.z - uWaveB.x; // when this air was pushed
+  float level = smoothstep(0.68, 0.38, abs(n.y));
+  if (tau < 0.0 || level == 0.0) return 0.0;
+  float k = tau * uWaveB.y, id = floor(k), h = hash(id), g = hash(id + 71.0);
+  float burst = smoothstep(0.25, 0.60, hash(floor(id / uWaveB.y * 2.6) + 13.0)) * step(0.30, h);
+  if (burst == 0.0 && tau > 1.1) return 0.0;
+  float patchy = smoothstep(-0.5, 0.9, sin(dot(n, vec3(3.1, 4.3, 2.7)) + h * 40.0) + 0.6 * sin(dot(n, vec3(-6.3, 5.1, 7.7)) + g * 40.0));
+  float p = nwave((k - id - 0.58 * g) / 0.42) * (0.25 + 0.95 * h * h) * patchy * burst;
+  if (tau < 1.1) for (int i = 0; i < 3; i++) p += uWave.w * 1.5 * nwave((tau - float(i) * 0.45) * 13.0);
+  return p * level / (1.0 + r / 170.0);
+}
+`;
+
 export const FIELD_GLSL = /* glsl */ `
 ${TRENCH_GLSL}
 #define TAU 6.28318530718
@@ -186,9 +210,26 @@ float fireTongue(vec3 p) {
   return exp(-l * l / (w * w) * 1.4 - h * h) * (1.0 - smoothstep(0.35, 1.0, s / (uBlast.y * 2.6 * clamp(uCloudB.x / 2.4, 0.2, 1.0))));
 }
 
+${WAVE_GLSL}
+float gSqueeze = 0.0; // how hard a wave squeezes the smoke last looked at
 // 0..1 density. fine=false drops detail for the light march.
 float cloudDensity(vec3 p, bool fine, float sh, float rr) {
   if (sh <= -0.35 || p.y < 0.0 || uCloud.z <= 0.001) return 0.0;
+  // a passing pressure wave shoves the smoke outward and squeezes it, then lets
+  // it spring back; the smoke in turn wrinkles the wave
+  float squeeze = 0.0;
+  if (fine) gSqueeze = 0.0;
+  if (fine && uWave.x > 0.001) {
+    vec3 v = p - uWaveC;
+    float r = length(v);
+    if (r < 320.0) {
+      v /= max(r, 1.0);
+      squeeze = uWave.x * wave(r + 3.5 * (sin(p.y * 0.11 + p.x * 0.047) + sin(p.z * 0.13 - p.y * 0.071)), v);
+      p -= v * squeeze * 3.6;
+      sh += 0.09 * squeeze;
+      gSqueeze = squeeze * uWaveB.w;
+    }
+  }
   float n = 0.0;
   for (int i = 0; i < 2; i++) if (uLayA[i].w > 0.004)
     n += uLayA[i].w * (billow(carried(p, rr, uLayA[i]) * uTuneA.w + uLayB[i].xyz, fine, uLayB[i].w) - 0.515);
@@ -199,6 +240,7 @@ float cloudDensity(vec3 p, bool fine, float sh, float rr) {
   // crisp while it is being driven outward, wispy as it ages and mixes
   float old = sat((uCloudB.x - 9.0) / 32.0);
   d = smoothstep(0.0, mix(0.20, 1.5, old), d) * uCloud.z * mix(1.0, 0.7, old);
+  d *= clamp(1.0 + 0.30 * squeeze, 0.5, 1.8);
   // the burning gas itself is close to clear, so the fire shows from outside
   if (uBlast.x > 0.0) {
     vec2 b = p.xz - uBlast.zw;
@@ -690,6 +732,7 @@ void main() {
         vec3 lit = uSunCol * sun * powder + amb;
         lit += uGlow * (jetLight(0, p) + jetLight(1, p));
         lit = mix(lit, uFog, smoothstep(uFogR.x, uFogR.y, t) * 0.8);
+        lit *= clamp(1.0 + 0.32 * gSqueeze, 0.55, 1.8); // squeezed smoke shines more, thinned smoke less
         float sc = dens * 0.20;
         src += alb * lit * sc;
         sig += sc;
@@ -795,24 +838,7 @@ uniform vec2 uTexel;
 uniform float uLogFar;
 uniform sampler2D tDist;
 uniform vec3 uCam, uCx, uCy, uCz;
-uniform vec4 uWave;  // strength, time, mist behind the crests, thump at ignition
-uniform vec4 uWaveB; // time the engines lit, waves per second, speed, strength on smoke and ground
-uniform vec3 uWaveC; // where they come from
-float hash(float n) { return fract(sin(n * 127.1 + 311.7) * 43758.5453); }
-float nwave(float x) { return x < 0.0 || x > 1.0 ? 0.0 : (1.0 - 2.0 * x) * smoothstep(0.0, 0.10, x) * smoothstep(1.0, 0.75, x); }
-// air pressure r metres out in direction n: sharp crests, each followed by a
-// dip. They come in short bursts with quiet between, no two alike, and run out
-// sideways: what goes up is left out
-float wave(float r, vec3 n) {
-  float tau = uWave.y - r / uWaveB.z - uWaveB.x; // when this air was pushed
-  if (tau < 0.0) return 0.0;
-  float k = tau * uWaveB.y, id = floor(k), h = hash(id), g = hash(id + 71.0);
-  float patchy = smoothstep(-0.5, 0.9, sin(dot(n, vec3(3.1, 4.3, 2.7)) + h * 40.0) + 0.6 * sin(dot(n, vec3(-6.3, 5.1, 7.7)) + g * 40.0));
-  float burst = smoothstep(0.25, 0.60, hash(floor(id / uWaveB.y * 2.6) + 13.0)) * step(0.30, h);
-  float p = nwave((k - id - 0.58 * g) / 0.42) * (0.25 + 0.95 * h * h) * patchy * burst;
-  for (int i = 0; i < 3; i++) p += uWave.w * 1.5 * nwave((tau - float(i) * 0.45) * 13.0);
-  return p * smoothstep(0.68, 0.38, abs(n.y)) / (1.0 + r / 170.0);
-}
+${WAVE_GLSL}
 float dist(vec2 uv) { return exp2(texture(tDepth, uv).r / uLogFar); }
 bool bad(vec4 v) { return any(isnan(v)) || any(isinf(v)); }
 void main() {
@@ -828,7 +854,7 @@ void main() {
   }
   sum = w > 0.0 ? sum / w : vec4(0.0, 0.0, 0.0, 1.0);
   vec2 uv = vUv;
-  float limb = 0.0, face = 0.0, mist = 0.0;
+  float limb = 0.0, mist = 0.0;
   if (uWave.x > 0.001) {
     vec2 nd = vUv * 2.0 - 1.0;
     vec3 rd = uCz + uCx * nd.x + uCy * nd.y;
@@ -846,17 +872,13 @@ void main() {
       uv += normalize(out2 + 1e-6) * limb * 0.0042 * min(260.0 / a, 1.5) / vec2(length(uCx) / length(uCy), 1.0);
       mist = max(-limb, 0.0) * exp(-b / 120.0) * uWave.z;
     }
-    // and where they sweep over smoke and ground
-    vec3 at = uCam + rd * mix(near, far, step(0.6, sum.a)) - uWaveC;
-    float r = length(at);
-    if (r < 1500.0) face = wave(r, at / max(r, 1.0)) * uWave.x * uWaveB.w * puff;
   }
   vec4 s = texture(tScene, uv);
   if (bad(s)) s = vec4(0.0, 0.0, 0.0, 1.0);
   outColor = vec4(s.rgb * sum.a + sum.rgb, s.a);
   if (uWave.x > 0.001) {
-    outColor.rgb *= 1.0 + clamp(0.16 * limb + 0.30 * face, -0.6, 0.8);
-    outColor.rgb = mix(outColor.rgb, vec3(0.92, 0.95, 1.0), min(0.42 * mist, 0.5));
+    outColor.rgb *= 1.0 + clamp(0.09 * limb, -0.3, 0.3);
+    outColor.rgb = mix(outColor.rgb, vec3(0.92, 0.95, 1.0), min(0.26 * mist, 0.3));
   }
 }`;
 

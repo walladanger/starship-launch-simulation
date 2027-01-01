@@ -187,11 +187,11 @@ is in `reports/Starship launch plume deluge and sound.md`:
 - **Water** follows a Pad 2 test filmed on 12 April 2026: a long fan, a short one and
   spray in the middle. This pad starts it 8 s before liftoff; Pad 2 starts at 17 s.
 - **Fire** leaves both sides of the mount until the rocket has climbed away.
-- **Shockwaves** are thin arcs at 350 m/s from just above the pad, at launch only and
-  only where there is smoke or dust to show them (`wavesAt`), drawn in the last pass
-  (`COMPOSITE_FRAG`) by bending and shading the picture. The 20 m spacing is an
-  estimate. By choice they are only just visible, come in irregular bursts and run
-  sideways, not up.
+- **Shockwaves** are thin arcs at 350 m/s from just above the pad (`wavesAt`), at launch
+  only. Inside the smoke (`cloudDensity`) each one shoves the smoke outward, squeezes and
+  brightens it, then lets it spring back; the last pass (`COMPOSITE_FRAG`) adds a trace
+  of white mist, only where there is smoke. The 20 m spacing is an estimate. By choice
+  they are only just visible, irregular, and run sideways, not up.
 
 Smoke never loops. Each layer of billows rides the cloud's own growth and is
 wound up by eddies, and is swapped for a fresh one only after the gas has been
@@ -373,8 +373,8 @@ holds its shape for the ground, the mount, the flame, the smoke and the water.
 Moving parts are named `OLM1_Clamp01` to `OLM1_Clamp20`, `OLM1_BQDArm1` and
 `OLM1_BQDArm2`.
 
-`?export=site` downloads `starbase-site.glb` (ground and buildings only, real
-scale) for Blender or Unity.
+`?export=site` downloads `starbase-site.glb` (ground, buildings and launch
+mount, real scale) for Blender or Unity.
 
 **Credits:** aerial photos NOAA National Geodetic Survey; elevation U.S.
 Geological Survey 3D Elevation Program; contains modified Copernicus Sentinel

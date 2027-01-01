@@ -41,7 +41,7 @@ export const SECTIONS = [
   { id: 'waves', name: 'Shockwaves', about: 'Faint pressure waves at liftoff, running sideways through the smoke and dust.', items: [
     toggle('on', 'Show shockwaves', 'Draw the pressure waves.'),
     scale('strength', 'Strength', 'How clearly they show. Normal is only just visible.', 3),
-    scale('smoke', 'On the smoke surface', 'Bright and dark bands as a wave passes over the smoke.', 4),
+    scale('smoke', 'Light in the smoke', 'How much the smoke brightens where a wave squeezes it.', 4),
     scale('mist', 'Mist behind them', 'White fog that flashes up in the low pressure behind each wave.', 4),
     scale('start', 'Ignition thumps', 'The first strong waves as the engines light.', 4),
     scale('spacing', 'Distance between them', 'Normal is about 20 m from crest to crest.', 4, 0.4),
