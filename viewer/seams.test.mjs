@@ -60,7 +60,7 @@ function* outline(k, out) {
 }
 const has = (k, x, z, m = 0) => { const t = TIERS[k]; return x > t.x0 - m && x < t.x0 + t.size + m && z > t.z0 - m && z < t.z0 + t.size + m; };
 
-const OVER = { west: ['near'], mid: ['near', 'west', 'prod'], far: ['mid'] };
+const OVER = { south: ['near'], west: ['near', 'south'], mid: ['near', 'south', 'west', 'prod'], far: ['mid'] };
 for (const [coarse, list] of Object.entries(OVER)) {
   test(`no ditch in the ${coarse} ground round the squares on it`, () => {
     let worst = 0, where = '', count = 0, deep = 0;
@@ -106,7 +106,7 @@ test('the edges are lit like the ground beside them', () => {
   let low = 1;
   for (let i = 0; i < n * n; i++) {
     const x = t.x0 + (i % n) * step, z = t.z0 + Math.floor(i / n) * step;
-    if (['near', 'west', 'prod'].some((k) => has(k, x, z, step) && !has(k, x, z, -step))) low = Math.min(low, nor.getY(i));
+    if (OVER.mid.some((k) => has(k, x, z, step) && !has(k, x, z, -step))) low = Math.min(low, nor.getY(i));
   }
   assert.ok(low > 0.9, `a point on an edge leans ${(Math.acos(low) * 57.3).toFixed(0)} degrees`);
 });

@@ -307,8 +307,8 @@ Real ground, from public survey data rather than invented:
 
 | layer | source | detail |
 |---|---|---|
-| ground photo | NOAA National Geodetic Survey aerial photos, 2025 | 25 cm/px at the pads, 31 cm on the beach ridges west of them, 34 cm at the factory, 1.5 m out to 6 km, 12 m out to 25 km |
-| ground height | USGS 3DEP laser scan, Lower Rio Grande, 2023 | 2 m grid at the pads and the beach ridges |
+| ground photo | NOAA National Geodetic Survey aerial photos, 2025 | 25 cm/px at the pads, 31 cm on the beach ridges west of them and the tidal flats to the south, 34 cm at the factory, 1.5 m out to 6 km, 12 m out to 25 km |
+| ground height | USGS 3DEP laser scan, Lower Rio Grande, 2023 | 2 m grid at the pads, the beach ridges and the tidal flats |
 | bushes on the ridges | the same laser scan | 13,614 with their measured place, height and width |
 | far gaps | Copernicus Sentinel-2, 21 Nov 2024 | only where NOAA did not fly |
 | layout check | FAA Boca Chica site plan | matches the photo to about 0.3 m |
