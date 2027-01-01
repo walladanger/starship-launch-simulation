@@ -238,3 +238,17 @@ Append-only. Newest entries at the bottom. Never overwrite another agent's entri
 - **Traps:** `desktop/start.html` is a build product like `starship-viewer.html`: run `node desktop/home/build.mjs` after changing `desktop/home/` or the catalogue. `tools/walktest.mjs` opens a debug bundle by default; pass `--url` for the normal one. Its three eye-height checks fail, and did so before this work: they expect ground at 0, and it is at -1.65.
 - **Numbers:** ones nobody published are marked "estimate" on the pages. Fandom refuses automated reading, so it was not used. Prototypes fly from today's Starbase, not the site of their time.
 - **Verification:** unit tests 159/159, fxtest, flytest, lifetest, notes, home, and smoke for launch, tower, fly, restart, pilotHop, safe, pilotOrbit, pilotFlip and pilotCatch pass from source. The packaged 0.10.0 app passes home and smoke for launch, pilotLaunch, pilotHop, pilotOrbit, walk and look. `npm run render-kit:test` cannot run on this machine (no `zip` program), so the render kit is not tested with the new catalogue.
+
+---
+
+### ARS-20270101-001 — Seventeen ships joined with main, and Heliotrope's ion engines
+
+- **Agent:** Claude Code (cloud thread, branch `claude/finished-ships`), role: implementer/QA
+- **Date:** 2027-01-01
+- **Context:** the user asked for the finished ships on GitHub. Base: `905080b` (0.10.0) from the local branch `claude/ship-hangar`, merged with main `b24d176` (0.9.4, flame trench, flying debris).
+- **Left out on purpose:** Tomorrow's Rockets, the nine ships after 0.10.0 on that local branch. Their own passover says the working tree does not fit together yet. `flights/orbit.js` was taken from there because Heliotrope's flight now uses it.
+- **Ion engines (user request):** 56 engines, the green lines of the hull. `viewer/ships/ions.js` is the physics, `viewer/fx/ions.js` the light, `viewer/ions.test.mjs` the checks. They glow faintly when idle and brightly when firing. No trails: the user wants only blur from motion. 50 MN each and the 3 g limit are made up.
+- **Joined by hand:** solo ships get no deluge, mist, shockwaves or pad debris; the effects menu works on them too; `desktop/start.html` replaces `menu.html` and has the Phone level, the Back gesture and the remembered full screen; `paint` and `metreUV` now come from `materials.js` and `kit.js`.
+- **Fixed:** the key-pressing autopilot of 0.9.2 put V2 and V1 in the water beside the barge, because a light ship began its landing burn too late. It is now planned as gently as V3's (`land` in `viewer/pilot/guide.js`); V3 flies as before.
+- **Trap:** additive shaders need `premultipliedAlpha: true`, or an alpha of 0 draws nothing.
+- **Verification:** 220 of 220 unit tests; `tools/fxtest.mjs`; launch and end pictures of all 17 ships in a software-drawn browser, no page errors. Ships that fly alone no longer get the big pad's thrown rocks. Not checked: a packaged Windows app, a real graphics card, real controllers.

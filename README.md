@@ -29,7 +29,6 @@ Open `starship-viewer.html` in Chrome (double-click works — it runs from
 | `M`, or the speaker icon | sound on or off |
 | `V` while walking | exit walkthrough |
 | `B` / **BIRDS & DRONES** | follow the next bird or drone, `Esc` leaves |
-
 | `?ship=starhopper` | another ship, in any of the above |
 
 ## The ships (`viewer/ships/`)
@@ -50,7 +49,11 @@ with `?ship=<id>`:
 "estimate" mark on the page. Real flights: `viewer/flights/hop.js`. Heliotrope:
 `viewer/ships/heliotrope.js` (physics) and `viewer/flights/helio.js` (flight). Its
 climb, re-entry, radiator glow, flame colour and shield distance are worked out
-from thrust, mass, air and heat. The reactor is the invented part.
+from thrust, mass, air and heat. The reactor is the invented part, and so are the
+56 ion engines: the green lines on its hull. `viewer/ships/ions.js` decides which of
+them fire for a sideways push or a turn, `viewer/fx/ions.js` draws their light. They
+keep to 3 g with people aboard. In flight, hold `Shift` with the arrow keys (or push
+the right stick) to slide, and press `X` to fly the ship empty.
 
 To add a ship: an entry in `catalogue.js` (numbers, words and sources), a model
 in `viewer/vehicle/`, and a picture from `tools/ships/portraits.mjs`.

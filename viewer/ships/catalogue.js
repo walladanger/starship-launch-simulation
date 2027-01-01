@@ -395,12 +395,15 @@ export const SHIPS = [
       row('Height', '62 m'), row('Diameter', '12 m'), row('Stages', '1: it goes up whole and comes back whole'), row('Reactor', 'Fusion. This is the invented part'),
       row('Thrust at liftoff', '21.7 MN, 1.4 times its weight'), row('Exhaust speed', '9 km/s at launch, 200 km/s in space'),
       row('Power in the exhaust', '98 GW at launch, 3.6 GW in space'), row('Mass', '1,580 t full, 420 t empty, 100 t payload'), row('Propellant', '1,060 t of liquid methane, no oxygen'),
+      row('Ion engines', '56 thin lines on the hull, 50 MN each. Invented, like the reactor'), row('Sideways', '3 g with people aboard, up to 50 g empty'),
     ],
     science: [
       'It needs less power than Super Heavy. Its exhaust leaves nearly three times faster, so each tonne of propellant pushes nearly three times longer, and one stage is enough.',
       'The flame is blue-green in air, from glowing carbon and CH, the colours of a gas cooker. In space only hydrogen is left to glow, and hydrogen glows magenta.',
       'In space heat can only leave as light. Its petals shed 400 MW, and to do that with their area they must be at 1,930 K. That is why they glow orange, and that exact orange.',
       'On re-entry its magnets push the hot gas away from the hull. Magnetic pressure falls with the sixth power of distance, so the glowing shock settles about two hull radii out.',
+      'The green lines are ion engines, and each one can only push straight away from the hull. So to go left the right side fires, hardest in the middle. To swap ends fast, the tip fires on one side and the lowest engines on the other, like a firecracker on each end of a stick.',
+      'At full power the ion engines would hit the people inside like a car crash. With people aboard the ship holds itself to 3 g.',
       'Labs in Europe and Japan are testing magnetic heat shields today. Nobody has flown one yet.',
     ],
     missions: [],
@@ -412,7 +415,7 @@ export const SHIPS = [
       { name: 'ESA: Magnetohydrodynamic flow control during re-entry', url: 'https://www.esa.int/gsp/ACT/projects/mhd_reentry/' },
       { name: 'CORDIS: A world-first magnetic shield for spacecraft re-entry', url: 'https://cordis.europa.eu/article/id/456306-a-world-first-magnetic-shield-for-spacecraft-re-entry' },
     ],
-    body: { dia: 12, look: 'heliotrope', foot: 2.4, booster: null, ship: { height: 62, dry: 520e3, prop: 1060e3, engines: [[1, 0, 0, 'mag', true]], jet: { thrust: 21.7e6, ve: 9000 } } },
+    body: { dia: 12, look: 'heliotrope', foot: 2.4, booster: null, ship: { height: 62, dry: 520e3, prop: 1060e3, engines: [[1, 0, 0, 'mag', true]], jet: { thrust: 21.7e6, ve: 9000 }, ions: true } },
   },
 ];
 

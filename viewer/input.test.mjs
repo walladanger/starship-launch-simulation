@@ -59,13 +59,13 @@ test('buttons are named as printed on each make', () => {
 test('the left stick and D-pad steer like the arrow keys, the triggers set power', () => {
   const pad = fakePad(IDS.xbox);
   const { controls } = rig(pad);
-  assert.deepEqual(controls.read(), { pitch: 0, side: 0, throttle: 0 });
+  assert.deepEqual(controls.read(), { pitch: 0, side: 0, throttle: 0, slide: null });
   pad.axes = [1, -1, 0, 0]; // right and pushed forward
   let c = controls.read();
   assert.equal(c.pitch, 1);
   assert.equal(c.side, 1, 'stick forward is away, as the up arrow');
   pad.axes = [0.1, -0.1, 0, 0]; // resting hands
-  assert.deepEqual(controls.read(), { pitch: 0, side: 0, throttle: 0 });
+  assert.deepEqual(controls.read(), { pitch: 0, side: 0, throttle: 0, slide: null });
   pad.axes = [0, 0, 0, 0];
   pad.press('left');
   pad.press('down');
@@ -77,6 +77,9 @@ test('the left stick and D-pad steer like the arrow keys, the triggers set power
   assert.equal(controls.read().throttle, 0.75);
   pad.trigger('l2', 1);
   assert.equal(controls.read().throttle, -0.25);
+  pad.axes = [0, 0, 1, -1];
+  c = controls.read();
+  assert.deepEqual([c.pitch, c.side, c.slide], [0, 0, [1, 1]], 'the right stick slides a ship with ion engines');
 });
 
 test('a button press is one press however long it is held', () => {
@@ -185,7 +188,7 @@ test('the pad in use shakes, unless rumble is switched off', () => {
 
 test('no pad, no trouble', () => {
   const { controls } = rig();
-  assert.deepEqual(controls.read(), { pitch: 0, side: 0, throttle: 0 });
+  assert.deepEqual(controls.read(), { pitch: 0, side: 0, throttle: 0, slide: null });
   assert.equal(controls.rumble('crash'), false);
   const bare = fakePad(IDS.other);
   delete bare.vibrationActuator;
