@@ -405,13 +405,16 @@ export function createLaunchAnim(ctx) {
   }
 
   function missionSections() {
-    const goals = Object.fromEntries(MISSIONS.map((m) => [m.id, m.goal]));
-    const ABOUT = { barge: 'The booster is caught, then the ship lands at sea.', tower: 'Two towers catch both at the same moment.' };
+    const goals = Object.fromEntries(missions().map((m) => [m.id, m.goal]));
+    const ABOUT = {
+      barge: BODY?.stand ? 'The booster lands on its stand, then the ship lands at sea.' : 'The booster is caught, then the ship lands at sea.',
+      tower: 'Two towers catch both at the same moment.', real: 'The whole flight, from start to finish.', safe: 'The ending they hoped for.',
+    };
     const EXTRA = { stop: 'Hand the rocket back to the film.', now: 'Fly on from this moment of the film.' };
     return [
       {
         title: 'Watch the landing',
-        items: LANDINGS.map((l) => ({ id: l.id, name: l.name, about: ABOUT[l.id], on: !flown && l.id === landing, pick: () => chooseLanding(l.id) })),
+        items: landings().map((l) => ({ id: l.id, name: l.name, about: ABOUT[l.id], on: !flown && l.id === landing, pick: () => chooseLanding(l.id) })),
       },
       {
         title: 'Fly it yourself',

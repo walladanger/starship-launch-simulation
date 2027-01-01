@@ -275,3 +275,20 @@ Append-only. Newest entries at the bottom. Never overwrite another agent's entri
 - **Trap:** a seek needs two or three frames before the camera stands still; compare pictures only after that.
 - **Trap:** the live view does at most 10 steps a frame after a jump (`behind` says it is not there yet).
 - **Not checked:** a real graphics card, the packaged Windows app, a Blender render.
+
+---
+
+### ARS-20270101-004 — Intro and loading animation; scenes start with the panel closed
+
+- **Agent:** Claude (cloud thread, branch `claude/loading-intro`), role: implementer/QA
+- **Date:** 2027-01-01
+- **Asked (user):** an intro and a loading animation, never a blank screen between pages, never the top-left panel while a scene loads, and nothing that runs colour or motion to the screen edges, so rotation and any aspect ratio look the same.
+- **Added:** `viewer/loader/loader.js` (no imports). `viewer/build.mjs` puts it at `<!--LOADER-->`, the top of the page body, before the 30 MB bundle, and writes it out as `starship-loader.js` at the repo root for the start menus. A round window sized by the shorter side of the screen on the plain app background: a particle picture drawn by a worker on an OffscreenCanvas (it keeps moving while `init()` holds the page), and a CSS ring (moved by the compositor). Intro on the first page of a session (3.6 s, a tap or key ends it after 0.7 s), the loop on every other page until `BRAIN.ready` and 3 frames. Looks: `liftoff` (default) and `orbit`, in `localStorage['starship.loader.look']`.
+- **Desktop:** `desktop/loader.cjs` puts it on the menu with `executeJavaScript` (menu CSP gains `worker-src blob:`), and covers the page being left before each `loadFile`. The window is created hidden and shown once the intro is on the menu.
+- **Changed:** `wireUI` starts every scene with the panel closed; the SHOW UI pill (now really shown: the page style hid it) or H opens it, `?ui=1` starts it open.
+- **Skips itself:** `shot=1`, `export`, `loader=0`, and under `navigator.webdriver` (test and recording tools) unless `loader=1`. `tools/webdemo/build.py` strips it (that page has its own loading bar) and now finds the bundle as `<script>\n`.
+- **Trap:** the 30 MB page cannot draw anything on its own thread while it builds the world; anything meant to move then must live in a worker or in a CSS transform/opacity animation.
+- **Verification:** `viewer/loader.test.mjs` (5 tests: scene names, both looks and both modes run on a stand-in canvas). Headless Chromium 158 with SwiftShader: walk, look (390x844) and launch scenes load behind it, it fades out once frames flow, the panel never shows. The 17 seams/yard tests fail on Node 22/24 for lack of `Uint8Array.fromBase64`, as on main.
+- **Not tested:** the Electron app itself (no Electron here), a real phone, a GPU.
+- **Joined with the ships (0.10.0):** `desktop/start.html` takes the place of `menu.html`, with the same hook and `worker-src blob:`. The scene table is `desktop/scenes.cjs`; the Android repo's `sync-viewer.mjs` still looks for it in `main.cjs` and needs changing. New scene names: safe, pilotHop, pilotOrbit, pilotFlip.
+- **Fixed:** the "Landing, or fly it yourself" button of the launch bar threw an error since the ships were joined (`LANDINGS` and `MISSIONS` are now `landings()` and `missions()`). `tools/pilottest.mjs` with `PARTS=panels` catches it; it is not part of the Windows test.

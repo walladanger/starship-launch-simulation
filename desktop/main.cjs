@@ -3,6 +3,7 @@
 const { app, BrowserWindow, Menu, ipcMain, powerSaveBlocker, shell } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
+const loader = require('./loader.cjs');
 
 // Laptops with two graphics chips otherwise tend to pick the slow one.
 app.commandLine.appendSwitch('force_high_performance_gpu');
@@ -50,8 +51,9 @@ function keepAwake(on) {
 
 const onMenuPage = () => win.webContents.getURL().endsWith('/start.html');
 
-function showMenu() {
+async function showMenu() {
   keepAwake(false);
+  await loader.cover(win.webContents, 'menu');
   return win.loadFile(path.join(__dirname, 'start.html'));
 }
 
@@ -83,6 +85,7 @@ function createWindow() {
     // snapping and the double click that maximises
     titleBarStyle: 'hidden',
     titleBarOverlay: { color: '#00000000', symbolColor: '#e9edf2', height: 44 },
+    show: false, // shown once the intro is on the menu, so the first picture is the intro
     fullscreen: !process.argv.includes('--windowed') && readSettings().fullScreen !== false,
     title: 'Starship',
     icon: path.join(__dirname, '..', 'assets', 'starship.ico'), // the installed app uses the .exe icon
@@ -107,6 +110,17 @@ function createWindow() {
   win.on('minimize', () => wc.send('app-hidden'));
   win.on('enter-full-screen', () => wc.send('full-screen', true));
   win.on('leave-full-screen', () => wc.send('full-screen', false));
+  // The menu plays the intro on the first start and fades in after a scene.
+  let shown = false;
+  const reveal = () => {
+    if (!shown) win.show();
+    shown = true;
+  };
+  setTimeout(reveal, 5000); // a menu that never loads still opens the window
+  wc.on('did-finish-load', async () => {
+    if (onMenuPage()) await loader.menu(wc);
+    reveal();
+  });
   showMenu();
 }
 
@@ -114,12 +128,13 @@ require('./notes.cjs')(() => win, VIEWER);
 
 // Words from the page go into the viewer's address, so only plain ones pass.
 const word = (v) => (typeof v === 'string' && /^[a-z0-9]{1,16}$/.test(v) ? v : null);
-ipcMain.on('open-scene', (_e, { scene, ship, sky } = {}) => {
+ipcMain.on('open-scene', async (_e, { scene, ship, sky } = {}) => {
   if (!Object.hasOwn(SCENES, scene)) return;
   const query = { ...SCENES[scene] };
   if (word(ship)) query.ship = ship;
   if (word(sky)) query.sky = sky;
   keepAwake(true);
+  await loader.cover(win.webContents, scene);
   win.loadFile(VIEWER, { query });
 });
 ipcMain.on('open-source', (_e, url) => {

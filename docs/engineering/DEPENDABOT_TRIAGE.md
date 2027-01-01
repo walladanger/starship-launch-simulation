@@ -9,7 +9,7 @@ Branch: `eng/dependabot-triage-2026-12-25` (base `main` @ 0956d0a).
 returned 25 open alerts (21 high, 4 moderate). Every one targets a
 **dev-scope transitive dependency of the desktop build toolchain**
 (`desktop/package-lock.json`). None affect shipped runtime code: the Electron
-app bundles only `main.cjs`, `preload.cjs`, `notes.cjs`, `menu.html` and the
+app bundles only `main.cjs`, `preload.cjs`, `notes.cjs`, `start.html` and the
 root viewer HTML (`desktop/electron-builder.yml` `files:` list).
 
 | Package | Alerts | Severities | Installed | Advisories (fixed in) |
