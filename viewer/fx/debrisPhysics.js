@@ -146,6 +146,7 @@ export function throwDebris({ ground, boxes = [], climb, amount = 1, force = 1, 
     // a block that tumbles shows the wind a quarter of its surface
     const k = (0.5 * DRAG * 2 * (A * B + B * C + C * A)) / (STONE * 8 * A * B * C);
     const big = Math.cbrt(A * B * C);
+    const spin = Math.min(4.5 / big, SPIN); // the heavy ones turn over slowly
 
     // where it lies: in the trench, at its ends, or round the mount
     const where = rng();
@@ -208,7 +209,7 @@ export function throwDebris({ ground, boxes = [], climb, amount = 1, force = 1, 
     const tumble = (kick) => {
       w = [w[0] + kick * normal(), w[1] + kick * normal(), w[2] + kick * normal()];
       const l = Math.hypot(...w);
-      if (l > SPIN) w = w.map((v) => (v * SPIN) / l);
+      if (l > spin) w = w.map((v) => (v * spin) / l);
     };
     if (pop) tumble(5);
     let gust = [1, 0, 0];
@@ -344,7 +345,7 @@ export function throwDebris({ ground, boxes = [], climb, amount = 1, force = 1, 
           const up = [2 * (a * b - c * d), 1 - 2 * (a * a + c * c), 2 * (b * c + a * d)];
           const way = up[1] < 0 ? -1 : 1;
           const m = ss(4, 0.5, v) * 6 * way;
-          const roll = Math.min(v / big, SPIN) * (1 - ss(4, 0.5, v)) / Math.max(v, 1e-6);
+          const roll = Math.min(v / big, spin) * (1 - ss(4, 0.5, v)) / Math.max(v, 1e-6);
           const f = 0.12;
           w = [w[0] * (1 - f) + f * (vz * roll - up[2] * m), w[1] * (1 - f), w[2] * (1 - f) + f * (up[0] * m - vx * roll)];
           still = v < 0.25 && held ? still + DT * (Math.abs(up[1]) > 0.995 ? 4 : 1) : 0;
