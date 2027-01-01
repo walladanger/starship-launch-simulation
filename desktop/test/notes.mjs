@@ -150,9 +150,28 @@ try {
   await page.keyboard.press('Escape');
 
   // the smoke is not an object in the scene, and still has to be found
-  await page.evaluate(() => { BRAIN.anim.pause(); BRAIN.anim.seek(9); });
+  // the simulated smoke works its way to that moment a few steps a frame, so make
+  // it light: drawn in software that takes minutes at the usual settings
+  await page.evaluate(() => {
+    BRAIN.effects.set('gasCost.grid', 'low');
+    BRAIN.effects.set('gasCost.rate', 10);
+    BRAIN.anim.pause();
+    BRAIN.anim.seek(9);
+  });
+  await page.waitForFunction(() => BRAIN.fx.gas && !BRAIN.fx.gas.behind, null, { polling: 1000 });
   await page.waitForTimeout(1500);
-  await point(w * 0.773, h * 0.7);
+  step('smoke worked out');
+  const cloud = await page.evaluate(() => {
+    for (let v = 0.9; v > 0.3; v -= 0.05) {
+      for (let u = 0.1; u < 0.9; u += 0.05) {
+        const hit = BRAIN.pick(u * innerWidth, v * innerHeight)[0];
+        if (hit?.name === 'Launch smoke' && hit.thickness > 0.9) return [u * innerWidth, v * innerHeight];
+      }
+    }
+    return null;
+  });
+  assert.ok(cloud, 'no launch smoke anywhere in the picture');
+  await point(...cloud);
   /* the editor: draw a square, resize it, draw a circle and a line, undo the line */
   const c = await page.locator('.notes-dialog canvas').boundingBox();
   const at = (x, y) => [c.x + c.width * x, c.y + c.height * y];
@@ -177,6 +196,7 @@ try {
   [note] = read('Smoke and fire');
   console.log('launch pick:', note.target.name, '->', note.target.code, '| others:', note.otherTargets.map((t) => t.name).join(', '));
   assert.equal(note.target.name, 'Launch smoke');
+  assert.match(note.target.code.code, /gasDensity/); // the simulated smoke, not the earlier one
   assert.ok(note.target.code.line > 0);
   assert.ok(note.picture.file.endsWith('.jpg'));
   const [, sq, ci] = note.picture.marks;

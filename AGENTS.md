@@ -304,3 +304,5 @@ Append-only. Newest entries at the bottom. Never overwrite another agent's entri
 - **Changed:** close to the target the sideways stop is planned on the thrust that is left once the ship hovers, and it may lean 13 degrees, not 6, while it still goes past faster than 3 m/s.
 - **Verification:** autopilot from every second between 644 and 712 s, all ships with a booster, barge and tower: 114 of 759 landings missed before, 16 now, none from 660 s on. Booster catches from 61 moments per ship: 165 of 488, 163 before.
 - **Left:** BFR 2017 and 2018 (and ITS 2016 at two moments) still miss from above about 7 km. The model gives these ships no fins that move, so the air holds them nose up and they slide away. The real designs had some.
+- **Fixed (notes tool):** a note on the simulated smoke now names its own code (`gasDensity`, `gas.js`), not the earlier smoke's.
+- **Trap:** after a jump the simulated smoke takes many frames to get there. Tests that look at it must wait for `BRAIN.fx.gas.behind` to be false. `desktop/test/notes.mjs` does, with a light grid.

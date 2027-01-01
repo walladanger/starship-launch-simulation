@@ -136,14 +136,16 @@ function effectAt(fx, renderer, u, v) {
   const [r, g, b, through] = [...px].map((h) => THREE.DataUtils.fromHalfFloat(h));
   const flame = r > 1.2 && r > b * 1.5;
   if (!(flame || through < 0.65)) return null;
-  const code = codeMap().find('viewer/fx/shaders.js', flame ? 'vec3 plumeField(' : 'float cloudDensity(');
+  const gas = !flame && fx.pass.u.uGas.value > 0; // from the simulation, or the earlier smoke
+  const code = codeMap().find('viewer/fx/shaders.js', flame ? 'vec3 plumeField(' : gas ? 'float gasDensity(' : 'float cloudDensity(');
+  const from = flame ? ['launchState.js', 'function boosterThrottle'] : gas ? ['gas.js', 'goTo(t, how'] : ['launchState.js', 'function cloudAt'];
   return {
     kind: 'effect',
     name: flame ? 'Engine flame' : 'Launch smoke',
     thickness: +(1 - through).toFixed(2),
     color: [r, g, b].map((n) => +n.toFixed(2)),
     code,
-    trace: [code, codeMap().find('viewer/fx/launchState.js', flame ? 'function boosterThrottle' : 'function cloudAt')],
+    trace: [code, codeMap().find(`viewer/fx/${from[0]}`, from[1])],
   };
 }
 
