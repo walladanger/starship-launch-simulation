@@ -7,6 +7,7 @@ import { mistAt } from './mist.js';
 import { VolumetricPass, makeNoise, makeFieldUniforms } from './volumetrics.js';
 import { bakeFields } from './bake.js';
 import { buildDebris } from './debris.js';
+import { standing } from '../standing.js';
 import { buildWater, waterRows, sprayAt } from './water.js';
 import { TUNE, onTune } from './tuning.js';
 
@@ -205,6 +206,7 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
     lampShip.color.copy(U.uGlow.value);
 
     debris.update(t, s.altAt, TUNE.debris, TUNE.rubble);
+    standing.update(t, TUNE.blast, live, TUNE.life.clear);
     water.update(t, near ? Math.min(hit * b.thr, 1) * 0.5 : 0, TUNE.water);
     pass.setActive((F.on && (b.on || h.on)) || (K.on && c.density * K.density > 0.002) || heat > 0 || m.ground + m.hull + m.farm + w.press * w.thick > 0.001);
   }
@@ -232,5 +234,5 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
 
   if (live) pass.warm(renderer);
 
-  return { pass, update, land: debris.land, uniforms: U, get prop() { return prop; }, bake, viewFrom, setQuality };
+  return { pass, update, land: (world) => { debris.land(world); standing.land(world); }, uniforms: U, get prop() { return prop; }, bake, viewFrom, setQuality };
 }

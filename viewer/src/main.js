@@ -33,6 +33,8 @@ import { seaOn } from '../ocean/coast.js';
 import { boosterAt, FLIGHT, landing, setLanding, shipAt, showTimeOf } from '../flight.js';
 import { buildLife } from '../life/index.js';
 import { updateYard, yardLife } from '../yard/index.js';
+import { asBuilt } from '../standing.js';
+import { BERM } from '../padworks.js';
 import { createFollow } from '../life/follow.js';
 import { createTouch } from '../input/touch.js';
 
@@ -586,6 +588,7 @@ function init() {
       atOnce: P.get('launch') === '1', // a still picture
       ground: groundY,
       boxes: walkBoxes.map(({ min, max }) => [min.x, min.y, min.z, max.x, max.y, max.z]),
+      berm: BERM,
       climb: (t) => rise[Math.min(Math.max(Math.round((t + 5) * 10), 0), 499)],
     });
     if (P.get('launch') === '1') {
@@ -845,13 +848,13 @@ function init() {
         hot = T.length ? [T[0], Math.min(T[0] + 25, T[T.length - 1])] : [];
       }
       const down = showTimeOf(FLIGHT.touchdown);
-      return { flame: [-3.5, 22], waves: [-3.5, 12], sound: [-10, 30], smoke: [-4, 40], fog: [TUNE.fog.start, -4], water: [TUNE.water.start - 0.5, 6], debris: [-3.2, 16], rubble: [-3.2, 16],
+      return { flame: [-3.5, 22], waves: [-3.5, 12], sound: [-10, 30], smoke: [-4, 40], fog: [TUNE.fog.start, -4], water: [TUNE.water.start - 0.5, 6], debris: [-3.2, 16], rubble: [-3.2, 16], blast: [-3.2, 16],
         entry: hot.length ? hot : null, sea: landing === 'barge' ? [down - 12, down + 4] : null, sky: [-3, 14] };
     };
     if (ANIM) window.BRAIN.sound = SOUND = createSound(ANIM.api);
     EFFECTS = createEffectsPanel({
       anim: ANIM && ANIM.api,
-      only: ANIM ? ['rubble', 'flame', 'waves', 'smoke', 'fog', 'water', 'debris', 'entry', 'sea', 'sky', 'life', 'sound', 'perf'] : ['sky', 'life', 'perf'],
+      only: ANIM ? ['rubble', 'blast', 'flame', 'waves', 'smoke', 'fog', 'water', 'debris', 'entry', 'sea', 'sky', 'life', 'sound', 'perf'] : ['sky', 'life', 'perf'],
       moments,
       auto: (path) => {
         const id = path.split('.')[1];
@@ -942,6 +945,7 @@ function bakeInstanced(im) {
 }
 
 async function exportGLB(root) {
+  asBuilt(root);
   const instances = [];
   const unseen = [];
   root.traverse((o) => {
@@ -1318,10 +1322,16 @@ function wireUI() {
   const exp = document.getElementById('exp');
   exp.value = TUNE.sky.exposure;
   exp.oninput = () => setTune('sky.exposure', parseFloat(exp.value));
+  // The panel never opens by itself when a scene starts: the pill (or H)
+  // opens it. ?ui=1 starts with it open.
+  if (P.get('ui') !== '1') {
+    panel.style.display = 'none';
+    pill.style.display = 'block';
+  }
 }
 
 function toggleUI(on) {
   document.getElementById('ui').style.display = on ? '' : 'none';
-  document.getElementById('pill').style.display = on ? 'none' : '';
+  document.getElementById('pill').style.display = on ? 'none' : 'block'; // the page's style hides it
   if (walkHint) walkHint.style.display = on && walk.on && !SHOT ? '' : 'none';
 }

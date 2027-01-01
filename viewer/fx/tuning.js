@@ -19,7 +19,7 @@ const pick = (id, name, about, options, def) => item(id, name, about, { kind: 's
 
 /** The pages of the settings menu, and which sections stand on each. */
 export const TABS = [
-  { id: 'vfx', name: 'VFX', sections: ['rubble', 'debris', 'waves'] },
+  { id: 'vfx', name: 'VFX', sections: ['rubble', 'blast', 'debris', 'waves'] },
   { id: 'fire', name: 'Fire and smoke', sections: ['flame', 'smoke', 'fog', 'water', 'entry', 'sea'] },
   { id: 'place', name: 'Sky and site', sections: ['sky', 'life'] },
   { id: 'rest', name: 'Sound and speed', sections: ['sound', 'perf'] },
@@ -103,6 +103,10 @@ export const SECTIONS = [
     range('start', 'Starts', 'Time from liftoff. The FAA papers put it 5 s before ignition.', -20, -4, 0.5, -8, 's'),
     range('stop', 'Stops', 'Time after liftoff.', 2, 40, 1, 22, 's'),
     toggle('atCatch', 'Water at the catch', 'Run it again when the booster comes back.'),
+  ] },
+  { id: 'blast', name: 'Blast on the site', about: 'What the exhaust does to light masts, fences and loose gear round the pad, worked out from their weight and stiffness. The camera never shakes.', items: [
+    toggle('on', 'Move things on the site', 'Let the exhaust sway, bend and tip things over.'),
+    percent('force', 'Blast force', 'Speed of the gas that reaches them. The push grows with its square.', 1.5, 0.2),
   ] },
   { id: 'debris', name: 'Falling ice', about: 'Ice shaken off the cold tanks at liftoff.', items: [
     toggle('on', 'Show falling ice', 'Draw flakes coming off the tanks.'),

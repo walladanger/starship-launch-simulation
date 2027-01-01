@@ -6,9 +6,10 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { groundY } from '../terrain.js';
 import { mulberry32 } from '../materials.js';
 import { Kit, TAU } from '../kit.js';
-import { shed, wallRun, chainLink } from '../padworks.js';
+import { shed, wallRun } from '../padworks.js';
+import { FenceKit, stand } from '../standing.js';
 import Y from '../assets/site/yard.json';
-import { ZONES, SIGNS, CONES } from './layout.js';
+import { ZONES, SIGNS, CONES, GEAR } from './layout.js';
 import * as M from './machines.js';
 import { yardMaterials } from './materials.js';
 
@@ -153,8 +154,6 @@ const PLACE = {
     }
     k.solid(L, 2.2, 2.2, 0, 1.1, 0);
   },
-  spools: (k, { n }) => { for (let i = 0; i < n; i++) k.at((i - n / 2) * 2.3, 0, (i % 2) * 0.6, i * 0.3, () => M.spool(k, 0.75 + (i % 3) * 0.18)); },
-  toilets: (k, { n }) => { for (let i = 0; i < n; i++) k.at(0, 0, (i - (n - 1) / 2) * 1.45, 0, () => M.toilet(k)); },
   washout: (k) => {
     const Q = yardMaterials();
     rim(k, Q.wood, [[-3, -2.2], [3, -2.2], [3, 2.2], [-3, 2.2]], 0.55, 0.08);
@@ -383,8 +382,6 @@ function highway(k, rng) {
   const line = smooth(Y.road, 1.5);
   for (const d of [-0.12, 0.12]) stripe(k, Q.markingYellow, offset(line, d), 0.11, ...(d > 0 ? [3, 9] : [Infinity, 0]));
   for (const d of [-3.65, 3.65]) stripe(k, Q.marking, offset(line, d), 0.12);
-  for (const [x, z] of Y.barrels) k.at(x, groundY(x, z), z, rng() * 6, () => M.barrel(k));
-  for (const [x, z, dx, dz, n] of CONES) for (let i = 0; i < n; i++) k.at(x + dx * i, groundY(x + dx * i, z + dz * i), z + dz * i, 0, () => M.cone(k, 0, 0));
   for (const [x, z, deg, kind] of SIGNS) {
     k.at(x, groundY(x, z), z, -deg * RAD, () => {
       if (kind === 'warn') M.sign(k, { mat: Q.hiVisOrange, diamond: true, w: 0.85, h: 0.85, y: 2 });
@@ -475,6 +472,20 @@ export function shadowShape(group) {
   group.add(mesh);
 }
 
+/** Loose things, which the launch blast can tip over: drawn by standing.js. */
+function looseThings() {
+  const out = [];
+  const put = (kind, x, z, yaw, fixed = false) => out.push({ kind, x, y: groundY(x, z), z, yaw, fixed });
+  const rng = mulberry32(8807);
+  for (const [x, z] of Y.barrels) put('barrel', x, z, rng() * 6, true);
+  for (const [x, z, dx, dz, n] of CONES) for (let i = 0; i < n; i++) put('cone', x + dx * i, z + dz * i, 0, true);
+  for (const [kind, x, z, deg = 0, n = 1, gap = 1.5] of GEAR) {
+    const a = -deg * RAD;
+    for (let i = 0; i < n; i++) { const d = (i - (n - 1) / 2) * gap; put(kind, x + d * Math.sin(a), z + d * Math.cos(a), a + (n > 1 && kind !== 'toilet' ? rng() * 0.5 : 0)); }
+  }
+  return out;
+}
+
 /** Everything that stands still.  Children named Yard_*_Fixed stay for launches. */
 export function buildYardSite() {
   const root = new THREE.Group();
@@ -498,13 +509,10 @@ export function buildYardSite() {
   }
   zone('Yard_Works_Fixed', works);
   zone('Yard_Road_Fixed', highway);
-  const link = [];
-  zone('Yard_Fence_Fixed', (k) => { for (const f of Y.fences) wallRun(k, f, link); });
-  const mesh = new Kit('Yard_Mesh_Fixed');
-  for (const q of link) mesh.put(chainLink(), q, { uv: true });
-  const see = mesh.done();
-  see.children.forEach((m) => { m.castShadow = false; });
-  root.add(see, grass(mulberry32(8111)));
+  const fences = new FenceKit('Yard_Fence');
+  zone('Yard_Fence_Fixed', (k) => { for (const f of Y.fences) wallRun(k, f, fences); });
+  stand('yard', { fences, loose: looseThings() });
+  root.add(grass(mulberry32(8111)));
   return root;
 }
 

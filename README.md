@@ -25,7 +25,7 @@ Open `starship-viewer.html` in Chrome (double-click works — it runs from
 | **WALK** button (or `V`) | first-person walkthrough, WASD + mouse look, Shift sprint, F fly |
 | `?anim=1&autoplay=1&free=1` | the launch animation, live, with a free camera that tracks the vehicle |
 | corner icons in the launch | restart, event skip, play, speed · film camera, orbit, fly · small picture, side by side, swap · hide graphics; hover for names and keys. Click the bottom bar to scrub |
-| `F6`, or the flame icon | settings menu: a VFX page (rocks and rubble, ice, shockwaves), fire and smoke, sky and site, sound and speed, all changed while it runs |
+| `F6`, or the flame icon | settings menu: a VFX page (rocks and rubble, ice, blast, shockwaves), fire and smoke, sky and site, sound and speed, all changed while it runs |
 | `M`, or the speaker icon | sound on or off |
 | `V` while walking | exit walkthrough |
 | `B` / **BIRDS & DRONES** | follow the next bird or drone, `Esc` leaves |
@@ -159,6 +159,7 @@ scene, so they glow, cast shadows and hide the tower correctly.
 | `mist.js` | cold fog, its pull down the rocket, and the fine spray of the deluge |
 | `debrisPhysics.js` | slabs, rocks and gravel thrown out by the exhaust: pushed by the gas, slowed by air, bouncing and rolling on the ground and off buildings; worked out once in fixed steps and stored |
 | `debris.js` | draws them, their dust, and the falling ice |
+| `blastPhysics.js` | what the exhaust does to the site: floodlight masts bend and sway, fence posts lean and give, loose gear slides, tips and rolls; each from its own size, weight and stiffness, worked out once and stored. Drawn by `viewer/standing.js`, which also lists where everything stands |
 | `bake.js` | voxel export for Blender |
 
 URL options: `&fxq=0.6` effect resolution (1 = sharpest, lower = faster) ·
@@ -229,7 +230,8 @@ Recorded pictures (`?shot=1`) are silent, and so is the Blender film.
 ## Effects menu (`F6`, `viewer/fx/tuning.js`, `viewer/effects/`)
 
 Four pages of sections that open and close. **VFX**: rocks and rubble (on/off, range,
-size, amount, small pieces, dust, in percent), falling ice, shockwaves. **Fire and
+size, amount, small pieces, dust, in percent), falling ice, blast on the launch site
+(on/off, force), shockwaves. **Fire and
 smoke**: flames, launch smoke, cold fog, water, re-entry glow, sea landing. **Sky and
 site**, and **Sound and speed**. The picture never shakes unless camera shake is turned
 up under "Light, sky and haze".

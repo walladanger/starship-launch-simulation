@@ -610,6 +610,27 @@ export function cone(k, x, z) {
   k.put('white', cyl(0.068, 0.092, 0.14, 12).translate(x, 0.46, z));
 }
 
+export function drum(k) { // 200 litre steel drum
+  k.put('blue', cyl(0.286, 0.286, 0.86, 20).translate(0, 0.44, 0));
+  for (const y of [0.02, 0.3, 0.58, 0.86]) k.put('blue', cyl(0.298, 0.298, 0.035, 20).translate(0, y, 0));
+  k.put('dark', cyl(0.27, 0.27, 0.012, 20).translate(0, 0.872, 0));
+  k.put('frame', cyl(0.035, 0.035, 0.03, 8).translate(0.17, 0.885, 0));
+}
+
+export function bin(k) { // wheeled rubbish bin
+  const s = new THREE.Shape([V2(-0.25, 0.1), V2(0.22, 0.06), V2(0.29, 0.98), V2(-0.29, 0.98)]);
+  k.put('green', new THREE.ExtrudeGeometry(s, { depth: 0.58, bevelEnabled: false }).translate(0, 0, -0.29));
+  k.box('green', 0.66, 0.06, 0.66, 0, 1.02, 0);
+  for (const z of [-0.25, 0.25]) k.put('rubber', cyl(0.1, 0.1, 0.05, 14).rotateX(Math.PI / 2).translate(-0.24, 0.1, z));
+}
+
+export function stopSign(k) { // folding sign on a stand
+  for (const z of [-0.45, 0.45]) for (const e of [-1, 1]) k.bar('frame', [e * 0.28, 0, z], [e * 0.02, 1.0, z], 0.014, 6);
+  k.put(Y.hiVisOrange, new THREE.BoxGeometry(0.02, 0.8, 1.1).rotateZ(0.2).translate(0.13, 0.68, 0));
+  k.put('white', new THREE.BoxGeometry(0.022, 0.14, 0.8).rotateZ(0.2).translate(0.13, 0.7, 0));
+  k.box('dark', 0.5, 0.05, 0.16, 0, 0.03, 0);
+}
+
 export function jersey(k, L = 3) {
   const s = new THREE.Shape([V2(-0.3, 0), V2(0.3, 0), V2(0.3, 0.08), V2(0.12, 0.33), V2(0.08, 0.82), V2(-0.08, 0.82), V2(-0.12, 0.33), V2(-0.3, 0.08)]);
   k.put('concrete', new THREE.ExtrudeGeometry(s, { depth: L - 0.05, bevelEnabled: false }).translate(0, 0, -L / 2 + 0.025).rotateY(Math.PI / 2));
@@ -629,7 +650,6 @@ export function toilet(k) {
   k.box('white', 0.03, 1.85, 0.72, 0.565, 1.15, 0);
   k.box('white', 1.18, 0.14, 1.18, 0, 2.3, 0);
   k.bar('dark', [-0.4, 2.3, 0.4], [-0.4, 2.6, 0.4], 0.05, 8);
-  k.solid(1.1, 2.2, 1.1, 0, 1.1, 0);
 }
 
 export function dumpster(k, { mat = 'boxBlue', L = 6 } = {}) {
@@ -647,7 +667,6 @@ export function dumpster(k, { mat = 'boxBlue', L = 6 } = {}) {
 export function spool(k, r = 0.9, w = 0.8) {
   for (const s of [-1, 1]) k.put(Y.wood, cyl(r, r, 0.07, 26).rotateX(Math.PI / 2).translate(0, r, (s * w) / 2));
   k.put('cable', cyl(r * 0.72, r * 0.72, w - 0.08, 24).rotateX(Math.PI / 2).translate(0, r, 0));
-  k.solid(1.4 * r, 2 * r, w, 0, r, 0);
 }
 
 /** Shade umbrella over a round table with four stools. */

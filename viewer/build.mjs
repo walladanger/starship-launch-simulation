@@ -40,7 +40,15 @@ const source = readFileSync(path.join(here, 'index.html'), 'utf8').replace(/\r\n
 // Notes name the code behind whatever is clicked: page tags carry their line in
 // index.html, and the page carries a source map of our own files (not libraries).
 const lineAt = (i) => source.slice(0, i).split('\n').length;
-const html = source.replace(/<(style|canvas|div|h1|dl|dt|dd|label|input|button)\b/g, (tag, _n, i) => `${tag} data-code="viewer/index.html:${lineAt(i)}"`);
+// The intro and loading animation goes first in the page, so it is on screen
+// while the browser is still reading the bundle below (viewer/loader/loader.js).
+// The start menus of the desktop and Android apps load the same file.
+const loader = (await esbuild.transform(readFileSync(path.join(here, 'loader', 'loader.js'), 'utf8'), {
+  minify: !debug, target: 'chrome110', legalComments: 'none',
+})).code.trim();
+const html = source
+  .replace(/<(style|canvas|div|h1|dl|dt|dd|label|input|button)\b/g, (tag, _n, i) => `${tag} data-code="viewer/index.html:${lineAt(i)}"`)
+  .replace('<!--LOADER-->', () => `<script>${loader}\ntry { StarshipLoader.viewer(); } catch (e) { console.error(e); }</script>`);
 const map = trim(JSON.parse(result.outputFiles.find((f) => f.path.endsWith('.map')).text), (s) => {
   const file = path.relative(proj, path.resolve(here, 'dist', s)).replaceAll('\\', '/');
   return /^viewer\/.*\.js$/.test(file) ? file : null;
@@ -56,5 +64,9 @@ const out = html.replace('<!--BUNDLE-->', () => `<script>\n${js}\n</script>\n${m
 mkdirSync(path.join(here, 'dist'), { recursive: true });
 const name = debug ? 'starship-viewer.debug.html' : 'starship-viewer.html';
 writeFileSync(path.join(here, 'dist', name), out);
-if (!debug) writeFileSync(path.join(proj, 'starship-viewer.html'), out);
+if (!debug) {
+  writeFileSync(path.join(proj, 'starship-viewer.html'), out);
+  writeFileSync(path.join(proj, 'starship-loader.js'),
+    `// Built from viewer/loader/loader.js by viewer/build.mjs; do not edit. Used by the app start menus.\n${loader}\n`);
+}
 console.log(`bundle: ${(js.length / 1024).toFixed(0)} kB, code map ${(mapTag.length / 1024).toFixed(0)} kB -> dist/${name}`);
