@@ -43,7 +43,7 @@ test('the skies on offer are the ones the sky code has', () => {
 });
 
 test('every setting is used somewhere', () => {
-  const files = ['fx/index.js', 'src/main.js', 'ocean/index.js', 'ocean/spray.js', 'fx/water.js', 'fx/debris.js', 'standing.js', 'yard/index.js', 'yard/life.js', 'sound/index.js', 'sound/mix.js', 'sound/synth.js'];
+  const files = ['fx/index.js', 'src/main.js', 'ocean/index.js', 'ocean/spray.js', 'fx/gas.js', 'fx/water.js', 'fx/debris.js', 'standing.js', 'yard/index.js', 'yard/life.js', 'sound/index.js', 'sound/mix.js', 'sound/synth.js'];
   const src = files.map((f) => readFileSync(new URL(f, import.meta.url), 'utf8')).join('\n');
   for (const p of PATHS) {
     const id = p.split('.')[1];

@@ -681,6 +681,8 @@ export function createLaunchAnim(ctx) {
           pitchAt: (x) => shipAt(x).pitch * D2R, leanAt: s.hover ? (x) => shipAt(x).lean * D2R : null,
         },
         altAt: (x) => boosterAt(x).alt,
+        boosterAt: (x) => { const v = boosterAt(x); return { alt: v.alt, thr: v.thr, lit: v.lit, x: v.east, z: v.z || 0 }; },
+        flown,
       });
     }
 

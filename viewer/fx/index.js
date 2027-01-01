@@ -9,18 +9,37 @@ import { bakeFields } from './bake.js';
 import { buildDebris } from './debris.js';
 import { standing } from '../standing.js';
 import { buildWater, waterRows, sprayAt } from './water.js';
+import { Gas, howFrom } from './gas.js';
 import { TUNE, onTune } from './tuning.js';
 
 /* [engine count, ring radius, start angle, nozzle exit radius] — matches model.js */
 const BOOSTER_RINGS = [[3, 0.98, Math.PI / 2, 0.62], [10, 2.36, 0.12, 0.62], [20, 3.44, 0.12, 0.62]];
 const SHIP_RINGS = [[3, 1.45, Math.PI / 2, 0.62], [3, 2.55, -Math.PI / 2, 1.15]];
 
-export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, ship, scale, steps, propellant, live = false, rocks = true }) {
+export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, ship, scale, steps, propellant, gasLevel = { grid: 'high' }, live = false, rocks = true }) {
   let prop;
   const field = makeFieldUniforms(makeNoise(renderer));
   const pass = new VolumetricPass(camera, field, { scale, steps });
   const U = pass.u;
   U.uSun.value.copy(sunDir).normalize();
+  let gas = null; // the smoke simulation, made when it is first wanted
+  let world = null;
+  let level = gasLevel;
+  let last = null; // what the gas was last asked for
+  /** Brings the simulated smoke to this moment. Returns whether there is any. */
+  function flow(s) {
+    const G = TUNE.gas;
+    U.uGas.value = 0;
+    if (!G.on || !TUNE.smoke.on || !s.boosterAt) { last = null; return false; }
+    if (!gas) { gas = new Gas(renderer, U); if (world) gas.land(world); }
+    const back = last && (s.flown !== last.flown || (s.flown && s.t < last.t)); // the flight will go on differently
+    last = s;
+    if (!gas.goTo(s.t, howFrom({ ...G, ...TUNE.gasCost }, level), s.boosterAt, { most: live ? 10 : Infinity, changed: back })) return false;
+    U.uGas.value = 1;
+    return true;
+  }
+  /** Live only: carry on where a jump in time left the gas behind. */
+  const catchUp = () => { if (gas?.behind && last) flow(last); return !!gas?.behind; };
   /** Colours and burning of the fuel, with any the effects menu overrules. */
   function setFuel() {
     prop = PROPELLANTS[TUNE.flame.fuel || propellant] || PROPELLANTS.methalox;
@@ -152,7 +171,17 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
     steer(ship.gimbals, h.on ? gs : [0, 0], h.on ? es : STILL);
 
     const c = cloudAt(t);
+    const sim = flow(s);
     U.uCloud.value.set(c.radius * K.radius, c.height * K.height, K.on ? c.density * K.density : 0, c.dust * K.dirt);
+    if (sim) {
+      const L = TUNE.gasLook;
+      U.uCloud.value.set(c.radius, c.height, 1, 1);
+      U.uTuneA.value.z = L.fold;
+      U.uTuneB.value.x = L.shadow;
+      U.uTuneC.value.z = L.shade;
+      U.uGLook.value.set(L.density, L.fine, L.soft, L.clear);
+      U.uGTint.value.set(L.dirt, L.glow, L.hollow, L.puff);
+    } else if (TUNE.gas.on && s.boosterAt) U.uCloud.value.z = 0;
     U.uCloudB.value.set(c.age, c.grow, c.lift, c.dome);
     U.uCloudC.value.set(0, 0, c.drift[0] * K.drift, c.drift[1] * K.drift);
 
@@ -208,7 +237,7 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
     debris.update(t, s.altAt, TUNE.debris, TUNE.rubble);
     standing.update(t, TUNE.blast, live, TUNE.life.clear);
     water.update(t, near ? Math.min(hit * b.thr, 1) * 0.5 : 0, TUNE.water);
-    pass.setActive((F.on && (b.on || h.on)) || (K.on && c.density * K.density > 0.002) || heat > 0 || m.ground + m.hull + m.farm + w.press * w.thick > 0.001);
+    pass.setActive((F.on && (b.on || h.on)) || U.uCloud.value.z > 0.002 || heat > 0 || m.ground + m.hull + m.farm + w.press * w.thick > 0.001);
   }
 
   /** Voxel grids of the current moment, for Blender (see capture.mjs vdb). */
@@ -227,12 +256,14 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
     return v;
   };
   /** Sharpness of every view; they are redrawn at the new size after a resize. */
-  const setQuality = ({ scale, steps, adapts }) => {
+  const setQuality = ({ scale, steps, adapts, gas: g }) => {
+    if (g) level = g;
     U.uSteps.value = steps;
     for (const v of views) v.setQuality({ scale, adapts });
   };
 
+  U.uGas.value = TUNE.gas.on ? 1 : 0;
   if (live) pass.warm(renderer);
 
-  return { pass, update, land: (world) => { debris.land(world); standing.land(world); }, uniforms: U, get prop() { return prop; }, bake, viewFrom, setQuality };
+  return { pass, update, catchUp, get gas() { return gas; }, land: (w) => { world = w; gas?.land(w); debris.land(w); standing.land(w); }, uniforms: U, get prop() { return prop; }, bake, viewFrom, setQuality };
 }
