@@ -867,6 +867,14 @@ export function createLaunchAnim(ctx) {
     return { all, at: all.indexOf(document.activeElement) };
   }
   function once(what) {
+    // watching the film: Options / Menu takes the controls, the rest waits for a flight
+    if (!flown) {
+      if (what === 'pause') {
+        takeControls();
+        if (!flown) ctx.toast?.('Not at this moment', 'You can take over during the launch, and in the last minute before a landing.');
+      }
+      return;
+    }
     if (what === 'prev' || what === 'next') {
       if (!hud.panel.carded) return; // flying: the D-pad steers
       const { all, at } = cardButtons();
@@ -1075,6 +1083,7 @@ export function createLaunchAnim(ctx) {
     state: S,
     api,
     tick(dt) {
+      if (!flown) controls.read(); // the controller's Options / Menu button takes over from the film
       if (!S.playing) {
         if (flown) controls.read(); // the gamepad's start button
         return;

@@ -252,3 +252,13 @@ Append-only. Newest entries at the bottom. Never overwrite another agent's entri
 - **Trap:** the 30 MB page cannot draw anything on its own thread while it builds the world; anything meant to move then must live in a worker or in a CSS transform/opacity animation.
 - **Verification:** `viewer/loader.test.mjs` (5 tests: scene names, both looks and both modes run on a stand-in canvas). Headless Chromium 158 with SwiftShader: walk, look (390x844) and launch scenes load behind it, it fades out once frames flow, the panel never shows. The 17 seams/yard tests fail on Node 22/24 for lack of `Uint8Array.fromBase64`, as on main.
 - **Not tested:** the Electron app itself (no Electron here), a real phone, a GPU.
+
+---
+
+### ARS-20270101-002 — Menus with a game controller
+
+- **Agent:** Claude Code (cloud, branch `claude/pad-menus`), role: implementer
+- **Date:** 2027-01-01
+- **Added (user choice "Add menu control"):** `viewer/input/padnav.js`, a plain script with no imports that puts `StarshipPadNav` on the window: the D-pad or left stick moves to the nearest button that way (`nearest()`), ✕ / A presses it, ○ / B goes back (Escape, or `onBack`), a held direction repeats, and a ring shows where it is. The Android app keeps a copy in `shell/padnav.js`. In the viewer, while the film plays, Options / Menu takes the controls (or says why not, like Y).
+- **Not wired yet:** the desktop start screen. PR 58 replaces `desktop/menu.html` with a start screen bundled from `desktop/home/`; once it is on main, `import '../../viewer/input/padnav.js'` and `StarshipPadNav.start()` in `desktop/home/main.js` is the hook. `menu.html` only allows inline scripts, so it is left as it is.
+- **Verification:** `viewer/padnav.test.mjs` (5 tests, a fake page and pad); `npm test` otherwise fails only the 17 tests that fail the same way on main under Node 22 here. No browser or controller was available.
