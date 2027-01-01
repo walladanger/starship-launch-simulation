@@ -21,6 +21,7 @@ import { buildWorld } from '../model.js';
 import { SHIP, setShip } from '../ships/active.js';
 import { createLaunchAnim } from '../anim.js';
 import { createFireball } from '../pilot/fireball.js';
+import { createIonLight } from '../fx/ions.js';
 import { groundY, setGroundCurve } from '../terrain.js';
 import { createLaunchFx } from '../fx/index.js';
 import { aimCamera, createPictures } from '../views.js';
@@ -73,6 +74,7 @@ let ANIM = null; // launch-cycle animation (?anim=1)
 let SEA = null; // ocean and landing barge (?anim=1)
 let shadowAt = 'pad'; // where the sun's shadow map is aimed, see aimSun()
 const FIRE = P.get('anim') ? createFireball() : null; // for flights that go wrong
+let IONS = null; // the light of a ship's ion engines
 let LIFE = null; // birds and drones (?life=0 leaves them out)
 let FOLLOW = null; // camera that flies beside one of them (B)
 // recorded pictures never depend on what someone picked in the menu
@@ -503,6 +505,7 @@ function init() {
 
   // camera first: the volumetric flame/smoke pass and the animation both use it
   camera = new THREE.PerspectiveCamera(18, window.innerWidth / window.innerHeight, 1.0, 3000000);
+  if (P.get('anim') === '1' && world.ship.setIons) IONS = window.BRAIN.ions = createIonLight(world.ship);
   if (P.get('export') !== 'glb' && (P.get('anim') === '1' || P.get('launch') === '1')) {
     FX = createLaunchFx({
       renderer, scene, camera, sunDir,
@@ -552,6 +555,7 @@ function init() {
     ANIM = createLaunchAnim({
       sea: SEA,
       fireball: FIRE,
+      ions: IONS,
       booster: world.booster,
       ship: world.ship,
       fx: FX,
@@ -894,6 +898,7 @@ function lightFromSky(light) {
   fillLight.intensity = 0.38 * amb;
   hemiLight.intensity = 0.32 * amb;
   renderer.toneMappingExposure = exposure * light.gain;
+  if (IONS) IONS.setSky(light, SKY.look);
   if (FX) {
     // the smoke was tuned under a 23 degree morning sun; keep it there and scale
     const u = FX.uniforms;
@@ -997,6 +1002,7 @@ function addScene(comp, cam, fxPass, inset = false) {
     fxPass.sceneDepth = clouds; // the scene's depth, for hiding smoke behind things
     comp.addPass(fxPass);
     if (FIRE) comp.addPass(FIRE.makePass(cam, clouds));
+    if (IONS) comp.addPass(IONS.makePass(cam, clouds));
   }
   const glare = SKY.makeGlare(cam, clouds, num('glare', 1));
   comp.addPass(glare);

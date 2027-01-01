@@ -201,7 +201,7 @@ function filmCam(t) {
     if (pa.follow) {
       const v = spotOf(pa.follow, t, pa.at);
       out.tx = v.east;
-      out.tz = v.z || 0;
+      out.tz = pa.z ?? (v.z || 0);
       out.look = Math.max(v.alt, 12); // the hold must keep tracking its vehicle
     }
     return out;
@@ -217,7 +217,7 @@ function filmCam(t) {
     const k = !pa.follow ? u : pb.follow ? 1 : 1 - u;
     const still = pa.follow ? pb : pa;
     out.tx = lerp(still.tx || 0, v.east, k);
-    out.tz = lerp(still.tz || 0, v.z || 0, k);
+    out.tz = lerp(still.tz || 0, pa.z ?? (v.z || 0), k); // z: looks past a ship that slides aside
     out.look = lerp(still.look || 0, Math.max(v.alt, 12), k); // aim at the vehicle itself
   } else {
     out.tx = lerp(pa.tx, pb.tx, u);
@@ -262,7 +262,7 @@ function soloFrame(t, { clock, ship: s }) {
 }
 
 export function createLaunchAnim(ctx) {
-  const { booster, ship, boiloff, earth, tower, tower2, olm, water, applyCam, view, dirtyFn, shakeFn, fx, setFly, flyHeight, flyVehicle, placeCam, sea, quality, fireball } = ctx;
+  const { booster, ship, boiloff, earth, tower, tower2, olm, water, applyCam, view, dirtyFn, shakeFn, fx, setFly, flyHeight, flyVehicle, placeCam, sea, quality, fireball, ions } = ctx;
 
   const S = { playing: false, t: T_START, dur: T_END, free: !!ctx.free, ended: false, rate: 1, fly: false, layout: 'pip', pin: null, view: 'film', flying: false, help: true };
 
@@ -341,7 +341,7 @@ export function createLaunchAnim(ctx) {
     hud.scrub.style.cssText = 'position:absolute;bottom:0;left:0;right:0;height:16px;pointer-events:auto;cursor:pointer';
     hud.scrub.addEventListener('pointerdown', (e) => scrubTo(e.clientX));
     root.appendChild(hud.scrub);
-    hud.panel = createPanel(root, { stack: `${nameOf('ship')} and ${nameOf('booster')}`, booster: nameOf('booster'), ship: nameOf('ship') }, !!SOLO);
+    hud.panel = createPanel(root, { stack: `${nameOf('ship')} and ${nameOf('booster')}`, booster: nameOf('booster'), ship: nameOf('ship') }, !!SOLO, !!BODY?.ship.ions);
     document.body.appendChild(root);
     hud.root = root;
     showCamera();
@@ -639,6 +639,7 @@ export function createLaunchAnim(ctx) {
     if (sea && !SOLO) sea.land(ship.group, s, t);
     ship.pose?.(s.fx ? { ...s, t } : { open: s.open, heat: s.heatOut, rings: s.rings, legsDown: s.legsDown });
     if (flaps) for (const [pivot, side, aft] of flaps) pivot.rotation.y = side * flapAngle(s, t, aft);
+    ions?.update(t, s, shipAt);
   }
 
   function apply(t) {
@@ -859,6 +860,7 @@ export function createLaunchAnim(ctx) {
     } else if (what === 'engines') wish.engines = true;
     else if (what === 'auto') S.auto = !S.auto;
     else if (what === 'help') S.help = !S.help;
+    else if (what === 'crew') S.empty = flown.now.ions ? !S.empty : false;
     else if (what === 'rewind') rewind();
     else if (what === 'again') hud.panel.carded ? hud.panel.root.querySelector('.card button')?.click() : again();
     else if (what === 'pause') S.playing ? doPause() : doPlay();
@@ -876,9 +878,9 @@ export function createLaunchAnim(ctx) {
       if (t >= flown.end) { doPause(); showEnd(); }
       return;
     }
-    if (S.auto && (c.pitch || c.side || c.throttle || wish.stage || wish.engines)) S.auto = false; // hands on: yours again
+    if (S.auto && (c.pitch || c.side || c.slide || c.throttle || wish.stage || wish.engines)) S.auto = false; // hands on: yours again
     const m = mirrorOf(view.az);
-    flown.advance(t, { ...c, pitch: c.pitch * m, side: -c.side * m, ...wish, auto: S.auto, help: S.help });
+    flown.advance(t, { ...c, pitch: c.pitch * m, side: -c.side * m, slide: c.slide && [c.slide[0] * m, -c.slide[1] * m], ...wish, auto: S.auto, help: S.help, empty: S.empty });
     wish = {};
     const s = flown.now;
     const [px, pz, reach] = SOLO ? [SITE.pad, SITE.z, 95] : [0, 0, 330];
@@ -912,7 +914,7 @@ export function createLaunchAnim(ctx) {
     const r = flown.reading();
     r.deck = flown.home === 'barge';
     const { s, g } = r;
-    panel.update(r, { auto: S.auto, help: S.help, mirror: mirrorOf(view.az), keys: S.t - flown.t0 < 25 || !S.playing });
+    panel.update(r, { auto: S.auto, help: S.help, empty: S.empty, mirror: mirrorOf(view.az), keys: S.t - flown.t0 < 25 || !S.playing });
     if (s.end) return panel.say(s.end.text, s.end.kind === 'lost');
     const tank = s.body === 'ship' ? s.shipTank : s.boosterTank;
     if (tank <= 0 && s.body !== 'stack') return panel.say('Out of propellant', true);

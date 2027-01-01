@@ -5,6 +5,7 @@ import { merge } from './parts.js';
 import { TAU, mark, bluntOgive, mount, bareShip, panel } from './hull.js';
 import { turned } from './shell.js';
 import { HELIO, blackbody, petalTemp } from '../ships/heliotrope.js';
+import { ENGINES, COUNT, glowOf } from '../ships/ions.js';
 
 const R = HELIO.radius;
 const SKIRT = 6; // the hull starts here; below it hang the magnet rings
@@ -23,21 +24,36 @@ export function heliotrope(MAT, H) {
   });
   g.add(turned(black, SKIRT, H, rAt, { steps: 160, ease: 1.35, seg: 160 }));
 
-  // thin lines of light, where the magnet coils run under the skin
-  const seam = glow('HelioSeam', 0x39d6e8);
-  const lines = [];
-  for (const y of [11.5, 33, 45, 54]) lines.push(new THREE.TorusGeometry(rAt(y) + 0.005, 0.035, 6, 160).rotateX(Math.PI / 2).translate(0, y, 0));
-  for (let k = 0; k < 4; k++) {
-    const a = (k / 4) * TAU;
+  // the ion engines: every thin line is one, and lights by itself
+  const ion = { uIon: { value: new Float32Array(COUNT) }, uIdle: { value: 0.3 } };
+  const seam = glow('HelioIons', 0xffffff);
+  seam.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, ion);
+    sh.vertexShader = `attribute float aIon; uniform float uIon[${COUNT}]; varying float vIon;\n${sh.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\nvIon = uIon[int(aIon + 0.5)];');
+    sh.fragmentShader = `uniform float uIdle; varying float vIon;\n${sh.fragmentShader}`.replace('#include <color_fragment>', `#include <color_fragment>
+      diffuseColor.rgb = vec3(0.006, 0.022, 0.020) + vec3(0.004, 0.045, 0.036) * uIdle + vec3(0.30, 3.2, 2.5) * vIon + vec3(2.2, 1.2, 1.5) * vIon * vIon * vIon;`);
+  };
+  const lines = ENGINES.map((e) => {
+    const n = 20;
     const pts = [];
-    for (let i = 0; i <= 40; i++) {
-      const y = 33 + ((H - 1.2 - 33) * i) / 40;
-      pts.push(new THREE.Vector3((rAt(y) + 0.01) * Math.sin(a), y, (rAt(y) + 0.01) * Math.cos(a)));
+    for (let i = 0; i <= n; i++) {
+      const u = (i / n) * 2 - 1;
+      const y = e.kind === 'ring' ? e.y : e.y + u * e.half;
+      const a = e.kind === 'ring' ? e.a + u * e.half : e.a;
+      pts.push(new THREE.Vector3((rAt(y) + 0.008) * Math.sin(a), y, (rAt(y) + 0.008) * Math.cos(a)));
     }
-    lines.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 60, 0.03, 6));
+    return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), n, 0.035, 6);
+  });
+  const engines = mark(merge(lines, seam, 'IonEngines'), false);
+  const each = engines.geometry.attributes.position.count / COUNT;
+  engines.geometry.setAttribute('aIon', new THREE.Float32BufferAttribute(Float32Array.from({ length: each * COUNT }, (_, i) => Math.floor(i / each)), 1));
+  g.add(engines);
+  /** power: share of full thrust of each engine. idle: 0 bright day to 1 night. */
+  function setIons(power, idle) {
+    for (let i = 0; i < COUNT; i++) ion.uIon.value[i] = power ? glowOf(power[i]) : 0;
+    ion.uIdle.value = idle;
+    return ion.uIon.value;
   }
-  g.add(merge(lines, seam, 'CoilLines'));
-  g.getObjectByName('CoilLines').castShadow = false;
 
   // cockpit: one dark wrap of glass on the side away from the belly
   const pane = [];
@@ -90,6 +106,25 @@ export function heliotrope(MAT, H) {
   // ---- petals: heat pipes under a thin skin, glowing at the heat they shed
   const { length, width, count } = HELIO.petals;
   const hot = new THREE.MeshStandardMaterial({ name: 'HelioPetal', color: 0x15161a, roughness: 0.55, metalness: 0.3, emissive: 0xffffff, emissiveIntensity: 0, side: THREE.DoubleSide });
+  /* Five heat pipes up each petal. From afar they are thinner than a pixel, where
+   * real tubes flicker and crawl, so they are painted on: every pixel takes the
+   * exact share of pipe that lies within it. */
+  hot.onBeforeCompile = (sh) => {
+    sh.vertexShader = `varying vec2 vPipe;\n${sh.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\nvPipe = position.zy;');
+    sh.fragmentShader = `varying vec2 vPipe; float pipe = 0.0;\n${sh.fragmentShader}`
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float wide = max(fwidth(vPipe.x), 1e-4);
+        for (int i = -2; i <= 2; i++) {
+          float from = float(i) * 0.6 - 0.05;
+          pipe += clamp((min(vPipe.x + 0.5 * wide, from + 0.10) - max(vPipe.x - 0.5 * wide, from)) / wide, 0.0, 1.0);
+        }
+        float soft = max(fwidth(vPipe.y), 0.02);
+        pipe *= smoothstep(0.6 - soft, 0.6 + soft, vPipe.y) * (1.0 - smoothstep(${(length - 1.6).toFixed(1)} - soft, ${(length - 1.6).toFixed(1)} + soft, vPipe.y));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.165, 0.18), pipe);`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.42, pipe);')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, 0.8, pipe);')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= 1.0 - 0.75 * pipe;');
+  };
   const petals = [];
   for (let k = 0; k < count; k++) {
     const h = mount(g, 45 + k * 90, R - 0.05, HINGE);
@@ -120,16 +155,6 @@ export function heliotrope(MAT, H) {
     pg.setIndex(ix);
     pg.computeVertexNormals();
     pivot.add(mark(new THREE.Mesh(pg, hot)));
-    const pipes = [];
-    for (const z of [-1.2, -0.6, 0, 0.6, 1.2]) {
-      const p = [];
-      for (let j = 0; j <= 20; j++) {
-        const y = 0.6 + ((length - 2.2) * j) / 20;
-        p.push(new THREE.Vector3(rAt(HINGE + y) - R - (R - Math.sqrt(R * R - z * z)) + 0.05, y, z));
-      }
-      pipes.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(p), 40, 0.045, 6));
-    }
-    pivot.add(merge(pipes, MAT.finSteel, 'HeatPipes'));
     h.add(merge([new THREE.CylinderGeometry(0.26, 0.26, width + 0.5, 24).rotateX(Math.PI / 2).translate(0.2, 0, 0)], MAT.finSteel, 'PetalHinge'));
     petals.push(pivot);
   }
@@ -156,13 +181,12 @@ export function heliotrope(MAT, H) {
     const [r, gr, b] = blackbody(petalTemp(heat, open));
     hot.emissive.setRGB(r, gr, b);
     hot.emissiveIntensity = heat > 0 ? 0.95 : 0;
-    ringGlow.color.setRGB(0.10, 0.75, 0.90).multiplyScalar(0.15 + rings * 0.85);
-    seam.color.setRGB(0.10, 0.75, 0.90).multiplyScalar(0.08 + rings * 0.4);
+    ringGlow.color.setRGB(0.10, 0.75, 0.90).multiplyScalar(0.03 + 0.97 * rings * rings);
     for (const l of legs) {
       l.rotation.z = -(1 - legsDown) * 0.2; // flat against the hull
       l.position.y = (1 - legsDown) * 9; // and drawn up beside it
     }
   }
   pose({});
-  return bareShip(g, { foot, pose, petals, hot });
+  return bareShip(g, { foot, pose, petals, hot, setIons, hullAt: rAt });
 }

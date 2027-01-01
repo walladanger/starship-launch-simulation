@@ -31,11 +31,12 @@ const KEYS = [
   ['Arrows, W A S D', 'steer the nose'], ['E / Q', 'more / less throttle'], ['Space', 'let the ship go'], ['C', 'engines on / off'],
   ['F', 'landing help on / off'], ['O', 'autopilot'], ['Backspace', 'go back 10 seconds'], ['Enter', 'start again'], ['P', 'pause'], ['Y', 'stop flying'],
 ];
+const ION_KEYS = [['Shift + arrows', 'slide on the ion engines'], ['X', 'people aboard / empty ship']];
 const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
 const far = (m) => (Math.abs(m) >= 9950 ? `${(m / 1000).toFixed(0)} km` : Math.abs(m) >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${m.toFixed(Math.abs(m) < 20 ? 1 : 0)} m`);
 
 /** alone: a ship without a booster has nothing to let go of. */
-export function createPanel(parent, NAMES, alone = false) {
+export function createPanel(parent, NAMES, alone = false, ions = false) {
   const style = document.createElement('style');
   style.textContent = CSS;
   document.head.appendChild(style);
@@ -57,7 +58,7 @@ export function createPanel(parent, NAMES, alone = false) {
   parent.appendChild(root);
   const $ = (q) => root.querySelector(q);
   const ui = { name: $('.dials h2'), ring: $('.ring'), lever: $('.lever'), want: $('.want'), list: $('dl'), say: $('.say'), keys: $('.keys'), card: $('.card') };
-  ui.keys.append(...KEYS.filter(([k]) => !(alone && k === 'Space')).map(([k, what]) => {
+  ui.keys.append(...[...KEYS, ...(ions ? ION_KEYS : [])].filter(([k]) => !(alone && k === 'Space')).map(([k, what]) => {
     const row = document.createElement('div');
     const b = document.createElement('b');
     b.textContent = k;
@@ -88,7 +89,7 @@ export function createPanel(parent, NAMES, alone = false) {
   }
 
   /** mirror: -1 when the camera looks from the other side; see anim.js. */
-  function update(r, { auto, help, mirror = 1, keys = true }) {
+  function update(r, { auto, help, empty = false, mirror = 1, keys = true }) {
     const { s, g } = r;
     ui.name.textContent = auto ? `Autopilot: ${NAMES[s.body]}` : NAMES[s.body];
     ui.keys.hidden = !keys;
@@ -116,6 +117,7 @@ export function createPanel(parent, NAMES, alone = false) {
     } else if (s.body === 'ship') list.push(['Low point', r.low < -999e3 ? 'far below' : far(r.low)], ['Goal', '100 km']);
     else list.push(['Side load', `${Math.round((r.load / 21000) * 100)}%`, r.load > 13000]);
     if (r.goal === 'land') list.push(['Landing help', help ? 'on' : 'off']);
+    if (ions) list.push(['Aboard', empty ? 'nobody' : 'people'], ['In the cabin', `${(s.cabin || s.gforce).toFixed(1)} g`, s.cabin > 6]);
     table(list);
   }
   function say(text, now = false) {

@@ -170,7 +170,8 @@ export function takeOver(show, { t: t0, keep = 'ship', who = null, home = 'barge
     let cmd;
     if (c.auto) cmd = { aim: a.aim, lever: a.lever, lit: a.lit };
     else cmd = { pitch: c.pitch, side: c.side, lever: c.setLever ?? s.lever + (c.throttle || 0) * 0.45 * DT, lit: c.engines ? !s.lit : s.lit };
-    if (!c.auto && c.help && steadies(s)) cmd.aim = steady(s, c, a.aim);
+    if (!c.auto && c.help && steadies(s)) cmd.aim = c.slide ? [360 * Math.round(s.pitch / 360), 0] : steady(s, c, a.aim); // upright while the ion engines slide it
+    if (!c.auto) Object.assign(cmd, { slide: c.slide, empty: c.empty });
     if (s.held) {
       // on the mount until the count reaches zero
       const n = { ...s, t: s.t + DT, lit: s.t + DT >= -3, spool: clamp((s.t + 3) / 3) };
@@ -213,6 +214,7 @@ export function takeOver(show, { t: t0, keep = 'ship', who = null, home = 'barge
     if (e.kind === 'orbit') return Object.assign(step(s, { aim: [90, 0], lever: 0, lit: false }, DT), { end: e });
     n.lit = false;
     n.spool = Math.max(s.spool - DT / 0.4, 0);
+    if (n.ions) n.ions = [0, 0, 0, 0];
     Object.assign(n, { vx: 0, vy: 0, vz: 0, wp: 0, ws: 0, pushP: 0, pushS: 0, load: 0, q: 0, gforce: 1 });
     if (e.kind === 'lost') return n;
     if (e.kind === 'caught') n.arm = clamp(s.arm + DT / 1.2);

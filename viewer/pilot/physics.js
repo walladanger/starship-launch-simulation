@@ -13,6 +13,8 @@
  * gives the speeds and heights on the Flight 15 chart (pilot.test.mjs checks
  * it). Masses and turning power are estimates.
  */
+import { limitsFor, gAt, ION } from '../ships/ions.js';
+
 const D2R = Math.PI / 180;
 export const G0 = 9.80665;
 export const EARTH_R = 6371000;
@@ -50,6 +52,7 @@ export function fitBodies({ booster, ship, dia, push: each = SEA_NOW }) {
   FRONT = (Math.PI * dia * dia) / 4;
   // a ship with a jet of its own instead of rocket engines
   const { jet } = ship;
+  ION_SHIP = !!ship.ions;
   BREATHES = jet?.air ? { ...jet, share: jet.ve / jet.air } : null;
   SEA_ENGINE = jet ? { sl: jet.thrust, vac: jet.thrust, flow: jet.thrust / jet.ve } : RAPTOR;
   LOWEST = jet ? 0.08 : 0.4;
@@ -60,6 +63,7 @@ export function fitBodies({ booster, ship, dia, push: each = SEA_NOW }) {
   RINGS.land = jet ? 1 : Math.max(3, Math.ceil((2.2 * G0 * (ship.dry + 0.055 * ship.prop)) / each));
 }
 const SEA_NOW = 2.25e6;
+let ION_SHIP = false; // pushes itself sideways and round with small engines all over the hull
 let push = 1; // thrust of one engine against the Raptor below
 let RINGS = { booster: [3, 10, 20], sea: [3], vac: 3, land: 3 };
 const RAPTOR = { sl: 2.25e6, vac: 2.45e6, flow: 2.45e6 / (350 * G0) };
@@ -188,15 +192,17 @@ export function turnPower(s) {
 }
 
 /** command: { pitch, side } wanted turn rates as -1..1 of the fastest, or
- *  { aim: [pitch, side] } to go to an attitude; lever 0..1; lit. */
+ *  { aim: [pitch, side] } to go to an attitude; lever 0..1; lit. A ship with ion
+ *  engines also takes slide: [right, away] -1..1, and empty: nobody aboard. */
 export function step(s, cmd, dt) {
   const n = { ...s, t: s.t + dt, lever: clamp(cmd.lever ?? s.lever), lit: cmd.lit ?? s.lit };
   const tank = s.body === 'ship' ? 'shipTank' : 'boosterTank';
   if (n[tank] <= 0) n.lit = false;
 
   // attitude: turn as fast as asked, as soon as the engines or thrusters allow
-  const power = turnPower(n);
-  const most = BODY[s.body].turn;
+  const ions = ION_SHIP && s.body === 'ship' ? limitsFor(massOf(s), { crew: !cmd.empty }) : null;
+  const power = ions ? Math.max(ions.turn / D2R, turnPower(n)) : turnPower(n);
+  const most = ions && cmd.empty ? 150 : BODY[s.body].turn;
   const turn = (angle, rate, want, aim) => {
     let goal = want * most;
     if (aim != null) {
@@ -224,15 +230,27 @@ export function step(s, cmd, dt) {
   const ax = (F * nose[0] + air.force[0]) / m - (u * s.vy) / r;
   const ay = (F * nose[1] + air.force[1]) / m - MU / (r * r) + (u * u) / r;
   const az = (F * nose[2] + air.force[2]) / m;
-  n.vx = s.vx + ax * dt;
-  n.vy = s.vy + ay * dt;
-  n.vz = s.vz + az * dt;
+  let slip = [0, 0, 0];
+  if (ions) {
+    // across the hull: right in the launch plane, and south
+    const [sp, cp, sq, cq] = [Math.sin(n.pitch * D2R), Math.cos(n.pitch * D2R), Math.sin(n.side * D2R), Math.cos(n.side * D2R)];
+    const ease = Math.min(dt / 0.1, 1); // the engines take a moment
+    const was = s.ions || [0, 0, 0, 0];
+    const want = [...(cmd.slide || [0, 0]).map((v) => v * ions.push), ((n.wp - s.wp) / dt) * D2R, ((n.ws - s.ws) / dt) * D2R];
+    n.ions = was.map((v, i) => v + (want[i] - v) * ease);
+    const [a, b] = n.ions;
+    slip = [a * cp - b * sp * sq, -a * sp - b * cp * sq, b * cq];
+  }
+  n.vx = s.vx + (ax + slip[0]) * dt;
+  n.vy = s.vy + (ay + slip[1]) * dt;
+  n.vz = s.vz + (az + slip[2]) * dt;
   n.x = s.x + ((s.vx + n.vx) / 2) * dt * (EARTH_R / r);
   n.y = s.y + ((s.vy + n.vy) / 2) * dt;
   n.z = s.z + ((s.vz + n.vz) / 2) * dt;
   n.q = air.q;
   n.load = air.load;
   n.gforce = Math.hypot(F * nose[0] + air.force[0], F * nose[1] + air.force[1], F * nose[2] + air.force[2]) / m / G0;
+  if (ions) n.cabin = Math.hypot(n.gforce, gAt(ION.cabin, { push: [n.ions[0], n.ions[1]], turn: [n.ions[3], -n.ions[2]], rate: Math.hypot(n.wp, n.ws) * D2R }));
   const flow = saving(s) * push * n.spool * e.thr * (e.sea * SEA_ENGINE.flow + e.vac * VAC_ENGINE.flow);
   n[tank] = Math.max(n[tank] - (flow * dt) / (s.body === 'ship' ? SHIP.prop : BOOSTER.prop), 0);
   return n;
