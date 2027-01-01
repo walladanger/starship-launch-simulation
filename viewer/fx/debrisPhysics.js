@@ -67,13 +67,13 @@ export function gasAt(s, q, y, P, h, o) {
     const in2 = 1 - ss(deep * 0.55, deep, Math.abs(y - mid));
     if (in1 * in2 > 0) {
       const rise = d > 0 ? 0.54 * Math.exp(-d / 28) : clamp(trenchFloor(s + e * 0.5) - trenchFloor(s - e * 0.5), -1.2, 0.7);
-      const u = (JET * Math.sqrt(P / (1 + (h / 55) ** 2)) * in1 * in2 * Math.min(0.35 + a / 12, 1)) / (1 + d / 60) / Math.hypot(1, rise);
+      const u = (JET * Math.sqrt(P / (1 + (h / 55) ** 2)) * in1 * in2 * Math.min(0.35 + a / 12, 1)) / (1 + d / 60) / Math.sqrt(1 + rise * rise);
       o[0] = e * u;
       o[1] = (0.24 * u * q) / wide * (d > 0 ? 1 : 0);
       o[2] = rise * u;
     }
   }
-  const r = Math.hypot(s, q) + 0.1;
+  const r = Math.sqrt(s * s + q * q) + 0.1;
   const thick = 2.5 + 0.13 * r;
   if (r < 260 && y < thick) {
     // over the pad: a little before liftoff, most of it as the rocket clears the mount
@@ -86,7 +86,7 @@ export function gasAt(s, q, y, P, h, o) {
 }
 
 /** Boxes [x0 y0 z0 x1 y1 z1] sorted into 12 m squares. */
-function crates(boxes) {
+export function crates(boxes) {
   const C = 12;
   const map = new Map();
   for (const b of boxes) {
@@ -106,8 +106,8 @@ function crates(boxes) {
  *  stops for it: step(ms) works for that long and says whether it is finished
  *  (no ms: all of it), set() is the result so far.
  *  ground(x, z): height of the ground; boxes: solid things; climb(t): metres the
- *  rocket has risen; amount and force: 1 = normal. */
-export function throwDebris({ ground, boxes = [], climb, amount = 1, force = 1, seed = 4127 }) {
+ *  rocket has risen; amount, small (the gravel) and force: 1 = normal. */
+export function throwDebris({ ground, boxes = [], climb, amount = 1, small = amount, force = 1, seed = 4127 }) {
   const near = crates(boxes);
   const puffs = [];
   const gas = [0, 0, 0];
@@ -369,7 +369,7 @@ export function throwDebris({ ground, boxes = [], climb, amount = 1, force = 1, 
   const sets = {};
   const queue = ['slab', 'rock', 'gravel'].map((kind) => {
     sets[kind] = { count: 0, half: [], start: [0], rows: new Float32Array(1 << 16) };
-    return { kind, i: 0, n: Math.round(KINDS[kind].n * amount) };
+    return { kind, i: 0, n: Math.round(KINDS[kind].n * (kind === 'gravel' ? small : amount)) };
   });
   const add = (S, p) => {
     const at = S.start[S.count] * ROW;

@@ -150,11 +150,11 @@ export function shipLong(MAT, rng, H, rings, v3) {
     g.updateMatrixWorld(true);
     const M = pivot.matrixWorld.clone();
     if (side < 0) M.multiply(new THREE.Matrix4().makeScale(1, 1, -1));
-    field.plane(M, f.box, f.inside, f.zAt);
+    field.plane(M, f.box, f.inside, f.zAt, pivot);
   }
   const tiles = field.build(MAT.tile);
-  tiles.visible = false;
-  g.add(tiles);
+  for (const m of tiles) m.visible = false;
+  g.add(tiles[0]); // the others are on their flaps already
 
   // ---- leeward side: two long raceways, vents, hinge brackets, lifting points
   const fit = [];
@@ -177,5 +177,5 @@ export function shipLong(MAT, rng, H, rings, v3) {
   const frost = [film('ShipFrost', 3.2, 19.4, R + 0.012, MAT.shipFrost, ...lee), film('ShipFrost', 20.2, 29.6, R + 0.012, MAT.shipFrost, ...lee)];
   const soot = [film('ShipSoot', 0.05, 15, R + 0.009, MAT.shipSoot, ...lee)];
   g.add(...frost, ...soot);
-  return { group: g, tiles: tiles.count, tileMeshes: [tiles], tileShell: shell, gimbals, bodies, frost, soot };
+  return { group: g, tiles: tiles.reduce((n, m) => n + m.count, 0), tileMeshes: tiles, tileShell: shell, gimbals, bodies, frost, soot };
 }

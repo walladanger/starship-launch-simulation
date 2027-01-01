@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  SECTIONS, TUNE, PATHS, specOf, tuneOf, setTune, resetTune, changedTune, loadTune, fitting, onTune,
+  SECTIONS, TABS, TUNE, PATHS, specOf, tuneOf, setTune, resetTune, changedTune, loadTune, fitting, onTune,
   saveNow, loadSaved, presets, savePreset, removePreset,
 } from './fx/tuning.js';
 import { dropletAt } from './fx/water.js';
@@ -27,6 +27,14 @@ test('every setting explains itself and starts inside its own range', () => {
   }
 });
 
+test('every section stands on one page of the menu, rocks and rubble first', () => {
+  assert.deepEqual(TABS.flatMap((x) => x.sections).sort(), SECTIONS.map((s) => s.id).sort());
+  assert.equal(TABS[0].name, 'VFX');
+  assert.equal(TABS[0].sections[0], 'rubble');
+});
+
+test('the picture never shakes unless it is asked to', () => assert.equal(specOf('sky.shake').def, 0));
+
 test('the skies on offer are the ones the sky code has', () => {
   const src = readFileSync(new URL('./sky/index.js', import.meta.url), 'utf8');
   const body = src.slice(src.indexOf('export const SKIES'), src.indexOf('export const DEFAULT_SKY'));
@@ -35,7 +43,7 @@ test('the skies on offer are the ones the sky code has', () => {
 });
 
 test('every setting is used somewhere', () => {
-  const files = ['fx/index.js', 'src/main.js', 'ocean/index.js', 'ocean/spray.js', 'fx/water.js', 'fx/debris.js', 'yard/index.js', 'yard/life.js', 'sound/index.js', 'sound/mix.js', 'sound/synth.js'];
+  const files = ['fx/index.js', 'src/main.js', 'ocean/index.js', 'ocean/spray.js', 'fx/water.js', 'fx/debris.js', 'standing.js', 'yard/index.js', 'yard/life.js', 'sound/index.js', 'sound/mix.js', 'sound/synth.js'];
   const src = files.map((f) => readFileSync(new URL(f, import.meta.url), 'utf8')).join('\n');
   for (const p of PATHS) {
     const id = p.split('.')[1];

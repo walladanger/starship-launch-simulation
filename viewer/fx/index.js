@@ -7,6 +7,7 @@ import { mistAt } from './mist.js';
 import { VolumetricPass, makeNoise, makeFieldUniforms } from './volumetrics.js';
 import { bakeFields } from './bake.js';
 import { buildDebris } from './debris.js';
+import { standing } from '../standing.js';
 import { buildWater, waterRows, sprayAt } from './water.js';
 import { TUNE, onTune } from './tuning.js';
 import { BURST } from '../flights/tomorrow.js';
@@ -263,7 +264,8 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
       U.uJetB.value[1].set(0, -1, 0, 20);
     }
 
-    debris.update(solo ? 1e4 : t, s.altAt, TUNE.debris);
+    debris.update(solo ? 1e4 : t, s.altAt, solo ? { on: false } : TUNE.debris, solo ? { on: false } : TUNE.rubble); // no ice to shed, no trench to throw rocks from
+    standing.update(t, TUNE.blast, live, TUNE.life.clear);
     water.update(solo ? 1e4 : t, near && !solo ? Math.min(hit * b.thr, 1) * 0.5 : 0, TUNE.water);
     pass.setActive((F.on && (b.on || h.on)) || (K.on && c.density * K.density > 0.002) || heat > 0 || m.ground + m.hull + m.farm + w.press * w.thick > 0.001);
   }
@@ -291,5 +293,5 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
 
   if (live) pass.warm(renderer);
 
-  return { pass, update, land: debris.land, uniforms: U, get prop() { return prop; }, bake, viewFrom, setQuality };
+  return { pass, update, land: (world) => { debris.land(world); standing.land(world); }, uniforms: U, get prop() { return prop; }, bake, viewFrom, setQuality };
 }

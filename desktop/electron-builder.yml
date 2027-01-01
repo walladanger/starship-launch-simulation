@@ -8,10 +8,12 @@ files:
   - preload.cjs
   - notes.cjs
   - scenes.cjs
+  - loader.cjs
   - start.html
   - from: ..
     filter:
       - starship-viewer.html
+      - starship-loader.js
 npmRebuild: false
 win:
   target: nsis

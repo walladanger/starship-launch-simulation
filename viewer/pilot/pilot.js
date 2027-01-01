@@ -7,7 +7,7 @@
  *   p.advance(t, controls)          // fly on to show time t
  *   p.rewind(seconds)
  */
-import { BODY, step, separate, enginesOf, baseOf, fromBase, massOf, lowPoint, fallsAt, STACK_GAP } from './physics.js';
+import { BODY, FLAPS, step, separate, enginesOf, baseOf, fromBase, massOf, lowPoint, fallsAt, STACK_GAP } from './physics.js';
 import { guide, ORBIT } from './guide.js';
 import { press, follow, THROTTLE } from './keys.js';
 
@@ -58,6 +58,8 @@ export function takeOver(show, { t: t0, keep = 'ship', who = null, home = 'barge
       lever: body === 'stack' || still ? 1 : 0.7, lit: v.thr > 0, spool: v.thr > 0 ? 1 : 0, pushP: 0, pushS: 0,
       // a little more to land with than the real one had: people need longer
       shipTank: apart ? Math.max(show.shipAt(t0).tank, 0.055) : 1, boosterTank: apart ? Math.max(show.boosterAt(t0).tank, 0.05) : show.boosterAt(t0).tank,
+      // the prototypes climb with their flaps folded back, as in the film
+      flaps: FLAPS.map(() => (solo ? 54 : 0)),
       q: 0, load: 0, gforce: 1, arm: 0, sep: solo ? t0 - clock0 : null, held: clock0 < 0 && (!apart || !!solo), end: null,
       topped: !!solo && clock0 >= solo.pilot.upAt,
     };
@@ -291,6 +293,7 @@ export function takeOver(show, { t: t0, keep = 'ship', who = null, home = 'barge
     const u = clamp(i - k);
     const n = { ...a, t };
     for (const key of ['x', 'y', 'z', 'vx', 'vy', 'vz', 'pitch', 'side', 'lever', 'spool', 'pushP', 'pushS', 'arm', 'shipTank', 'boosterTank']) n[key] = a[key] + (b[key] - a[key]) * u;
+    n.flaps = a.flaps.map((v, j) => v + (b.flaps[j] - v) * u);
     return n;
   }
 
@@ -308,7 +311,7 @@ export function takeOver(show, { t: t0, keep = 'ship', who = null, home = 'barge
       down, east: show.squeeze(down), alt: by + up * cp * cq, z: bz + up * sq, pitch: s.pitch, side: s.side, lean: 0,
       kmh, thr, lit: riding ? [0, 0] : s.held ? (solo ? show.shipAt : show.boosterAt)(s.t).lit : thr > 0 ? e.lit : e.lit.map(() => 0),
       engines: thr > 0.02 ? e.n : 0, tank: who === 'ship' ? s.shipTank : s.boosterTank,
-      heat: 0, hover: 0, gim: [s.pushP * 0.14, s.pushS * 0.14], mt: s.t, flown: true,
+      heat: 0, hover: 0, gim: [s.pushP * 0.14, s.pushS * 0.14], flaps: riding ? null : s.flaps, mt: s.t, flown: true,
       done: !!s.end && s.end.kind !== 'orbit', lost: s.end?.kind === 'lost', arm: s.arm,
       landed: s.end?.kind === 'landed', since: s.end ? s.t - s.end.t : 0,
       ...(solo && solo.pilot.dress(s, thr)),

@@ -9,13 +9,31 @@ const item = (id, name, about, o) => ({ id, name, about, ...o });
 /** Names of the skies in sky/index.js. */
 const SKIES = { morning: 'Morning', sunrise: 'Sunrise', golden: 'Golden hour', midday: 'Midday', hazy: 'Gulf haze', broken: 'Broken cloud', clear: 'Clear', sunset: 'Sunset' };
 /** A multiplier: 1 is the normal look. */
-const scale = (id, name, about, max = 2, min = 0) => item(id, name, about, { kind: 'range', min, max, step: 0.05, def: 1, unit: '×' });
+const scale = (id, name, about, max = 2, min = 0, more = {}) => item(id, name, about, { kind: 'range', min, max, step: 0.05, def: 1, unit: '×', ...more });
 const range = (id, name, about, min, max, step, def, unit = '', more = {}) => item(id, name, about, { kind: 'range', min, max, step, def, unit, ...more });
+/** The same as a percentage of the normal look. */
+const percent = (id, name, about, max = 2, min = 0) => scale(id, name, about, max, min, { percent: true });
 const toggle = (id, name, about, def = true) => item(id, name, about, { kind: 'toggle', def });
 const color = (id, name, about) => item(id, name, about, { kind: 'color', def: null });
 const pick = (id, name, about, options, def) => item(id, name, about, { kind: 'select', options, def });
 
+/** The pages of the settings menu, and which sections stand on each. */
+export const TABS = [
+  { id: 'vfx', name: 'VFX', sections: ['rubble', 'blast', 'debris', 'waves'] },
+  { id: 'fire', name: 'Fire and smoke', sections: ['flame', 'smoke', 'fog', 'water', 'entry', 'sea'] },
+  { id: 'place', name: 'Sky and site', sections: ['sky', 'life'] },
+  { id: 'rest', name: 'Sound and speed', sections: ['sound', 'perf'] },
+];
+
 export const SECTIONS = [
+  { id: 'rubble', name: 'Rocks and rubble', about: 'Broken concrete and rock thrown out of the pad by the exhaust at liftoff. Each piece is moved by the gas, the air and its own weight.', items: [
+    toggle('on', 'Show rocks and rubble', 'Throw rocks and concrete out of the pad.'),
+    percent('range', 'Range', 'How far pieces are thrown: the speed of the gas that drives them. Heavy pieces need more.', 2, 0.2),
+    percent('size', 'Rubble size', 'Drawn size of every piece. Its flight stays the same.', 4, 0.2),
+    percent('amount', 'Rubble amount', 'Number of slabs and rocks.', 4),
+    percent('small', 'Small rubble amount', 'Number of smaller pieces: gravel and chips.', 4),
+    percent('dust', 'Dust', 'Dust the pieces trail and kick up where they land.', 1),
+  ] },
   { id: 'flame', name: 'Flames', about: 'Engine exhaust of booster and ship, and the light it throws.', items: [
     toggle('on', 'Show flames', 'Draw the exhaust and its light.'),
     pick('fuel', 'Fuel', 'Changes colour, soot and shock pattern together. Starship burns methane.', [['methalox', 'Methane'], ['kerolox', 'Kerosene'], ['hydrolox', 'Hydrogen']], null),
@@ -45,7 +63,7 @@ export const SECTIONS = [
     scale('mist', 'Mist behind them', 'White fog that flashes up in the low pressure behind each wave.', 4),
     scale('start', 'Ignition thumps', 'The first strong waves as the engines light.', 4),
     scale('spacing', 'Distance between them', 'Normal is about 20 m from crest to crest.', 4, 0.4),
-    scale('speed', 'Speed', 'Normal is the speed of sound, 350 m a second. Slow them down to watch them.', 2, 0.05),
+    scale('speed', 'Speed', 'How fast they leave the engines. Normal is 525 m a second, the speed of sound in hot steam; in cool air it would be 350. Slow them down to watch them.', 2, 0.05),
   ] },
   { id: 'smoke', name: 'Launch smoke', about: 'Steam and dust thrown out by the engines at liftoff and at the catch.', items: [
     toggle('on', 'Show smoke', 'Draw the ground cloud.'),
@@ -86,14 +104,14 @@ export const SECTIONS = [
     range('stop', 'Stops', 'Time after liftoff.', 2, 40, 1, 22, 's'),
     toggle('atCatch', 'Water at the catch', 'Run it again when the booster comes back.'),
   ] },
-  { id: 'debris', name: 'Debris and ice', about: 'Rocks and broken concrete thrown out by the exhaust, and ice shaken off the tanks.', items: [
-    toggle('on', 'Show debris and ice', 'Draw flying pieces.'),
-    scale('grit', 'Rock amount', 'Number of slabs, rocks and gravel. 0 leaves them out.', 4),
-    scale('gritSize', 'Rock size', 'Drawn size of each piece. Its flight stays the same.', 4, 0.2),
-    scale('throw', 'Blast force', 'Speed of the gas that throws them. Heavier pieces need more.', 2, 0.2),
-    scale('dust', 'Dust from rocks', 'Dust they trail and kick up where they land.', 1),
-    scale('ice', 'Ice amount', 'Number of falling flakes.', 4),
-    scale('iceSize', 'Ice size', 'Size of each flake.', 4, 0.2),
+  { id: 'blast', name: 'Blast on the site', about: 'What the exhaust does to light masts, fences and loose gear round the pad, worked out from their weight and stiffness. The camera never shakes.', items: [
+    toggle('on', 'Move things on the site', 'Let the exhaust sway, bend and tip things over.'),
+    percent('force', 'Blast force', 'Speed of the gas that reaches them. The push grows with its square.', 1.5, 0.2),
+  ] },
+  { id: 'debris', name: 'Falling ice', about: 'Ice shaken off the cold tanks at liftoff.', items: [
+    toggle('on', 'Show falling ice', 'Draw flakes coming off the tanks.'),
+    percent('ice', 'Ice amount', 'Number of falling flakes.', 4),
+    percent('iceSize', 'Ice size', 'Size of each flake.', 4, 0.2),
   ] },
   { id: 'entry', name: 'Re-entry glow', about: 'Hot gas round the ship as it comes back.', items: [
     toggle('on', 'Show the glow', 'Draw the plasma.'),
@@ -122,7 +140,7 @@ export const SECTIONS = [
     range('exposure', 'Exposure', 'Brightness of the whole picture.', 0.3, 3, 0.05, 1, '×'),
     range('bloom', 'Glow round bright things', 'Soft light spilling from flames and sun.', 0, 1.2, 0.02, 0.2),
     scale('glare', 'Sun glare', 'Lens flare and veil when the sun is in view.', 3),
-    scale('shake', 'Camera shake', 'Rumble at liftoff, re-entry and catch.', 4),
+    range('shake', 'Camera shake', 'Shakes the picture at liftoff, re-entry and catch. Normally off.', 0, 4, 0.05, 0, '×'),
   ] },
   { id: 'life', name: 'Site and ground', about: 'People, vehicles, birds and the land round the pads.', items: [
     toggle('clear', 'Clear the site', 'Launch-day look: no workers, vehicles or loose equipment.', false),

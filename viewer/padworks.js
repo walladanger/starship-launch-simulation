@@ -6,9 +6,14 @@ import * as THREE from 'three';
 import { groundY } from './terrain.js';
 import { mulberry32 } from './materials.js';
 import { Kit } from './kit.js';
+import { FenceKit, stand } from './standing.js';
+import { MAST } from './fx/blastPhysics.js';
 import S from './assets/site/structures.json';
 
 /* ------------------------------------------------------------------ berm */
+
+/** What it shelters from the blast: see fx/blastPhysics.js. */
+export const BERM = { x0: S.berm.x0 - 9, x1: S.berm.x1, z: -57.4, h: 9 };
 
 /* The ridge runs along X, then turns back towards the tanks at its west end.
  * Profile offsets are measured from the ridge, so the bend mitres itself. */
@@ -119,50 +124,56 @@ export function chainLink() {
   return mesh;
 }
 
-export function wallRun(k, w, link) {
+/** One outline of structures.json: a concrete wall goes into the kit k, a fence
+ *  into the FenceKit F, which the exhaust can shake. */
+export function wallRun(k, w, F) {
+  const wall = w.kind === 'wall';
+  const P = [], turns = [];
   for (let i = 1; i < w.pts.length; i++) {
     const [ax, az] = w.pts[i - 1], [bx, bz] = w.pts[i];
-    const len = Math.hypot(bx - ax, bz - az);
-    const step = w.kind === 'wall' ? 6 : 3;
-    const n = Math.max(1, Math.round(len / step));
-    const yaw = -Math.atan2(bz - az, bx - ax);
-    const P = [];
-    for (let j = 0; j <= n; j++) {
+    const n = Math.max(1, Math.round(Math.hypot(bx - ax, bz - az) / (wall ? 6 : 3)));
+    for (let j = i > 1 ? 1 : 0; j <= n; j++) {
       const x = ax + ((bx - ax) * j) / n, z = az + ((bz - az) * j) / n;
       P.push([x, groundY(x, z), z]);
-    }
-    for (let j = 0; j < n; j++) {
-      const [x0, y0, z0] = P[j], [x1, y1, z1] = P[j + 1];
-      const x = (x0 + x1) / 2, z = (z0 + z1) / 2, y = Math.max(y0, y1);
-      const l = len / n;
-      k.at(x, y, z, yaw, () => {
-        k.solid(l, w.h, 0.4, 0, w.h / 2, 0);
-        if (w.kind === 'wall') {
-          k.box('concrete', l - 0.04, w.h + 1.5, 0.28, 0, w.h / 2 - 0.75, 0);
-          k.box('concrete', 0.55, w.h + 1.7, 0.6, l / 2, w.h / 2 - 0.65, 0);
-          k.box('concrete', l + 0.02, 0.16, 0.5, 0, w.h + 0.06, 0);
-          return;
-        }
-        if (w.kind === 'fence') {
-          k.box('concrete', l + 0.02, 2.2, 0.5, 0, -0.85, 0); // kerb over the drop
-        }
-        k.bar('frame', [-l / 2, w.h, 0], [l / 2, w.h, 0], 0.022, 6);
-        k.bar('frame', [-l / 2, 0.32, 0], [l / 2, 0.32, 0], 0.015, 6);
-        k.bar('frame', [l / 2, -0.2, 0], [l / 2, w.h + 0.05, 0], 0.036, 8);
-        k.bar('frame', [l / 2, w.h, 0], [l / 2, w.h + 0.38, 0.3], 0.018, 6);
-        if (j % 6 === 0) k.bar('frame', [-l / 2, 0.3, 0], [l / 2, w.h, 0], 0.015, 6);
-        for (const t of [0.12, 0.24, 0.36]) k.bar('frame', [-l / 2, w.h + t, t * 0.8], [l / 2, w.h + t, t * 0.8], 0.006, 4);
-        if (w.kind === 'screen') {
-          k.box('screen', l - 0.1, w.h - 0.3, 0.02, 0, w.h / 2 + 0.1, 0.03);
-          return;
-        }
-        const g = new THREE.PlaneGeometry(l, w.h - 0.3);
-        const uv = g.attributes.uv;
-        for (let q = 0; q < 4; q++) uv.setXY(q, uv.getX(q) * l, uv.getY(q) * (w.h - 0.3));
-        link.push(g.toNonIndexed().rotateY(yaw).translate(x, y + w.h / 2 + 0.15, z));
-      });
+      if (j) turns.push(j - 1); // how far along its straight each bay is
     }
   }
+  const bay = (j, fn) => {
+    const [x0, y0, z0] = P[j], [x1, y1, z1] = P[j + 1];
+    fn([(x0 + x1) / 2, Math.max(y0, y1), (z0 + z1) / 2, -Math.atan2(z1 - z0, x1 - x0)], Math.hypot(x1 - x0, z1 - z0));
+  };
+  for (let j = 0; j + 1 < P.length; j++) {
+    bay(j, ([x, y, z, yaw], l) => k.at(x, y, z, yaw, () => {
+      k.solid(l, w.h, 0.4, 0, w.h / 2, 0);
+      if (w.kind === 'fence') k.box('concrete', l + 0.02, 2.2, 0.5, 0, -0.85, 0); // kerb over the drop
+      if (!wall) return;
+      k.box('concrete', l - 0.04, w.h + 1.5, 0.28, 0, w.h / 2 - 0.75, 0);
+      k.box('concrete', 0.55, w.h + 1.7, 0.6, l / 2, w.h / 2 - 0.65, 0);
+      k.box('concrete', l + 0.02, 0.16, 0.5, 0, w.h + 0.06, 0);
+    }));
+  }
+  if (wall) return;
+  F.run(w.kind, w.h, P, (j, m) => bay(j, ([x, y, z, yaw], l) => m.at(x, y, z, yaw, () => {
+    m.bar('frame', [-l / 2, w.h, 0], [l / 2, w.h, 0], 0.022, 6);
+    m.bar('frame', [-l / 2, 0.32, 0], [l / 2, 0.32, 0], 0.015, 6);
+    for (const e of j ? [1] : [-1, 1]) {
+      m.bar('frame', [(e * l) / 2, -0.2, 0], [(e * l) / 2, w.h + 0.05, 0], 0.036, 8);
+      m.bar('frame', [(e * l) / 2, w.h, 0], [(e * l) / 2, w.h + 0.38, 0.3], 0.018, 6);
+    }
+    if (turns[j] % 6 === 0) m.bar('frame', [-l / 2, 0.3, 0], [l / 2, w.h, 0], 0.015, 6);
+    for (const t of [0.12, 0.24, 0.36]) m.bar('frame', [-l / 2, w.h + t, t * 0.8], [l / 2, w.h + t, t * 0.8], 0.006, 4);
+    // cloth or mesh, cut fine enough to belly out
+    const cloth = w.kind === 'screen';
+    const g = cloth ? new THREE.BoxGeometry(l - 0.1, w.h - 0.3, 0.02, 6, 4, 1).translate(0, w.h / 2 + 0.1, 0.03) : new THREE.PlaneGeometry(l, w.h - 0.3, 6, 4).translate(0, w.h / 2 + 0.15, 0);
+    if (!cloth) {
+      const uv = g.attributes.uv;
+      for (let q = 0; q < uv.count; q++) uv.setXY(q, uv.getX(q) * l, uv.getY(q) * (w.h - 0.3));
+    }
+    const mat = cloth ? 'screen' : chainLink();
+    m.put(mat, g, { uv: !cloth });
+    const list = m.parts.get(mat);
+    list[list.length - 1].userData.cloth = true;
+  })));
 }
 
 /* ----------------------------------------------------------------- sheds */
@@ -246,8 +257,9 @@ export function shed(k, rng, w, h, d, skin) {
 
 /* ------------------------------------------------------ floodlight masts */
 
-export function mast(k, x, z, h, aimX, aimZ) {
-  k.at(x, groundY(x, z), z, Math.atan2(aimX - x, aimZ - z), () => {
+/** Floodlight mast at the origin, lamps towards +Z. */
+export function mast(k, h) {
+  k.at(0, 0, 0, 0, () => {
     k.put('concrete', new THREE.CylinderGeometry(0.75, 0.75, 1.6, 24).translate(0, -0.3, 0));
     k.put('frame', new THREE.CylinderGeometry(0.62, 0.62, 0.06, 24).translate(0, 0.53, 0));
     for (let i = 0; i < 10; i++) k.bar('dark', [Math.cos(i * 0.628) * 0.53, 0.5, Math.sin(i * 0.628) * 0.53], [Math.cos(i * 0.628) * 0.53, 0.68, Math.sin(i * 0.628) * 0.53], 0.028, 6);
@@ -277,7 +289,6 @@ export function mast(k, x, z, h, aimX, aimZ) {
       }
     }
     k.bar('frame', [0, h, 0], [0, h + 3.4, 0], 0.03, 6); // lightning rod
-    k.solid(1.4, h, 1.4, 0, h / 2, 0);
   });
 }
 
@@ -285,16 +296,14 @@ export function buildPadWorks() {
   const rng = mulberry32(3307);
   const k = new Kit('LaunchSite_Works');
   berm(k);
-  const link = [];
-  for (const w of S.walls) wallRun(k, w, link);
+  const fences = new FenceKit('LaunchSite_Fence');
+  for (const w of S.walls) wallRun(k, w, fences);
   for (const s of S.boxes) k.at(s.x, groundY(s.x, s.z) + 0.1, s.z, ((s.yaw || 0) * Math.PI) / 180, () => shed(k, rng, s.w, s.h, s.d, s.mat));
-  for (const [x, z] of [[-50, -58], [46, -60], [-132, -58], [-50, 44], [118, -62], [-230, -70]]) mast(k, x, z, 26, 0, 0);
-  const g = k.done();
-  // fence mesh: see-through, so it sits apart from the solid pieces
-  const f = new Kit('LaunchSite_Fence');
-  for (const q of link) f.put(chainLink(), q, { uv: true });
-  const fence = f.done();
-  fence.children.forEach((m) => (m.castShadow = false));
-  g.add(...fence.children);
-  return g;
+  // the first one stands beside the way out of the flame trench, not in it
+  const masts = [[-68, -44], [46, -60], [-132, -58], [-50, 44], [118, -62], [-230, -70]];
+  stand('pad', {
+    fences,
+    masts: { kit: (m) => mast(m, MAST.h), at: masts.map(([x, z]) => [x, groundY(x, z), z, Math.atan2(-x, -z)]) }, // lamps face the pad
+  });
+  return k.done();
 }

@@ -19,14 +19,13 @@ export function createDetail(booster, ship, STACKED = 71.5) {
   let tileMode = 'auto'; // 'geo' and 'far' pin it, for stills
   let tilesNear = false;
   const local = new THREE.Vector3();
-  const [tiles] = ship.tileMeshes;
   const { height = 50, radius = 4.5 } = ship;
 
   function setTiles(near) {
     tilesNear = near;
-    if (!tiles) return;
-    tiles.visible = near;
-    ship.tileShell.visible = !near;
+    if (!ship.tileMeshes.length) return;
+    for (const m of ship.tileMeshes) m.visible = near;
+    if (ship.tileShell) ship.tileShell.visible = !near;
   }
 
   function engines(v, camera, pxPerRad) {

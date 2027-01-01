@@ -1,5 +1,6 @@
 /* One way in for every vehicle: give it a ship from the catalogue, get its
  * stages back. booster is null for a ship that flies alone. */
+import { FLAPS } from '../pilot/physics.js';
 import { boosterV1, shipV1 } from './v1.js';
 import { boosterV3, shipLong } from './v3.js';
 import { hopper, tankShip, tallProto } from './prototypes.js';
@@ -38,6 +39,12 @@ export function buildVehicle(MAT, rng, { id, body }) {
   ship.radius = body.dia / 2;
   ship.nose = body.nose || body.ship.height - 1.4 * body.dia; // where the hull starts to taper
   ship.foot = ship.foot || 0;
+  const pivots = FLAPS.map((f) => ship.group.getObjectByName(f.name));
+  /** Folds the flaps back, in degrees, in the order of FLAPS; flat without. */
+  ship.setFlaps = (folds) => pivots.forEach((o, i) => {
+    if (!o) return;
+    o.rotation.y = ((o.name.endsWith('A') ? 1 : -1) * (folds ? folds[i] : 0) * Math.PI) / 180;
+  });
   ship.group.name = 'Ship';
   if (booster) booster.group.name = 'Booster'; // Blender finds the stages by name
   return { booster, ship };

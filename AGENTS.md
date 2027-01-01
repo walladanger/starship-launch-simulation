@@ -252,3 +252,51 @@ Append-only. Newest entries at the bottom. Never overwrite another agent's entri
 - **Trap:** a light drawn with `AdditiveBlending` and alpha 0 is invisible unless the material has `premultipliedAlpha: true`. No error is shown.
 - **Fixed:** in the desktop app the Menu row covered the title of the key guide while flying (`FRAME` in `desktop/preload.cjs`; the smoke test checks it).
 - **Smoke test:** the new ships' scenes are named with the ship, for example `PARTS=lantern:launch`, and do not run by default, so paid Windows runs get no longer.
+
+---
+
+### ARS-20270101-001 — Flap drag in the flying mode, and flaps that move
+
+- **Agent:** Claude (cloud thread, branch `claude/project-thread-pm2can`), role: implementer/QA
+- **Date:** 2027-01-01
+- **Added (user request, for realism):** `viewer/pilot/physics.js` keeps how far each flap is folded in `s.flaps` (order of `FLAPS`). `sideArea(s)` turns that into drag area, 374 m2 folded away to 469 m2 flat, and is used by both the physics and the landing guide, so they agree. `ship.setFlaps()` in `viewer/model.js` turns the flaps drawn. The film passes none and keeps them flat, as before.
+- **Where the numbers come from:** the user's airflow files of a 2019-21 prototype gave the hull's drag coefficient (0.9). 1.2 for a flat flap is an estimate. Both are applied to the smaller flaps drawn here, not to the prototype's. Resting angles (front 41, aft 23 degrees) balance the push about the ship's centre of mass, and a test checks that.
+- **Simplified:** the flaps follow the steering; they do not cause it. Turning power is still `fins: 1`, which is inside the 0.5 to 1.1 deg/s2 per kPa these flaps could give.
+- **Changed:** `TileField.build()` returns one tile mesh for the hull and one for each flap, so the tiles turn with it. The random order is the same, so the tiles look the same.
+- **Verification:** three new pilot tests. Autopilot started at 12 moments in each of the two ship landings: 24 of 24 landed or caught, as on main. fxtest and pilottest pass. A close still of the tiles before and after differs by at most 1 in 255. The 8 yard tests fail on Node 22 for lack of `Uint8Array.fromBase64`, and pass with a stand-in for it.
+- **Not tested:** the packaged desktop app, and a person flying it.
+
+---
+
+### ARS-20270101-002 — Intro and loading animation; scenes start with the panel closed
+
+- **Agent:** Claude (cloud thread, branch `claude/loading-intro`), role: implementer/QA
+- **Date:** 2027-01-01
+- **Asked (user):** an intro and a loading animation, never a blank screen between pages, never the top-left panel while a scene loads, and nothing that runs colour or motion to the screen edges, so rotation and any aspect ratio look the same.
+- **Added:** `viewer/loader/loader.js` (no imports). `viewer/build.mjs` puts it at `<!--LOADER-->`, the top of the page body, before the 30 MB bundle, and writes it out as `starship-loader.js` at the repo root for the start menus. A round window sized by the shorter side of the screen on the plain app background: a particle picture drawn by a worker on an OffscreenCanvas (it keeps moving while `init()` holds the page), and a CSS ring (moved by the compositor). Intro on the first page of a session (3.6 s, a tap or key ends it after 0.7 s), the loop on every other page until `BRAIN.ready` and 3 frames. Looks: `liftoff` (default) and `orbit`, in `localStorage['starship.loader.look']`.
+- **Desktop:** `desktop/loader.cjs` puts it on the menu with `executeJavaScript` (menu CSP gains `worker-src blob:`), and covers the page being left before each `loadFile`. The window is created hidden and shown once the intro is on the menu.
+- **Changed:** `wireUI` starts every scene with the panel closed; the SHOW UI pill (now really shown: the page style hid it) or H opens it, `?ui=1` starts it open.
+- **Skips itself:** `shot=1`, `export`, `loader=0`, and under `navigator.webdriver` (test and recording tools) unless `loader=1`. `tools/webdemo/build.py` strips it (that page has its own loading bar) and now finds the bundle as `<script>\n`.
+- **Trap:** the 30 MB page cannot draw anything on its own thread while it builds the world; anything meant to move then must live in a worker or in a CSS transform/opacity animation.
+- **Verification:** `viewer/loader.test.mjs` (5 tests: scene names, both looks and both modes run on a stand-in canvas). Headless Chromium 158 with SwiftShader: walk, look (390x844) and launch scenes load behind it, it fades out once frames flow, the panel never shows. The 17 seams/yard tests fail on Node 22/24 for lack of `Uint8Array.fromBase64`, as on main.
+- **Not tested:** the Electron app itself (no Electron here), a real phone, a GPU.
+
+---
+
+### ARS-20270101-002 — Menus with a game controller
+
+- **Agent:** Claude Code (cloud, branch `claude/pad-menus`), role: implementer
+- **Date:** 2027-01-01
+- **Added (user choice "Add menu control"):** `viewer/input/padnav.js`, a plain script with no imports that puts `StarshipPadNav` on the window: the D-pad or left stick moves to the nearest button that way (`nearest()`), ✕ / A presses it, ○ / B goes back (Escape, or `onBack`), a held direction repeats, and a ring shows where it is. The Android app keeps a copy in `shell/padnav.js`. In the viewer, while the film plays, Options / Menu takes the controls (or says why not, like Y).
+- **Not wired yet:** the desktop start screen. PR 58 replaces `desktop/menu.html` with a start screen bundled from `desktop/home/`; once it is on main, `import '../../viewer/input/padnav.js'` and `StarshipPadNav.start()` in `desktop/home/main.js` is the hook. `menu.html` only allows inline scripts, so it is left as it is.
+- **Verification:** `viewer/padnav.test.mjs` (5 tests, a fake page and pad); `npm test` otherwise fails only the 17 tests that fail the same way on main under Node 22 here. No browser or controller was available.
+
+---
+
+### ARS-20270101-003 — Controllers that are neither Xbox nor PlayStation
+
+- **Agent:** Claude Code (cloud, branch `claude/generic-controller`), role: implementer
+- **Date:** 2027-01-01
+- **Added (user request: "more detail to the generic controller. It can't say Xbox or PlayStation but it can be a lot better"):** in `viewer/input/gamepad.js`, a `nintendo` make (057e: B at the bottom, A on the right, L R ZL ZR, − +); `vendorOf`, `modelOf` and `padName(kind, id)`, so other makers' pads go by their own name ("8BitDo Pro 2", "Logitech Dual Action", "PowerA controller"); a table of makers by USB vendor number, with those known to print A B X Y where Xbox does; for every other pad the face buttons are named by where they sit (Bottom, Right, Left, Top), since their letters vary. `lastId(kind)` remembers the last pad of each make, so `glyph()` and the 3D guide are exact without being handed the pad.
+- **3D guide (`viewer/pilot/pad3d.js`):** Nintendo and other pads get `details()`: a face plate with a blue rim, a home button with a lit ring, four player lights, ridged thumb pads, dimpled grips and the pad's own name printed on it; face buttons of unknown letters show four dots in a diamond with their own filled. Xbox and PlayStation models are unchanged. The key guide demo (`npm run demo:keys`) shows a Nintendo pad and an 8BitDo beside them.
+- **Verification:** new `viewer/gamepad.test.mjs` (6 tests) and `viewer/input.test.mjs` pass; `npm test` otherwise fails only the 17 tests that fail the same way on unchanged main under Node 22 (`Uint8Array.fromBase64`). Bundle and demo rebuilt. Not looked at in a browser: none here.

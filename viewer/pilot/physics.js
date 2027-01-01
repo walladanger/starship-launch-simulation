@@ -26,18 +26,71 @@ const clamp = (v, a = 0, b = 1) => Math.min(Math.max(v, a), b);
 const lerp = (a, b, u) => a + (b - a) * u;
 
 /* cg: metres from the base. side: area times drag coefficient seen from the
- * side. turn: fastest turn asked for, deg/s. rcs: turning power with the engines
- * off, deg/s2. fins: extra turning power per kPa of air pressure. */
+ * side, for the ship without its flaps (see FLAPS). turn: fastest turn asked for,
+ * deg/s. rcs: turning power with the engines off, deg/s2. fins: extra turning power per kPa of air pressure. */
 export const BODY = {
   stack: { length: 121, cg: 45, side: 900, turn: 4, rcs: 0.3, fins: 0 },
   booster: { length: 71, cg: 32, side: 420, turn: 12, rcs: 3, fins: 0.5 },
-  ship: { length: 50, cg: 22, side: 400, turn: 32, rcs: 3, fins: 1 },
+  ship: { length: 50, cg: 22, side: 374, turn: 32, rcs: 3, fins: 1 },
 };
+
+/* The ship's four flaps, in the order of s.flaps, which holds how far each is
+ * folded back from flat, in degrees.
+ * drag: area times drag coefficient of one flap held flat to the wind. y: metres
+ * from the base. trim: fold while falling belly first, chosen so that hull and
+ * flaps together push on the centre of mass. nose: 1 in front of it, -1 behind.
+ * turn: which two, corner to corner, work together to swing the nose sideways.
+ * From an airflow study of a 2019-21 prototype (drag coefficient 0.9 for the
+ * hull; 1.2 for a flat flap is an estimate), on the areas of the ship drawn
+ * here. They can give 0.5 to 1.1 deg/s2 per kPa, hence `fins: 1` above. */
+/* Flaps as vehicle/ draws them, by `look`: [chord, length, taper at the low and
+ * the high end, height of the hinge's middle from the base, or from the tip if
+ * negative, degrees the hinge is set back from the widest part of the hull]. */
+const DRAWN = {
+  v1: { aft: [7.6, 4.1, 0.25, 2.7, 6.4, 0], fwd: [5.6, 3.3, 0.3, 2.1, 39.6, 0] },
+  v3: { aft: [11.4, 3.8, 0.05, 5, 6.7, 0], fwd: [6.4, 3.5, -0.1, 4.2, -6.8, 24] },
+  proto: { aft: [8.4, 3.9, 0.1, 3.6, 5.4, 0], fwd: [5.4, 3.1, 0.2, 2.6, -10.7, 0] },
+  s2019: { aft: [13, 4.6, 0.1, 7.5, 7.2, 0], fwd: [7, 3.4, 0.1, 4.6, 41.2, 0] },
+};
+DRAWN.v2 = DRAWN.v3;
+DRAWN.big = DRAWN.v3; // twice the size
+/** Flaps of a ship; none for the looks that have no four flaps. */
+function flapsOf(look, length, dia, side) {
+  const d = DRAWN[look];
+  if (!d) return [];
+  const k = dia / 9;
+  const one = ([chord, len, low, high, y, back]) => ({
+    drag: 1.2 * (chord - (low + high) / 2) * len * k * k * Math.cos(back * D2R) ** 2,
+    y: y < 0 ? length + y * k : y * k,
+  });
+  const [aft, fwd] = [one(d.aft), one(d.fwd)];
+  const cg = (22 / 50) * length;
+  const front = 41;
+  // the rear pair balances the hull and the front pair about the centre of mass
+  const hold = (side * ((HULL_PUSH / 50) * length - cg)) / 2 + fwd.drag * Math.cos(front * D2R) ** 2 * (fwd.y - cg);
+  const rear = Math.acos(Math.sqrt(clamp(hold / (aft.drag * (cg - aft.y))))) / D2R;
+  return [
+    { name: 'FlapFwdA', ...fwd, trim: front, nose: 1, turn: 1 },
+    { name: 'FlapFwdB', ...fwd, trim: front, nose: 1, turn: -1 },
+    { name: 'FlapAftA', ...aft, trim: rear, nose: -1, turn: -1 },
+    { name: 'FlapAftB', ...aft, trim: rear, nose: -1, turn: 1 },
+  ];
+}
+export const HULL_PUSH = 23.2; // where the air pushes on the hull alone, metres from the base
+export let FLAPS = flapsOf('v1', BODY.ship.length, 9, BODY.ship.side);
+const FOLDED = 80; // as far as they fold
+const FLAP_SPEED = 60; // deg/s
+/** Area times drag coefficient seen from the side, with the flaps as they are. */
+export function sideArea(s) {
+  if (s.body !== 'ship') return BODY[s.body].side;
+  return s.flaps.reduce((a, fold, i) => a + FLAPS[i].drag * Math.cos(fold * D2R) ** 2, BODY.ship.side);
+}
+
 export const BOOSTER = { dry: 280e3, prop: 3650e3 };
 export const SHIP = { dry: 165e3, prop: 1600e3 };
 export let STACK_GAP = 71; // the ship's base above the booster's
 /** Fly another vehicle: stages as in ships/catalogue.js. */
-export function fitBodies({ booster, ship, dia, push: each = SEA_NOW }) {
+export function fitBodies({ look, booster, ship, dia, push: each = SEA_NOW }) {
   if (booster) Object.assign(BOOSTER, { dry: booster.dry, prop: booster.prop });
   Object.assign(SHIP, { dry: ship.dry, prop: ship.prop });
   STACK_GAP = booster?.height || 0;
@@ -49,6 +102,7 @@ export function fitBodies({ booster, ship, dia, push: each = SEA_NOW }) {
     BODY[k].side = area * BODY[k].length * dia;
   }
   if (ship.wing) BODY.ship.side = ship.wing;
+  FLAPS = flapsOf(look, ship.height, dia, BODY.ship.side);
   FRONT = (Math.PI * dia * dia) / 4;
   // a ship with a jet of its own instead of rocket engines
   const { jet } = ship;
@@ -179,7 +233,7 @@ export function airOn(s) {
   const cd = along > 0 ? 0.24 + 0.26 * bump + (mach > 1.15 ? 0.06 : 0) : (s.body === 'booster' ? 0.95 : 0.85) + 0.4 * bump;
   const cross = Math.sqrt(Math.max(1 - along * along, 0));
   const axial = -q * cd * FRONT * along * Math.abs(along);
-  const normal = q * BODY[s.body].side * cross; // times cross again, in the vector below
+  const normal = q * sideArea(s) * cross; // times cross again, in the vector below
   const out = w.map((c, i) => c - along * nose[i]); // the part of the wind across the hull
   return { q, v, load: q * cross, force: nose.map((n, i) => axial * n - normal * out[i]) };
 }
@@ -194,6 +248,26 @@ export function turnPower(s) {
     a += (steering * Math.sin(GIMBAL) * b.cg) / ((massOf(s) * b.length ** 2) / 12) / D2R;
   }
   return Math.min(a, 60);
+}
+
+/** Where the flaps are one step later. They hold the ship belly first and do the
+ *  steering there; flat, as drawn, until it first falls into the air. */
+function moveFlaps(n, s, dt) {
+  const now = s.flaps;
+  if (!now || !FLAPS.length || n.body !== 'ship' || !(s.trimmed || (s.vy < -20 && s.y < 60000))) return now;
+  n.trimmed = true;
+  const v = Math.hypot(s.vx, s.vy, s.vz) || 1;
+  const [sp, cp] = [Math.sin(s.pitch * D2R), Math.cos(s.pitch * D2R)];
+  // a flap is pushed away from the wind, so which pair turns the nose the way
+  // that is wanted depends on where the wind comes from
+  const up = clamp((-1.5 * (s.vx * cp - s.vy * sp)) / v, -1, 1);
+  const across = Math.abs(up); // little wind across the hull, little to steer with
+  return FLAPS.map((f, i) => {
+    // less fold is more push at that corner
+    const ask = clamp(n.pushP * up * f.nose - n.pushS * across * f.turn, -1, 1);
+    const goal = ask > 0 ? f.trim * (1 - ask) : f.trim - (FOLDED - f.trim) * ask;
+    return now[i] + clamp(goal - now[i], -FLAP_SPEED * dt, FLAP_SPEED * dt);
+  });
 }
 
 /** command: { pitch, side } wanted turn rates as -1..1 of the fastest, or
@@ -221,6 +295,8 @@ export function step(s, cmd, dt) {
   [n.pitch, n.wp, n.pushP] = turn(s.pitch, s.wp, cmd.pitch || 0, cmd.aim && cmd.aim[0]);
   [n.side, n.ws, n.pushS] = turn(s.side, s.ws, cmd.side || 0, cmd.aim && cmd.aim[1]);
   if (Math.abs(n.side) > 75) { n.side = Math.sign(n.side) * 75; n.ws = 0; }
+
+  n.flaps = moveFlaps(n, s, dt);
 
   // forces
   const m = massOf(s);
