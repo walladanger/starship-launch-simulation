@@ -358,3 +358,8 @@ Append-only. Newest entries at the bottom. Never overwrite another agent's entri
 - Preserved the three additional ships and their controls alongside the updated steering, smoke, and desktop navigation. Rebuilt both HTML files.
 - Extended the fleet check for flapless ships and targeted Node 24 in the terrain test bundle so esbuild decodes binary assets on that runtime.
 - Verified the build, fleet and terrain checks, and launch effects locally. The Windows installer workflow remains manual.
+
+### Android catalogue feed
+Production viewer builds now generate android-feed.json from the desktop missions,
+ships and version. Commit it with the viewer. Run node viewer/android-feed.mjs
+after desktop-only version or mission changes.
