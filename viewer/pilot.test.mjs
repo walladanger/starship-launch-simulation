@@ -141,6 +141,30 @@ test('someone who follows the key guide a little late still lands', () => {
   }
 });
 
+test('falling belly first, the ship slides towards its target and not away from it', () => {
+  const p = fly({ t: 652, who: 'ship' }, 'barge', () => auto, 40);
+  const { dx, dy } = p.reading();
+  assert.ok(dy > 1000 && Math.abs(dx) < 400, `${Math.round(dx)} m off at ${Math.round(dy)} m, from about 650`);
+});
+
+test('the autopilot can take the ship over at any moment of the last minute and land it', () => {
+  for (const landing of ['barge', 'tower']) {
+    for (let t = 650; t <= 710; t += 3) {
+      const p = fly({ t, who: 'ship' }, landing, () => auto, 200);
+      assert.ok(p.now.end && p.now.end.kind !== 'lost', `${landing} from ${t}: ${p.now.end?.text}`);
+    }
+  }
+});
+
+test('a takeover keeps the lean and the speed the ship had in the film', () => {
+  F.setLanding('tower');
+  const film = F.shipAt(701);
+  assert.ok(film.lean > 3, 'it leans sideways at that moment');
+  const { side, vz } = F.startFlying({ t: 701, who: 'ship' }).now;
+  assert.ok(Math.abs(side - film.lean) < 1e-9);
+  assert.ok(Math.abs(vz) < 6, `${vz} m/s`); // its tail swings faster than that, its middle does not
+});
+
 test('the autopilot does exactly what the key guide showed beforehand', () => {
   F.setLanding('barge');
   const p = F.startFlying({ t: 372, who: 'booster' });

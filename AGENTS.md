@@ -292,3 +292,27 @@ Append-only. Newest entries at the bottom. Never overwrite another agent's entri
 - **Not tested:** the Electron app itself (no Electron here), a real phone, a GPU.
 - **Joined with the ships (0.10.0):** `desktop/start.html` takes the place of `menu.html`, with the same hook and `worker-src blob:`. The scene table is `desktop/scenes.cjs`; the Android repo's `sync-viewer.mjs` still looks for it in `main.cjs` and needs changing. New scene names: safe, pilotHop, pilotOrbit, pilotFlip.
 - **Fixed:** the "Landing, or fly it yourself" button of the launch bar threw an error since the ships were joined (`LANDINGS` and `MISSIONS` are now `landings()` and `missions()`). `tools/pilottest.mjs` with `PARTS=panels` catches it; it is not part of the Windows test.
+
+---
+
+### ARS-20270101-005 — Ship landings from any moment
+
+- **Agent:** Claude (cloud thread, "Build real launch physics"), role: implementer/QA
+- **Date:** 2027-01-01
+- **Fixed:** falling belly first, the flight director leaned the ship the wrong way, so it slid away from its target (a sign, wrong since 0.9.0). Nose up pushes it tail first, nose down ahead.
+- **Fixed:** a takeover dropped the sideways lean the film had (`lean` there, `side` in the physics), and took the swing of the tail for the speed of the ship.
+- **Changed:** close to the target the sideways stop is planned on the thrust that is left once the ship hovers, and it may lean 13 degrees, not 6, while it still goes past faster than 3 m/s.
+- **Verification:** autopilot from every second between 644 and 712 s, all ships with a booster, barge and tower: 114 of 759 landings missed before, 16 now, none from 660 s on. Booster catches from 61 moments per ship: 165 of 488, 163 before.
+- **Left:** BFR 2017 and 2018 (and ITS 2016 at two moments) still miss from above about 5 km. The model gives these ships no fins that move, so the air holds them nose up and they slide away. The real designs had some.
+- **Fixed (notes tool):** a note on the simulated smoke now names its own code (`gasDensity`, `gas.js`), not the earlier smoke's.
+- **Trap:** after a jump the simulated smoke takes many frames to get there. Tests that look at it must wait for `BRAIN.fx.gas.behind` to be false. `desktop/test/notes.mjs` does, with a light grid.
+
+---
+
+### ARS-20270101-002 — Menus with a game controller
+
+- **Agent:** Claude Code (cloud, branch `claude/pad-menus`), role: implementer
+- **Date:** 2027-01-01
+- **Added (user choice "Add menu control"):** `viewer/input/padnav.js`, a plain script with no imports that puts `StarshipPadNav` on the window: the D-pad or left stick moves to the nearest button that way (`nearest()`), ✕ / A presses it, ○ / B goes back (Escape, or `onBack`), a held direction repeats, and a ring shows where it is. The Android app keeps a copy in `shell/padnav.js`. In the viewer, while the film plays, Options / Menu takes the controls (or says why not, like Y).
+- **Not wired yet:** the desktop start screen. PR 58 replaces `desktop/menu.html` with a start screen bundled from `desktop/home/`; once it is on main, `import '../../viewer/input/padnav.js'` and `StarshipPadNav.start()` in `desktop/home/main.js` is the hook. `menu.html` only allows inline scripts, so it is left as it is.
+- **Verification:** `viewer/padnav.test.mjs` (5 tests, a fake page and pad); `npm test` otherwise fails only the 17 tests that fail the same way on main under Node 22 here. No browser or controller was available.
