@@ -666,6 +666,7 @@ export function createLaunchAnim(ctx) {
     if (b.side) point(booster, b, 0);
     booster.visible = !b.lost;
     ship.group.visible = !s.lost;
+    ship.setFlaps(s.flaps);
     placeShip(s, t);
     if (boiloff && !fx) { // on screen the vapour is ray-marched (viewer/fx/mist.js)
       boiloff.setBoiloff(t < -8 ? 0 : t < -3 ? (t + 8) / 5 : t < 8 ? 1 - Math.max(0, (t - 4) / 6) : 0);

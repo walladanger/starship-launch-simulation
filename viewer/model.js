@@ -14,6 +14,7 @@ import { makeRaptor } from './vehicle/engines.js';
 import { TileField } from './vehicle/shield.js';
 import { gridFin, chine, flap, hingeCover, merge } from './vehicle/parts.js';
 import { createDetail } from './vehicle/detail.js';
+import { FLAPS } from './pilot/physics.js';
 import { mulberry32 } from './materials.js';
 
 export const R = 4.5; // vehicle radius (9 m diameter)
@@ -296,6 +297,7 @@ export function buildShip(MAT, rng) {
   // ---- flaps on their hinge lines
   const aft = { chord: 7.6, len: 4.1, tipLow: 0.25, tipHigh: 2.7, root: 0.72, tip: 0.26 };
   const fwd = { chord: 5.6, len: 3.3, tipLow: 0.3, tipHigh: 2.1, root: 0.6, tip: 0.22 };
+  const flaps = {};
   for (const [name, side, y, dim] of [['FlapAftA', 1, 6.4, aft], ['FlapAftB', -1, 6.4, aft], ['FlapFwdA', 1, 39.6, fwd], ['FlapFwdB', -1, 39.6, fwd]]) {
     const onNose = y > noseBase;
     const h = mount(g, side * 90, onNose ? nose.rAt(y) - 0.02 : R, y);
@@ -307,17 +309,18 @@ export function buildShip(MAT, rng) {
     pivot.name = name;
     pivot.position.x = 0.3;
     h.add(pivot);
+    flaps[name] = (fold) => { pivot.rotation.y = side * fold * D2R; };
     const f = flap(dim, side, MAT.tileFar, MAT.fitting);
     pivot.add(f.panel);
     g.updateMatrixWorld(true);
     // panel plane as seen from the windward side: X stays outward
     const M = pivot.matrixWorld.clone();
     if (side < 0) M.multiply(new THREE.Matrix4().makeScale(1, 1, -1));
-    field.plane(M, f.box, f.inside, f.zAt);
+    field.plane(M, f.box, f.inside, f.zAt, pivot);
   }
   const tiles = field.build(MAT.tile);
-  tiles.visible = false;
-  g.add(tiles);
+  for (const m of tiles) m.visible = false;
+  g.add(tiles[0]);
 
   // ---- leeward fittings: payload slot, raceway, vents, lifting points
   const fit = [];
@@ -351,7 +354,10 @@ export function buildShip(MAT, rng) {
   const soot = [film('ShipSoot', 0.05, 15, R + 0.009, MAT.shipSoot, ...lee)];
   g.add(...frost, ...soot);
 
-  return { group: g, tiles: tiles.count, tileMeshes: [tiles], tileShell: shell, gimbals, bodies, frost, soot };
+  return { group: g, tiles: tiles.reduce((n, m) => n + m.count, 0), tileMeshes: tiles, tileShell: shell, gimbals, bodies, frost, soot,
+    /** Folds the flaps back, in degrees, in the order of FLAPS; flat without. */
+    setFlaps(folds) { FLAPS.forEach((f, i) => flaps[f.name](folds ? folds[i] : 0)); },
+  };
 }
 
 /* ------------------------------------------------------------------- world */
