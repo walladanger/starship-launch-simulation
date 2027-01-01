@@ -11,18 +11,57 @@ const MOST = 4; // the effects menu goes up to this many times the normal amount
 const PUFFS = 40000;
 const NORMAL = { on: true, grit: 1, gritSize: 1, throw: 1, dust: 1, ice: 1, iceSize: 1 };
 
-/** Breaks the smooth surface of a shape into facets; points that were one stay one. */
-function broken(geo, rough) {
+/** Breaks the smooth surface of a shape into facets; points that were one stay
+ *  one. flat: how rough top and bottom are against the sides. */
+function broken(geo, rough, flatness = 1) {
   const p = geo.attributes.position;
   const at = (x, y, z, k) => { const v = Math.sin(x * 12.99 + y * 78.23 + z * 37.72 + k * 9.1) * 43758.5; return v - Math.floor(v) - 0.5; };
   for (let i = 0; i < p.count; i++) {
     const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)].map((v) => Math.round(v * 1e3) / 1e3);
-    p.setXYZ(i, x * (1 + rough * at(x, y, z, 1)), y * (1 + rough * at(x, y, z, 2)), z * (1 + rough * at(x, y, z, 3)));
+    p.setXYZ(i, x + rough * at(x, y, z, 1), y + rough * flatness * at(x, y, z, 2), z + rough * at(x, y, z, 3));
   }
   const flat = geo.index ? geo.toNonIndexed() : geo;
   flat.deleteAttribute('uv');
   flat.computeVertexNormals();
   return flat;
+}
+
+/* Close up: pebbles in the cement, pits and stains, worked out from the place on
+ * the piece, so nothing stretches on long slabs. */
+const ROCK_GLSL = /* glsl */ `
+varying vec3 vRock;
+float rockHash(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+float rockNoise(vec3 p) {
+  vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(rockHash(i), rockHash(i + vec3(1, 0, 0)), f.x), mix(rockHash(i + vec3(0, 1, 0)), rockHash(i + vec3(1, 1, 0)), f.x), f.y),
+    mix(mix(rockHash(i + vec3(0, 0, 1)), rockHash(i + vec3(1, 0, 1)), f.x), mix(rockHash(i + vec3(0, 1, 1)), rockHash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+float rockAt(vec3 p) { return 0.55 * rockNoise(p * 2.6) + 0.28 * rockNoise(p * 8.0) + 0.17 * rockNoise(p * 24.0); }
+`;
+function concreteMaterial() {
+  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 });
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRock;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vRock = position;
+        #ifdef USE_INSTANCING
+          vRock = position * vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)) + float(gl_InstanceID % 97) * 3.7;
+        #endif`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${ROCK_GLSL}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float rockFar = 1.0 - smoothstep(30.0, 90.0, vViewPosition.z);
+        float rockH = rockFar > 0.0 ? rockAt(vRock) : 0.5;
+        diffuseColor.rgb *= mix(1.0, 0.45 + 1.1 * rockH, rockFar);`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        if (rockFar > 0.0) {
+          vec3 rdx = dFdx(-vViewPosition), rdy = dFdy(-vViewPosition);
+          vec3 r1 = cross(rdy, normal), r2 = cross(normal, rdx);
+          float det = dot(rdx, r1);
+          vec3 grad = sign(det) * (dFdx(rockH) * r1 + dFdy(rockH) * r2);
+          normal = normalize(abs(det) * normal - 0.10 * rockFar * grad);
+        }`);
+  };
+  return mat;
 }
 
 const DUST_VERT = /* glsl */ `
@@ -142,11 +181,11 @@ export function buildDebris(rng, { field, live = false, rocks = true, ice = 520 
   const parts = {};
   let dust = null;
   if (rocks) {
-    const concrete = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 });
+    const concrete = concreteMaterial();
     const shapes = {
       gravel: new THREE.IcosahedronGeometry(1, 0),
-      rock: broken(new THREE.IcosahedronGeometry(1, 1), 0.34),
-      slab: broken(new THREE.BoxGeometry(1.8, 1.8, 1.8, 3, 1, 2), 0.24),
+      rock: broken(new THREE.IcosahedronGeometry(1, 1), 0.36),
+      slab: broken(new THREE.BoxGeometry(1.8, 1.8, 1.8, 6, 2, 4), 0.26, 0.5),
     };
     const tint = mulberry32(5153);
     const c = new THREE.Color();
@@ -157,6 +196,7 @@ export function buildDebris(rng, { field, live = false, rocks = true, ice = 520 
         const v = (tint() < 0.45 ? 0.04 : 0.13) + 0.15 * tint();
         mesh.setColorAt(i, c.setRGB(v, v * (0.93 + 0.04 * tint()), v * (0.80 + 0.12 * tint())));
       }
+      mesh.castShadow = mesh.receiveShadow = kind !== 'gravel';
       parts[kind] = { mesh, set: null, hint: new Uint32Array(KINDS[kind].n * MOST) };
     }
     dust = buildDust(field);
