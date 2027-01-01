@@ -38,10 +38,10 @@ export const SECTIONS = [
     color('nozzle', 'Colour: at the engines', 'First metres out of the bells.'),
     color('high', 'Colour: thin air', 'Wide plume high up.'),
   ] },
-  { id: 'waves', name: 'Shockwaves', about: 'Pressure waves running outward from the exhaust, as arcs in the air and bands over smoke and ground.', items: [
+  { id: 'waves', name: 'Shockwaves', about: 'Faint pressure waves at liftoff, running sideways through the smoke and dust.', items: [
     toggle('on', 'Show shockwaves', 'Draw the pressure waves.'),
-    scale('strength', 'Strength', 'How clearly they show. Drawn stronger than a camera at normal speed would catch them; 0.3 is closer to that.', 3),
-    scale('smoke', 'On smoke and ground', 'Bright and dark bands as a wave passes over a surface.', 4),
+    scale('strength', 'Strength', 'How clearly they show. Normal is only just visible.', 3),
+    scale('smoke', 'Light in the smoke', 'How much the smoke brightens where a wave squeezes it.', 4),
     scale('mist', 'Mist behind them', 'White fog that flashes up in the low pressure behind each wave.', 4),
     scale('start', 'Ignition thumps', 'The first strong waves as the engines light.', 4),
     scale('spacing', 'Distance between them', 'Normal is about 20 m from crest to crest.', 4, 0.4),
@@ -86,11 +86,12 @@ export const SECTIONS = [
     range('stop', 'Stops', 'Time after liftoff.', 2, 40, 1, 22, 's'),
     toggle('atCatch', 'Water at the catch', 'Run it again when the booster comes back.'),
   ] },
-  { id: 'debris', name: 'Debris and ice', about: 'Grit blown off the pad and ice shaken off the tanks.', items: [
+  { id: 'debris', name: 'Debris and ice', about: 'Rocks and broken concrete thrown out by the exhaust, and ice shaken off the tanks.', items: [
     toggle('on', 'Show debris and ice', 'Draw flying pieces.'),
-    scale('grit', 'Grit amount', 'Number of stones and concrete pieces.', 4),
-    scale('gritSize', 'Grit size', 'Size of each piece.', 4, 0.2),
-    scale('throw', 'Grit speed', 'How hard it is thrown.', 2.5, 0.2),
+    scale('grit', 'Rock amount', 'Number of slabs, rocks and gravel. 0 leaves them out.', 4),
+    scale('gritSize', 'Rock size', 'Drawn size of each piece. Its flight stays the same.', 4, 0.2),
+    scale('throw', 'Blast force', 'Speed of the gas that throws them. Heavier pieces need more.', 2, 0.2),
+    scale('dust', 'Dust from rocks', 'Dust they trail and kick up where they land.', 1),
     scale('ice', 'Ice amount', 'Number of falling flakes.', 4),
     scale('iceSize', 'Ice size', 'Size of each flake.', 4, 0.2),
   ] },
@@ -133,7 +134,7 @@ export const SECTIONS = [
     scale('speed', 'Working speed', 'How fast people and vehicles move.', 3),
     toggle('birds', 'Birds and drones', 'Everything flying round the site.'),
     toggle('brush', 'Bushes on the ridges', 'Bushes the laser scan found west of the pads.'),
-    range('ridges', 'Ridge height', 'Height of the beach ridges west of the pads. 1 is as surveyed, about 0.5 to 1.5 m.', 1, 6, 0.1, 2.2, '×', { slow: true }),
+    range('ridges', 'Ridge height', 'Height of the beach ridges west of the pads and the low islands south of them. 1 is as surveyed, about 0.5 to 1.5 m.', 1, 6, 0.1, 2.2, '×', { slow: true }),
   ] },
   { id: 'sound', name: 'Sound', about: 'Made here from filtered noise, following distance and engines. M turns it on and off.', items: [
     toggle('on', 'Play sound', 'Turn all sound on or off.'),

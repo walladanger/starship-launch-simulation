@@ -8,8 +8,7 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { mulberry32 } from './materials.js';
-import { paint } from './olm.js';
+import { mulberry32, paint } from './materials.js';
 
 export const TAU = Math.PI * 2;
 const V = (a) => new THREE.Vector3(...a);

@@ -33,7 +33,8 @@ in `viewer/`, plus an in-progress **Unity migration** (user's explicit choice).
 | `viewer/model.js` | the stack + OLM + mount clamps (exports `buildWorld(MAT, rng, opts)`) |
 | `viewer/site.js` | assembles the Starbase site (`buildStarbase`), pad lights, entrance props |
 | `viewer/vehicle/` | hull, frost, tiles, Raptors, fins and flaps, and the detail switch (see README) |
-| `viewer/olm.js` | Pad 1 launch mount from the laser scan; `setOLMRelease` (clamps and booster feed) |
+| `viewer/olm.js` | launch mount, flame trench and steel deflector; `setOLMRelease` (clamps and booster feeds) |
+| `viewer/trench.js` | the trench's shape as plain numbers, shared by ground, mount and effects |
 | `viewer/tower.js` | textured launch tower; `setTowerArms` (chopsticks), `setTowerQD` (quick-disconnect arm). Source licence unknown, see README |
 | `viewer/materials.js` | material library + all canvas textures (steel, tiles, slab, tank paint, panel seams…) |
 | `viewer/fx/` | volumetric flame, ground cloud, deluge water, debris, steering, Blender bake (see README) |

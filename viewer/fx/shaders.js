@@ -3,6 +3,7 @@
  * so the two can never drift apart. */
 
 import { MIST_GLSL } from './mist.js';
+import { TRENCH_GLSL } from '../trench.js';
 
 export const NOISE_FRAG = /* glsl */ `
 precision highp float;
@@ -44,7 +45,32 @@ void main() {
   o = vec4(w1 * 0.62 + w2 * 0.27 + w3 * 0.11, w2 * 0.6 + w3 * 0.28 + w4 * 0.12, v, w1);
 }`;
 
+// pressure waves: used inside the smoke, which they move, and in the last pass
+const WAVE_GLSL = /* glsl */ `
+uniform vec4 uWave;  // strength, time, mist behind the crests, thump at ignition
+uniform vec4 uWaveB; // time the engines lit, waves per second, speed, strength on smoke and ground
+uniform vec3 uWaveC; // where they come from
+float hash(float n) { return fract(sin(n * 127.1 + 311.7) * 43758.5453); }
+float nwave(float x) { return x < 0.0 || x > 1.0 ? 0.0 : (1.0 - 2.0 * x) * smoothstep(0.0, 0.10, x) * smoothstep(1.0, 0.75, x); }
+// air pressure r metres out in direction n: sharp crests, each followed by a
+// dip. They come in short bursts with quiet between, no two alike, and run out
+// sideways: what goes up is left out
+float wave(float r, vec3 n) {
+  float tau = uWave.y - r / uWaveB.z - uWaveB.x; // when this air was pushed
+  float level = smoothstep(0.68, 0.38, abs(n.y));
+  if (tau < 0.0 || level == 0.0) return 0.0;
+  float k = tau * uWaveB.y, id = floor(k), h = hash(id), g = hash(id + 71.0);
+  float burst = smoothstep(0.25, 0.60, hash(floor(id / uWaveB.y * 2.6) + 13.0)) * step(0.30, h);
+  if (burst == 0.0 && tau > 1.1) return 0.0;
+  float patchy = smoothstep(-0.5, 0.9, sin(dot(n, vec3(3.1, 4.3, 2.7)) + h * 40.0) + 0.6 * sin(dot(n, vec3(-6.3, 5.1, 7.7)) + g * 40.0));
+  float p = nwave((k - id - 0.58 * g) / 0.42) * (0.25 + 0.95 * h * h) * patchy * burst;
+  if (tau < 1.1) for (int i = 0; i < 3; i++) p += uWave.w * 1.5 * nwave((tau - float(i) * 0.45) * 13.0);
+  return p * level / (1.0 + r / 170.0);
+}
+`;
+
 export const FIELD_GLSL = /* glsl */ `
+${TRENCH_GLSL}
 #define TAU 6.28318530718
 uniform vec4 uTuneD; // brightness of the fire on the pad
 uniform vec4 uTuneA; // flame flow speed, flame raggedness, smoke billow depth, 1 / billow size
@@ -61,6 +87,7 @@ uniform vec4 uCloudC;  // centre xz, wind drift xz
 float sat(float x) { return clamp(x, 0.0, 1.0); }
 
 // smooth envelope: > 0 inside. The rim is a rolling head, the middle a dome.
+uniform float uSplash; // 0: the trench takes all the exhaust, 1: it spreads over the pad
 uniform vec4 uBlast;    // fire spreading at the pad: strength, radius, x, z
 uniform float uWallDir; // ground angle of the two smoke walls
 float wayOff; // how far p is from anything the cloud can reach, in the march's units
@@ -99,7 +126,7 @@ float cloudShape(vec3 p, out float rr) {
   // At the flame diverter the jet keeps the smoke down on the deck, so the fire
   // running out both ways stays in sight between the walls. In metres, because
   // the opening belongs to the pad and does not grow with the cloud.
-  float reach = min(uCloud.x * 0.40, 95.0);
+  float reach = clamp(uCloud.x * 0.40, 48.0, 95.0);
   float keep = mix(1.0, 0.05 + 0.95 * smoothstep(0.22, 1.0, r / reach) * mix(0.22, 1.0, way), bowl);
   // open air above anything the cloud can reach here: skip the costly part.
   // The offset of 10 marks this answer as a safe distance for the march.
@@ -172,17 +199,37 @@ float billow(vec3 q, bool fine, float grown) {
   return n;
 }
 
-// 0..1: how deep inside one of the two tongues of fire a place is
+// 0..1: how deep inside one of the two tongues of fire a place is. The ridge
+// turns the exhaust level, the ramps throw it up and out of both trench ends.
 float fireTongue(vec3 p) {
   vec2 q = p.xz - uBlast.zw, u = vec2(cos(uWallDir), sin(uWallDir));
-  float s = abs(dot(q, u)), l = dot(q, vec2(-u.y, u.x));
-  float w = 8.0 + 0.17 * s, h = (p.y - 7.0 - 0.10 * s) / (8.0 + 0.10 * s);
-  return exp(-l * l / (w * w) * 1.4 - h * h) * (1.0 - smoothstep(0.35, 1.0, s / (uBlast.y * 2.4)));
+  float a = dot(q, u), s = abs(a), l = dot(q, vec2(-u.y, u.x)), past = max(s - TRENCH_L, 0.0);
+  float w = 6.4 + 0.20 * past;
+  float mid = mix(trenchFloor(clamp(a, -TRENCH_L, TRENCH_L)) + 3.4, 2.0 + 0.50 * past - 0.0011 * past * past, smoothstep(TRENCH_L - 9.0, TRENCH_L + 5.0, s));
+  float h = (p.y - mid) / (4.2 + 0.13 * past);
+  return exp(-l * l / (w * w) * 1.4 - h * h) * (1.0 - smoothstep(0.35, 1.0, s / (uBlast.y * 2.6 * clamp(uCloudB.x / 2.4, 0.2, 1.0))));
 }
 
+${WAVE_GLSL}
+float gSqueeze = 0.0; // how hard a wave squeezes the smoke last looked at
 // 0..1 density. fine=false drops detail for the light march.
 float cloudDensity(vec3 p, bool fine, float sh, float rr) {
   if (sh <= -0.35 || p.y < 0.0 || uCloud.z <= 0.001) return 0.0;
+  // a passing pressure wave shoves the smoke outward and squeezes it, then lets
+  // it spring back; the smoke in turn wrinkles the wave
+  float squeeze = 0.0;
+  if (fine) gSqueeze = 0.0;
+  if (fine && uWave.x > 0.001) {
+    vec3 v = p - uWaveC;
+    float r = length(v);
+    if (r < 320.0) {
+      v /= max(r, 1.0);
+      squeeze = uWave.x * wave(r + 3.5 * (sin(p.y * 0.11 + p.x * 0.047) + sin(p.z * 0.13 - p.y * 0.071)), v);
+      p -= v * squeeze * 3.6;
+      sh += 0.09 * squeeze;
+      gSqueeze = squeeze * uWaveB.w;
+    }
+  }
   float n = 0.0;
   for (int i = 0; i < 2; i++) if (uLayA[i].w > 0.004)
     n += uLayA[i].w * (billow(carried(p, rr, uLayA[i]) * uTuneA.w + uLayB[i].xyz, fine, uLayB[i].w) - 0.515);
@@ -193,6 +240,7 @@ float cloudDensity(vec3 p, bool fine, float sh, float rr) {
   // crisp while it is being driven outward, wispy as it ages and mixes
   float old = sat((uCloudB.x - 9.0) / 32.0);
   d = smoothstep(0.0, mix(0.20, 1.5, old), d) * uCloud.z * mix(1.0, 0.7, old);
+  d *= clamp(1.0 + 0.30 * squeeze, 0.5, 1.8);
   // the burning gas itself is close to clear, so the fire shows from outside
   if (uBlast.x > 0.0) {
     vec2 b = p.xz - uBlast.zw;
@@ -213,7 +261,8 @@ float blastFire(vec3 p, out float heat) {
   vec2 q = p.xz - uBlast.zw;
   float br = length(q);
   if (uBlast.x <= 0.0 || br > uBlast.y * 2.7 || p.y > 60.0) return 0.0;
-  heat = exp(-pow(br / uBlast.y, 2.0) * 1.8) * exp(-p.y / 13.0);
+  // the pad itself only burns once the rocket has climbed clear of the trench
+  heat = p.y < 0.0 ? 0.0 : mix(0.30, 1.0, uSplash) * exp(-pow(br / uBlast.y, 2.0) * mix(3.2, 1.8, uSplash)) * exp(-p.y / 13.0);
   float fl = texture(uNoise, vec3(p.xz / 34.0, p.y / 20.0 - uTime * 1.3)).b;
   float f = heat * smoothstep(0.30, 0.66, fl);
   float core = fireTongue(p);
@@ -520,8 +569,8 @@ void main() {
 #ifdef FAST
   bLo = uVLo; bHi = uVLo + uVSpan;
 #endif
-  vec2 C = uCloud.z > 0.001
-    ? boxHit(uCam, inv, bLo, bHi)
+  vec2 C = uCloud.z > 0.001 // down into the trench while fire runs through it
+    ? boxHit(uCam, inv, bLo - vec3(0.0, uBlast.x > 0.0 ? 9.5 : 0.0, 0.0), bHi)
     : vec2(1.0, 0.0);
   C.y = min(C.y, tScene);
 
@@ -550,7 +599,7 @@ void main() {
   }
   if (uSpray.x * uSpray.y > 0.001) { // the deluge's fans
     float e = 30.0 + 100.0 * uSpray.w;
-    M[2] = boxHit(uCam, inv, vec3(-e, 0.0, -e), vec3(e, 24.0 + 26.0 * uSpray.z, e));
+    M[2] = boxHit(uCam, inv, vec3(-e, -9.0, -e), vec3(e, 24.0 + 26.0 * uSpray.z, e));
     M[2].y = min(M[2].y, tScene);
   }
 
@@ -589,6 +638,7 @@ void main() {
   float gap = 0.0, tauSun = 0.0, tNext = 0.0;
   // the flame needs finer steps than the smoke around it: hold the smoke between its own
   float tHeld = 0.0, sigHeld = 0.0; vec3 srcHeld = vec3(0.0);
+  vec2 along = vec2(cos(uWallDir), sin(uWallDir));
   for (int n = 0; n < 300; n++) {
     if (t >= end || T < 0.012) break;
     bool inC = C.y > C.x && t >= C.x && t < C.y;
@@ -637,8 +687,10 @@ void main() {
     if (!any) { t += max(dt, 1e-3); continue; }
     if (first) { t += dt * jit; first = false; p = uCam + rd * t; if (inC) sh = cloudShape(p, rr); }
 
-    vec3 em = vec3(0.0); float sig = 0.0;
-    for (int i = 0; i < 2; i++) if (t >= I[i].x && t < I[i].y && p.y > 0.4) {
+    vec3 em = vec3(0.0); float sig = 0.0, ts = dot(p.xz, along);
+    // flame reaches the ground, or the steel where the trench is open
+    float low = abs(ts) < TRENCH_L && abs(dot(p.xz, vec2(-along.y, along.x))) < TRENCH_W ? trenchFloor(ts) : 0.4;
+    for (int i = 0; i < 2; i++) if (t >= I[i].x && t < I[i].y && p.y > low) {
       float sg; em += plumeField(uP[i], lo[i] + ld[i] * t, sg); sig += sg;
     }
     vec3 src = em; float sigFlame = sig;
@@ -680,6 +732,7 @@ void main() {
         vec3 lit = uSunCol * sun * powder + amb;
         lit += uGlow * (jetLight(0, p) + jetLight(1, p));
         lit = mix(lit, uFog, smoothstep(uFogR.x, uFogR.y, t) * 0.8);
+        lit *= clamp(1.0 + 0.32 * gSqueeze, 0.55, 1.8); // squeezed smoke shines more, thinned smoke less
         float sc = dens * 0.20;
         src += alb * lit * sc;
         sig += sc;
@@ -785,22 +838,7 @@ uniform vec2 uTexel;
 uniform float uLogFar;
 uniform sampler2D tDist;
 uniform vec3 uCam, uCx, uCy, uCz;
-uniform vec4 uWave;  // strength, time, mist behind the crests, thump at ignition
-uniform vec4 uWaveB; // time the engines lit, waves per second, speed, strength on smoke and ground
-uniform vec3 uWaveC; // where they come from
-float hash(float n) { return fract(sin(n * 127.1 + 311.7) * 43758.5453); }
-float nwave(float x) { return x < 0.0 || x > 1.0 ? 0.0 : (1.0 - 2.0 * x) * smoothstep(0.0, 0.10, x) * smoothstep(1.0, 0.75, x); }
-// air pressure r metres out in direction n: sharp crests, each followed by a
-// dip, one after another; no two alike, and none a full circle
-float wave(float r, vec3 n) {
-  float tau = uWave.y - r / uWaveB.z - uWaveB.x; // when this air was pushed
-  if (tau < 0.0) return 0.0;
-  float k = tau * uWaveB.y, id = floor(k), h = hash(id), g = hash(id + 71.0);
-  float patchy = smoothstep(-0.5, 0.9, sin(dot(n, vec3(3.1, 4.3, 2.7)) + h * 40.0) + 0.6 * sin(dot(n, vec3(-6.3, 5.1, 7.7)) + g * 40.0));
-  float p = nwave((k - id - 0.45 * g) / 0.42) * (0.25 + 0.95 * h * h) * patchy;
-  for (int i = 0; i < 3; i++) p += uWave.w * 1.9 * nwave((tau - float(i) * 0.45) * 13.0);
-  return p / (1.0 + r / 170.0);
-}
+${WAVE_GLSL}
 float dist(vec2 uv) { return exp2(texture(tDepth, uv).r / uLogFar); }
 bool bad(vec4 v) { return any(isnan(v)) || any(isinf(v)); }
 void main() {
@@ -816,7 +854,7 @@ void main() {
   }
   sum = w > 0.0 ? sum / w : vec4(0.0, 0.0, 0.0, 1.0);
   vec2 uv = vUv;
-  float limb = 0.0, face = 0.0, mist = 0.0;
+  float limb = 0.0, mist = 0.0;
   if (uWave.x > 0.001) {
     vec2 nd = vUv * 2.0 - 1.0;
     vec3 rd = uCz + uCx * nd.x + uCy * nd.y;
@@ -827,23 +865,20 @@ void main() {
     float a = dot(uWaveC - uCam, rd);
     vec3 v = uCam + rd * a - uWaveC;
     float b = length(v);
-    if (a > 0.0 && a < far) {
-      limb = wave(b, v / max(b, 1.0)) * uWave.x * (a < near ? 1.0 : sum.a);
+    float puff = smoothstep(0.35, 0.90, 1.0 - sum.a); // only where there is smoke or dust to show them
+    if (a > 0.0 && a < far + 150.0 && puff > 0.0) {
+      limb = wave(b, v / max(b, 1.0)) * uWave.x * puff * smoothstep(220.0, 90.0, abs(near - a));
       vec2 out2 = vec2(dot(v, uCx) / dot(uCx, uCx), dot(v, uCy) / dot(uCy, uCy)) / a;
       uv += normalize(out2 + 1e-6) * limb * 0.0042 * min(260.0 / a, 1.5) / vec2(length(uCx) / length(uCy), 1.0);
       mist = max(-limb, 0.0) * exp(-b / 120.0) * uWave.z;
     }
-    // and where they sweep over smoke and ground
-    vec3 at = uCam + rd * mix(near, far, step(0.6, sum.a)) - uWaveC;
-    float r = length(at);
-    if (r < 1500.0) face = wave(r, at / max(r, 1.0)) * uWave.x * uWaveB.w * mix(1.0, 0.5, sum.a);
   }
   vec4 s = texture(tScene, uv);
   if (bad(s)) s = vec4(0.0, 0.0, 0.0, 1.0);
   outColor = vec4(s.rgb * sum.a + sum.rgb, s.a);
   if (uWave.x > 0.001) {
-    outColor.rgb *= 1.0 + clamp(0.16 * limb + 0.30 * face, -0.6, 0.8);
-    outColor.rgb = mix(outColor.rgb, vec3(0.92, 0.95, 1.0), min(0.42 * mist, 0.5));
+    outColor.rgb *= 1.0 + clamp(0.09 * limb, -0.3, 0.3);
+    outColor.rgb = mix(outColor.rgb, vec3(0.92, 0.95, 1.0), min(0.26 * mist, 0.3));
   }
 }`;
 

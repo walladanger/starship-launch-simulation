@@ -7,7 +7,8 @@
  */
 import * as THREE from 'three';
 import data from './assets/site/brush.bin';
-import { groundY, onRidges } from './terrain.js';
+import { groundY, onRidges, APRON } from './terrain.js';
+import { inTrench } from './trench.js';
 import { mulberry32 } from './materials.js';
 
 const COLS = 7; // x, z in dm; height, half width in cm; r, g, b
@@ -97,7 +98,7 @@ export function buildBrush() {
     const m = new THREE.InstancedMesh(geo, mat, list.length);
     list.forEach((i, n) => {
       const x = BRUSH[i] / 10, z = BRUSH[i + 1] / 10, h = BRUSH[i + 2] / 100, w = BRUSH[i + 3] / 100;
-      m4.compose(new THREE.Vector3(x, groundY(x, z) - 0.05, z), q.setFromAxisAngle(up, rng() * Math.PI * 2), new THREE.Vector3(w, h, w * (0.8 + rng() * 0.4)));
+      m4.compose(new THREE.Vector3(x, groundY(x, z) - 0.05, z), q.setFromAxisAngle(up, rng() * Math.PI * 2), new THREE.Vector3(w, h, w * (0.8 + rng() * 0.4)).multiplyScalar(inTrench(x, z, APRON) ? 0 : 1));
       m.setMatrixAt(n, m4);
       follow.push([m.instanceMatrix, n * 16 + 13, x, z]);
       m.setColorAt(n, c.setRGB(BRUSH[i + 4] / 255, BRUSH[i + 5] / 255, BRUSH[i + 6] / 255, THREE.SRGBColorSpace).multiplyScalar(1 + rng() * 0.4));

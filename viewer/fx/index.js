@@ -14,7 +14,7 @@ import { TUNE, onTune } from './tuning.js';
 const BOOSTER_RINGS = [[3, 0.98, Math.PI / 2, 0.62], [10, 2.36, 0.12, 0.62], [20, 3.44, 0.12, 0.62]];
 const SHIP_RINGS = [[3, 1.45, Math.PI / 2, 0.62], [3, 2.55, -Math.PI / 2, 1.15]];
 
-export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, ship, scale, steps, propellant, live = false }) {
+export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, ship, scale, steps, propellant, live = false, rocks = true }) {
   let prop;
   const field = makeFieldUniforms(makeNoise(renderer));
   const pass = new VolumetricPass(camera, field, { scale, steps });
@@ -34,7 +34,7 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
   setFuel();
   onTune((path) => { if (path.startsWith('flame.')) setFuel(); });
 
-  const debris = buildDebris(rng);
+  const debris = buildDebris(rng, { field: U, live, rocks });
   scene.add(debris.group);
   const water = buildWater(U);
   scene.add(water.mesh);
@@ -176,10 +176,11 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
     const e = booster.group.matrixWorld.elements;
     const hit = b.on ? Math.min(Math.max(1.15 - e[13] / b.len, 0), 1) : 0;
     U.uBlast.value.set((F.on && hit * hit * b.thr * 2.4 * F.pad) || 0, t < 100 ? 56 : 44, e[12], 0);
+    U.uSplash.value = Math.min(Math.max((e[13] - 22) / 45, 0), 1);
 
     const A = TUNE.waves;
     const wv = wavesAt(t, e[13], A.on && b.on ? b.thr : 0, b.on ? b.share : 0);
-    U.uWave.value.set(3 * wv.power * A.strength, t, A.mist, wv.start * A.start);
+    U.uWave.value.set(2.6 * wv.power * A.strength, t, A.mist, wv.start * A.start);
     U.uWaveB.value.set(wv.from, (WAVE.speed * A.speed) / (WAVE.spacing * A.spacing), WAVE.speed * A.speed, A.smoke);
     U.uWaveC.value.set(e[12], wv.y, e[14]);
 
@@ -231,5 +232,5 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
 
   if (live) pass.warm(renderer);
 
-  return { pass, update, uniforms: U, get prop() { return prop; }, bake, viewFrom, setQuality };
+  return { pass, update, land: debris.land, uniforms: U, get prop() { return prop; }, bake, viewFrom, setQuality };
 }

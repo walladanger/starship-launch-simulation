@@ -101,7 +101,7 @@ export function cloudAt(t) {
     radius, height,
     // below 0: the jet keeps the middle swept low between tall walls;
     // above 0: the vehicle has gone and the middle domes up
-    dome: (-ss(-2.2, 0.5, t) + 1.35 * ss(15, 32, t)) * (1 - settle),
+    dome: (-ss(-2.8, -1.3, t) + 1.35 * ss(15, 32, t)) * (1 - settle),
     density: (0.14 * mist + 0.86 * ss(0, 1.4, a)) * thin * (1 - ss(90, 300, t)),
     dust: ss(0.3, 2.5, a) * (1 - 0.25 * ss(16, 55, a)),
     age: a,
@@ -111,19 +111,18 @@ export function cloudAt(t) {
   };
 }
 
-/** Pressure waves thrown off by the exhaust, seen as arcs running outward
- *  through air and smoke. Flight 12 was filmed at 120 pictures a second showing
- *  them. y: height they come from, the noisiest stretch of a jet this size being
- *  about 120 m below the engines, or the pad if that is nearer. from: when the
- *  engines started. power: 0 once the rocket is far up. */
+/** Pressure waves thrown off by the exhaust at launch, seen as faint arcs running
+ *  sideways through smoke and dust, never in clear air. Flight 12 was filmed at 120
+ *  pictures a second showing them. y: height they come from, just above the pad.
+ *  from: when the engines started. power: 0 once the rocket has left the pad, and
+ *  for the catch. */
 export const WAVE = { speed: 350, spacing: 20 }; // m/s and m between crests, estimated from Falcon 9 photos
 export function wavesAt(t, alt, thr, share) {
-  const back = t > 100;
   return {
-    y: Math.max(alt - 120, 12),
-    from: back ? T_CATCH_BURN - 12 : T_IGNITION + 0.15,
-    power: thr * Math.sqrt(share) * (1 - ss(300, 2200, alt)),
-    start: back ? 0 : 1, // the thumps as each ring of engines lights
+    y: 12,
+    from: T_IGNITION + 0.15,
+    power: t > 100 ? 0 : thr * Math.sqrt(share) * (1 - ss(150, 700, alt)),
+    start: 1, // the thumps as each ring of engines lights
   };
 }
 
