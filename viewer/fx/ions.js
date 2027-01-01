@@ -1,5 +1,6 @@
 /* The light of Heliotrope's ion engines: a soft shine on the skin round each
- * line, and a short fan of glowing gas where it fires. Nothing lingers: the only
+ * line, a short fan of glowing gas where it fires, and the halo a lens puts
+ * round anything that bright. Nothing lingers: the only
  * streak is the blur of a camera's shutter while the ship turns. Which engine
  * fires, and how hard, comes from ships/ions.js. A picture is a pure function
  * of the flight.
@@ -11,6 +12,8 @@ import { ENGINES, COUNT, ION, fire, idle } from '../ships/ions.js';
 const D2R = Math.PI / 180;
 const FANS = [[-0.30, 0.45], [-0.14, 0.8], [0, 1], [0.14, 0.8], [0.30, 0.45]]; // tilt and weight
 const REACH = 5; // metres, a jet at full glow
+const HALO = 13; // metres out from a line to where its halo ends
+const SPOTS = 4; // soft discs in a row that make up one engine's halo
 const SHUTTER = 1 / 30; // seconds
 const BLUR = 5; // pictures of a turning jet in that time
 const clamp = (v, a = 0, b = 1) => Math.min(Math.max(v, a), b);
@@ -54,6 +57,22 @@ function shapes(hullAt) {
       });
     }
   }
+  // the halo: discs that face the camera, close enough together to read as one glow
+  const halo = { p: [], uv: [], id: [], w: [], ix: [] };
+  for (const e of ENGINES) {
+    for (let k = 0; k < SPOTS; k++) {
+      const [a, y] = at(e, ((k + 0.5) / SPOTS) * 2 - 1);
+      const r = hullAt(Math.min(y, 61)) + 0.3;
+      const base = halo.p.length / 3;
+      for (const c of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        halo.p.push(r * Math.sin(a), y, r * Math.cos(a));
+        halo.uv.push(...c);
+        halo.id.push(e.id);
+        halo.w.push((e.half * (e.kind === 'ring' ? r : 1)) / (3 * SPOTS)); // as much light as it is long
+      }
+      halo.ix.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    }
+  }
   const geo = (o) => {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(o.p, 3));
@@ -63,7 +82,7 @@ function shapes(hullAt) {
     g.setIndex(o.ix);
     return g;
   };
-  return { skin: geo(skin), jet: geo(jet) };
+  return { skin: geo(skin), jet: geo(jet), halo: geo(halo) };
 }
 
 export function createIonLight(ship) {
@@ -73,7 +92,7 @@ export function createIonLight(ship) {
   scene.add(frame);
   const shared = { tDepth: { value: null }, uSize: { value: new THREE.Vector2(1, 1) }, uLogFar: { value: 1 }, uT: { value: 0 } };
   const u = { ...shared, uIon: { value: new Float32Array(COUNT) }, uIdle: { value: 0 }, uThin: { value: 0 }, uShare: { value: 1 } };
-  const { skin, jet } = shapes(ship.hullAt);
+  const { skin, jet, halo } = shapes(ship.hullAt);
 
   const own = `attribute float aIon; uniform float uIon[${COUNT}]; varying float vI, vZ; varying vec2 vUv;`;
   const shine = new THREE.Mesh(skin, new THREE.ShaderMaterial({
@@ -110,9 +129,34 @@ export function createIonLight(ship) {
         gl_FragColor = vec4(c * body * side * grain * vI * vW * uShare * (1.0 - v) * smoothstep(0.0, 0.5, free + 0.3), 0.0);
       }`,
   }));
-  frame.add(shine, jets);
+  // light spread inside the lens, so nothing hides it but what hides the engine itself
+  const glare = new THREE.Mesh(halo, new THREE.ShaderMaterial({
+    ...PAINT, uniforms: u,
+    vertexShader: `${own.replace('varying float vI, vZ;', 'varying float vI;')} attribute float aW;
+      uniform sampler2D tDepth; uniform float uLogFar;
+      void main() {
+        vUv = uv;
+        vec4 mv = modelViewMatrix * vec4(position, 1.0), mid = projectionMatrix * mv;
+        float facing = dot(normalize(normalMatrix * vec3(position.x, 0.0, position.z)), normalize(-mv.xyz));
+        vec2 at = mid.xy / mid.w * 0.5 + 0.5;
+        float free = exp2(texture2D(tDepth, clamp(at, 0.0, 1.0)).r / uLogFar) - 1.0 + mv.z;
+        float seen = at == clamp(at, 0.0, 1.0) ? smoothstep(-3.0, -0.5, free) : 1.0;
+        vI = uIon[int(aIon + 0.5)] * aW * smoothstep(-0.35, 0.35, facing) * seen;
+        vI *= clamp(-mv.z / 100.0, 0.35, 1.0); // a lens spreads light over its picture, not over metres: close up there is less of it on the hull
+        mv.xy += uv * ${HALO.toFixed(1)};
+        gl_Position = vI < 0.002 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * mv;
+      }`,
+    fragmentShader: `varying float vI; varying vec2 vUv;
+      void main() {
+        float r = length(vUv);
+        if (r > 1.0) discard;
+        float edge = 1.0 - r * r;
+        gl_FragColor = vec4(vec3(0.03, 0.80, 0.66) * vI * (0.15 * exp(-r * 3.6)) * edge * edge, 0.0);
+      }`,
+  }));
+  frame.add(shine, jets, glare);
 
-  for (const m of [shine, jets]) m.frustumCulled = false;
+  for (const m of [shine, jets, glare]) m.frustumCulled = false;
   // the blur of a camera's shutter while the ship turns: the same jets a moment ago
   const past = Array.from({ length: BLUR - 1 }, () => {
     const g = new THREE.Group();
@@ -159,7 +203,7 @@ export function createIonLight(ship) {
     u.uIdle.value = dark;
     u.uThin.value = 1 - Math.exp(-Math.max(s.alt, 0) / 7600);
     shared.uT.value = t;
-    jets.visible = lit;
+    jets.visible = glare.visible = lit;
     ship.group.updateWorldMatrix(true, false);
     frame.matrix.copy(ship.group.matrixWorld);
     frame.visible = !s.lost;
