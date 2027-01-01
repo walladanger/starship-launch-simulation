@@ -1,7 +1,7 @@
 """Build viewer/assets/site: ground photos (JPEG) + height fields (int16 cm).
 
   pip install -r tools/site/requirements.txt
-  python tools/site/build.py [near west prod mid far]
+  python tools/site/build.py [near west south prod mid far]
 
 Sources (all fetched from public buckets, nothing to download by hand):
   NOAA NGS pre-event aerial photos 2025, 0.27 m    - ground colour

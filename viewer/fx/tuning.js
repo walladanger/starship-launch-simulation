@@ -134,7 +134,7 @@ export const SECTIONS = [
     scale('speed', 'Working speed', 'How fast people and vehicles move.', 3),
     toggle('birds', 'Birds and drones', 'Everything flying round the site.'),
     toggle('brush', 'Bushes on the ridges', 'Bushes the laser scan found west of the pads.'),
-    range('ridges', 'Ridge height', 'Height of the beach ridges west of the pads. 1 is as surveyed, about 0.5 to 1.5 m.', 1, 6, 0.1, 2.2, '×', { slow: true }),
+    range('ridges', 'Ridge height', 'Height of the beach ridges west of the pads and the low islands south of them. 1 is as surveyed, about 0.5 to 1.5 m.', 1, 6, 0.1, 2.2, '×', { slow: true }),
   ] },
   { id: 'sound', name: 'Sound', about: 'Made here from filtered noise, following distance and engines. M turns it on and off.', items: [
     toggle('on', 'Play sound', 'Turn all sound on or off.'),
