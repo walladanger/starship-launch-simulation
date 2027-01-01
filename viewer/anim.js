@@ -637,7 +637,7 @@ export function createLaunchAnim(ctx) {
     if (s.side) point(ship.group, s, rollAt(t));
     if (s.lean) ship.group.quaternion.premultiply(tilt.setFromAxisAngle(EAST, s.lean * D2R));
     if (sea && !SOLO) sea.land(ship.group, s, t);
-    ship.pose?.({ open: s.open, heat: s.heatOut, rings: s.rings, legsDown: s.legsDown });
+    ship.pose?.(s.fx ? { ...s, t } : { open: s.open, heat: s.heatOut, rings: s.rings, legsDown: s.legsDown });
     if (flaps) for (const [pivot, side, aft] of flaps) pivot.rotation.y = side * flapAngle(s, t, aft);
   }
 

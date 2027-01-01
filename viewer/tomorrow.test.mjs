@@ -31,8 +31,8 @@ test('nothing invented can be taken for real', () => {
   for (const s of TOMORROW) {
     assert.equal(s.missions.length, 0, `${s.id}: missions are for real flights`);
     assert.ok(s.log.length >= 4 && s.next.length >= 2, s.id);
-    // one of them has landed before it was planned
-    for (const m of [...s.log, ...s.next.filter((q) => q.date !== 'Already landed')]) assert.ok(Number(m.date.match(/\d{4}$/)?.[0]) > 2040, `${s.id} ${m.name}: ${m.date}`);
+    // the time traveller's plans have no dates
+    for (const m of [...s.log, ...(s.id === 'ouroboros' ? [] : s.next)]) assert.ok(Number(m.date.match(/\d{4}$/)?.[0]) > 2040, `${s.id} ${m.name}: ${m.date}`);
     for (const m of s.next) assert.equal(m.result, 'planned');
     for (const x of [...s.abilities, ...s.materials]) assert.ok(Object.hasOwn(FACT, x.fact), `${s.id} ${x.name}: ${x.fact}`);
     if (s.beyond) assert.ok(s.abilities.filter((x) => x.fact === 'fiction').length >= 2, s.id);

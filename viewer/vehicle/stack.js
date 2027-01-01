@@ -5,6 +5,15 @@ import { boosterV3, shipLong } from './v3.js';
 import { hopper, tankShip, tallProto } from './prototypes.js';
 import { its, bfr2017, bfr2018, starship2019, starship18 } from './concepts.js';
 import { heliotrope } from './heliotrope.js';
+import { emberlance } from './tomorrow/emberlance.js';
+import { thunderhead } from './tomorrow/thunderhead.js';
+import { lantern } from './tomorrow/lantern.js';
+import { stormpetrel } from './tomorrow/stormpetrel.js';
+import { ariadne } from './tomorrow/ariadne.js';
+import { vesper } from './tomorrow/vesper.js';
+import { halcyon } from './tomorrow/halcyon.js';
+import { threshold } from './tomorrow/threshold.js';
+import { ouroboros } from './tomorrow/ouroboros.js';
 
 const LOOKS = {
   v1: (M, rng) => ({ booster: boosterV1(M), ship: shipV1(M, rng) }),
@@ -19,6 +28,7 @@ const LOOKS = {
   s2019: (M, rng, b) => starship2019(M, b),
   big: (M, rng, b) => starship18(M, rng, b),
   heliotrope: (M, rng, b) => ({ ship: heliotrope(M, b.ship.height) }),
+  ...Object.fromEntries(Object.entries({ emberlance, thunderhead, lantern, stormpetrel, ariadne, vesper, halcyon, threshold, ouroboros }).map(([id, make]) => [id, (M, rng, b) => ({ ship: make(M, b.ship.height) })])),
 };
 
 export function buildVehicle(MAT, rng, { id, body }) {

@@ -19,6 +19,15 @@ const LEGS = (c, F) => 1 - ramp(4, 9, c) + ramp(F - 6, F - 1, c);
 const E = (time, label, stage) => ({ time, label, stage, shipStage: stage, vehicle: 'ship' });
 const pads = [[SITE.pad, SITE.z], [SITE.stand, SITE.z]];
 
+/** Thunderhead's pulses, one a second of show time. u: seconds since the last
+ *  one, n: its number, up: metres the plate has jumped, flash: 1 as it goes off. */
+export function kick(t, power = 1) {
+  const n = Math.floor(t);
+  const u = t - n;
+  const jump = u < 0.16 ? Math.sin((Math.PI / 2) * (u / 0.16)) : Math.cos((Math.PI / 2) * Math.min((u - 0.16) / 0.74, 1)) ** 1.5;
+  return { n, u, up: 7 * Math.min(power, 1) ** 0.7 * jump, flash: power > 0.02 ? power * Math.exp(-u / 0.07) : 0 };
+}
+
 /* ------------------------------------------------------- the six that could be */
 
 /** Real time where it matters, a time-lapse where it is quiet. `space`: seconds
