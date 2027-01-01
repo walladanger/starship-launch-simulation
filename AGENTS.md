@@ -264,3 +264,14 @@ Append-only. Newest entries at the bottom. Never overwrite another agent's entri
 - **Trap:** additive shaders need `premultipliedAlpha: true`, or an alpha of 0 draws nothing.
 - **Verification:** 224 of 224 unit tests; `tools/fxtest.mjs`; the autopilot landed or was caught in 108 of 108 ship landings (six ships, twelve start moments, barge and tower); launch and end pictures of all 17 ships in a software-drawn browser, no page errors. Ships that fly alone no longer get the big pad's thrown rocks. Not checked: a packaged Windows app, a real graphics card, real controllers.
 - **Joined with PR 54 (flap drag):** its flap code moved into `vehicle/v1.js`, `v3.js` and `stack.js`. `FLAPS` is now worked out per ship from the flaps drawn (`DRAWN` in `viewer/pilot/physics.js`); V1's come out at that PR's own numbers. Ships without four flaps keep one fixed drag area.
+
+### ARS-20270101-003 — Launch smoke as simulated gas
+
+- **Agent:** Claude Code (cloud thread, branch `claude/smoke-engine-1798799071`), role: implementer/QA
+- **Date:** 2027-01-01
+- **Added (user request):** `viewer/fx/gas.js` solves the flow of the launch gas on the graphics card (WebGL 2, half-float pictures, each grid laid flat). `gasPhysics.js` holds the source, the box and the steps, without three.js, so `viewer/gas.test.mjs` can test it. Settings are the sections `gas`, `gasLook` and `gasCost` in `fx/tuning.js`, shown under `F6` and on the start screen (`#smoke` in `desktop/home/main.js`).
+- **Rule:** with "Use the smoke simulation" off, the picture must stay as it was. Checked at 8 s and 30 s: no pixel differs.
+- **Rule:** the state depends only on show time and settings. Going on to 9 s and back to 7 s gives the same picture as going straight to 7 s. Keep random numbers and frame times out of `step()`.
+- **Trap:** a seek needs two or three frames before the camera stands still; compare pictures only after that.
+- **Trap:** the live view does at most 10 steps a frame after a jump (`behind` says it is not there yet).
+- **Not checked:** a real graphics card, the packaged Windows app, a Blender render.

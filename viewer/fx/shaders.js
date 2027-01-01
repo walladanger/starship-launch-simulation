@@ -108,7 +108,7 @@ float gasDensity(vec3 p, bool fine, float sh) {
   if (uGW.x > 0.004) n += uGW.x * (gasFold((p + gridAt(tGasA, uGN, g).xyz) / (uGLay[0].w * uGTint.w) + uGLay[0].xyz, fine) - 0.515);
   if (uGW.y > 0.004) n += uGW.y * (gasFold((p + gridAt(tGasB, uGN, g).xyz) / (uGLay[1].w * uGTint.w) + uGLay[1].xyz, fine) - 0.515);
   n /= length(uGW.xy);
-  float d = sh + n * 6.8 * uTuneA.z;
+  float d = sh + n * mix(9.6, 6.8, smoothstep(12.0, 26.0, uGW.z)) * uTuneA.z; // rougher while it is driven hard
   float thick = smoothstep(0.0, 0.5, gasHere.r);
   d = smoothstep(0.0, mix(1.3, 0.22, thick) * uGLook.z, d) * mix(0.30, 1.0, thick) * uCloud.z * uGLook.x;
   return d * clamp(1.0 + 0.30 * squeeze, 0.5, 1.8);

@@ -67,7 +67,7 @@ export class Gas {
     const u = this.u = {
       uN: v4(), uLo: v3(), uSpan: v3(), uLo0: v3(), uSpan0: v3(), uLo1: v3(), uSpan1: v3(), uDt: { value: 0.05 },
       tHigh: tx(), uHigh: { value: new THREE.Vector3(MAP_HALF, 0, 0) }, uWind: v4(),
-      uNoise: field.uNoise, uTime: { value: 0 }, uWallDir: { value: WALL_DIR },
+      uNoise: field.uNoise, uTime: { value: 0 }, uWallDir: { value: WALL_DIR }, uFull: { value: most / THRUST },
       uSrc: v4(), uSrcB: v4(), uSrcC: v4(),
       tV: tx(), tD: tx(), tC: tx(), tA: tx(), tB: tx(), tP: tx(), tCoarse: tx(), tD0: tx(), tA0: tx(), tB0: tx(), tD1: tx(), tA1: tx(), tB1: tx(),
       uHow: v4(), uMake: v4(), uMix: v4(), uFeed: v4(), uPaint: { value: new THREE.Vector2() },
@@ -195,11 +195,11 @@ export class Gas {
     u.uWind.value.set(...how.wind, 0, 0);
     u.uSrc.value.set(src.x, src.climb + this.stand, src.z, src.power);
     u.uSrcB.value.set(src.trench, src.pad, src.water, 255 * E);
-    u.uSrcC.value.set(jetSpeed(1, src.power, 1e9) * E, VOLUME * Math.max(src.power, src.trench ** 2), 900, src.reach);
+    u.uSrcC.value.set(jetSpeed(1, src.power, 1e9) * E, VOLUME, 900, src.reach);
     u.uHow.value.set(how.rise, 0.40 * how.swirl, how.weight, 0.02);
     u.uMake.value.set(how.spread, 700 * 1.6 * how.react, 0, 0);
-    u.uMix.value.set(0.14 * how.cooling, 0.011 / how.life, 0.20 * how.dust, 1.6 * how.react);
-    u.uFeed.value.set(how.steam, 620 + 330 * how.react, 0.35 * how.react, 0);
+    u.uMix.value.set(0.14 * how.cooling, 0.011 / how.life, 0.20 * how.dust * (this.solo ? 2.5 : 1), 1.6 * how.react);
+    u.uFeed.value.set(how.steam, 620 + 330 * how.react, 0.35 * how.react * (0.35 + 0.65 * this.scale), 0);
     u.uN.value.set(...this.N);
     this.settle(this.box(a0, how), 0);
     this.settle(this.box(a1, how));

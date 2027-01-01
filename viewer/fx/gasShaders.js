@@ -66,6 +66,7 @@ ${TRENCH_GLSL}
 uniform sampler3D uNoise;
 uniform float uTime;
 uniform float uWallDir;
+uniform float uFull; // full thrust of this stage against 33 engines
 uniform vec4 uSrc;   // engines' x, height, z; share of full thrust
 uniform vec4 uSrcB;  // trench 0..1, spill 0..1, water 0..1, top speed
 uniform vec4 uSrcC;  // jet speed times distance, gas let in m3/s, heat K, share of the plume that still reaches the pad
@@ -74,34 +75,40 @@ Blow blowAt(vec3 p) {
   Blow b = Blow(vec3(0.0), 0.0, 0.0, 0.0, 1.0);
   vec2 u = vec2(cos(uWallDir), sin(uWallDir)), n = vec2(-u.y, u.x);
   float cellW = uSpan.x / uN.x;
+  // nearly all of the box is out of reach of the engines: nothing to work out there
+  float ta = abs(dot(p.xz, u)) - TRENCH_L, tq = abs(dot(p.xz, n)), jet = distance(p.xz, uSrc.xz);
+  bool inTrench = uSrcB.x > 0.01 && ta > -13.0 && ta < 34.0 && tq < 2.6 * max(TRENCH_W + 0.60 * max(ta, 0.0), cellW * 1.3) && p.y < 52.0;
+  bool inJet = uSrc.w > 0.01 && p.y < uSrc.y && jet < 2.6 * max(5.0 + 0.085 * uSrc.y, cellW * 1.15) + 30.0;
+  b.steam = 0.16 * uSrcB.z * exp(-dot(p.xz, p.xz) / 900.0) * exp(-p.y * p.y / 60.0) * (1.0 - min(uSrc.w * 3.0, 1.0)); // water before the engines light: cold mist round the mount
+  if (!inTrench && !inJet) return b;
   // gusts: turbulence of the jets that is far too fine for the grid
   vec3 g = texture(uNoise, p / 61.0 + vec3(0.0, -uTime * 0.9, uTime * 0.37)).rgb - vec3(0.5);
   float gust = texture(uNoise, vec3(uTime * 0.31, 0.3, p.x * 0.002)).b - 0.5;
-  if (uSrcB.x > 0.01) {
+  if (inTrench) {
     // both arms of the trench, up the ramps and out
     float s = dot(p.xz, u), q = dot(p.xz, n), a = abs(s), d = a - TRENCH_L, e = s < 0.0 ? -1.0 : 1.0;
-    float wide = max(TRENCH_W + 0.42 * max(d, 0.0), cellW * 1.3), up = max(d, 0.0) * 0.42 * exp(-max(d, 0.0) / 40.0);
+    float wide = max(TRENCH_W + 0.60 * max(d, 0.0), cellW * 1.3), up = max(d, 0.0) * 0.42 * exp(-max(d, 0.0) / 40.0);
     float deep = max(5.5 + 0.28 * max(d, 0.0), uSpan.y / uN.y * 1.2);
     float here = exp(-q * q / (wide * wide)) * exp(-pow((p.y - 3.0 - up) / deep, 2.0)) * smoothstep(-13.0, -4.0, d) * (1.0 - smoothstep(14.0, 34.0, d));
-    float v = uSrcB.w * uSrcB.x * (1.0 + 1.1 * gust) / (1.0 + max(d, 0.0) / 60.0);
-    float rise = 0.50 * exp(-max(d, 0.0) / 30.0);
-    b.v += here * (vec3(u.x, 0.0, u.y) * e + vec3(0.0, rise, 0.0) + vec3(n.x, 0.0, n.y) * (0.85 * q / wide + 1.8 * g.x) + vec3(0.0, 1.1 * g.y, 0.0)) * v;
+    float v = uSrcB.w * uSrcB.x * (1.0 + 1.7 * gust) / (1.0 + max(d, 0.0) / 60.0);
+    float rise = 0.42 * exp(-max(d, 0.0) / 30.0);
+    b.v += here * (vec3(u.x, 0.0, u.y) * e + vec3(0.0, rise, 0.0) + vec3(n.x, 0.0, n.y) * (1.05 * q / wide + 2.4 * g.x) + vec3(0.0, 1.1 * g.y, 0.0)) * v;
     b.push += here * 26.0 * smoothstep(0.04, 0.35, uSrcB.x);
     // all the gas that comes this way, let in over the last metres of the ramps
     b.gas += here * uSrcC.y * uSrcB.x * uSrcB.x / (2.0 * 27.0 * 3.14 * wide * deep * 0.75);
     b.steam += here * 9.0 * uSrcB.x;
   }
-  if (uSrc.w > 0.01) {
+  if (inJet) {
     // the whole plume as one free jet, straight down onto the pad
     vec2 o = p.xz - uSrc.xz; float s = uSrc.y - p.y, r = length(o);
     if (s > 0.0) {
-      float w = max(5.0 + 0.085 * s, cellW * 1.15);
+      float w = max(5.0 * sqrt(uFull) + 0.085 * s, cellW * 1.15);
       float here = exp(-r * r / (w * w)) * uSrcC.w;
       float free = smoothstep(0.03, 0.6, uSrcB.y); // standing on the mount it all goes down the trench
       float v = min(uSrcC.x / max(s, 1.0), uSrcB.w) * free;
       b.v += here * vec3(0.0, -v * (1.0 + 0.5 * gust), 0.0);
       b.push += here * 14.0 * free * smoothstep(2.0, 14.0, v);
-      if (here > 0.02) b.warm = min(1.0, 130.0 / max(s, 1.0)); // a free jet cools as it slows
+      if (here + uSrcB.y * uSrcC.w > 0.02) b.warm = min(1.0, 130.0 * sqrt(uFull) / max(s + 2.5 * r * step(uSrcB.x, 0.01), 1.0)); // a free jet cools as it slows
       // near the ground it turns outward; the gas it brings goes that way too
       float flat1 = exp(-pow(p.y / 9.0, 2.0)) * exp(-pow((r - 1.2 * w) / (0.8 * w + 6.0), 2.0)) * uSrcB.y * uSrc.w * uSrcC.w;
       float vol = 6.2832 * 1.2 * w * (0.8 * w + 6.0) * 1.77 * 8.0;
@@ -109,12 +116,9 @@ Blow blowAt(vec3 p) {
       b.gas += flat1 * uSrcC.y * arrives / vol;
       b.v += flat1 * vec3(o.x, 0.0, o.y) / max(r, 1.0) * v * 0.55 * (1.0 + 1.6 * g.z);
       b.push += flat1 * 7.0 * free;
-      b.steam += flat1 * 2.4 * arrives * (0.35 + 0.65 * uSrcB.z);
+      b.steam += flat1 / uFull * 2.4 * arrives * (0.35 + 0.65 * uSrcB.z);
     }
   }
-  // water before the engines light: cold mist round the mount
-  float r2 = dot(p.xz, p.xz);
-  b.steam += 0.16 * uSrcB.z * exp(-r2 / 900.0) * exp(-p.y * p.y / 60.0) * (1.0 - min(uSrc.w * 3.0, 1.0));
   return b;
 }
 `;
@@ -290,7 +294,7 @@ void main() {
   Blow s = blowAt(p);
   float in1 = 1.0 - exp(-uDt * s.steam * uFeed.x);
   d.r += (1.0 - min(d.r, 1.0)) * in1;
-  float fire = 1.0 - exp(-uDt * s.push * 0.5 * min(uSrc.w * 2.0, 1.0));
+  float fire = 1.0 - exp(-uDt * s.push * 0.5 * min(uSrc.w / uFull * 2.0, 1.0));
   d.b = mix(d.b, max(d.b, uFeed.y * s.warm), fire);
   d.a = mix(d.a, max(d.a, uFeed.z * s.warm), fire);
   // wind this strong lifts sand and broken concrete off the ground

@@ -235,6 +235,7 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
       U.uTuneC.value.z = L.shade;
       U.uGLook.value.set(L.density, L.fine, L.soft, L.clear);
       U.uGTint.value.set(L.dirt, L.glow, L.hollow, L.puff);
+      if (solo) U.uJet.value[1].w *= Math.min((most / 74.4e6) * 1.5, 1); // a small flame throws less light on the smoke round it
     } else if (TUNE.gas.on && s.lowestAt) U.uCloud.value.z = 0;
     U.uCloudB.value.set(c.age, c.grow, c.lift, c.dome);
     U.uCloudC.value.set(...cloudSpot(t), c.drift[0] * K.drift, c.drift[1] * K.drift);
