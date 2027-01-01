@@ -25,7 +25,7 @@ Open `starship-viewer.html` in Chrome (double-click works — it runs from
 | **WALK** button (or `V`) | first-person walkthrough, WASD + mouse look, Shift sprint, F fly |
 | `?anim=1&autoplay=1&free=1` | the launch animation, live, with a free camera that tracks the vehicle |
 | corner icons in the launch | restart, event skip, play, speed · film camera, orbit, fly · small picture, side by side, swap · hide graphics; hover for names and keys. Click the bottom bar to scrub |
-| `F6`, or the flame icon | effects menu: tune flames, shockwaves, smoke, fog, water, sound, sky and site life while it runs |
+| `F6`, or the flame icon | settings menu: a VFX page (rocks and rubble, ice, shockwaves), fire and smoke, sky and site, sound and speed, all changed while it runs |
 | `M`, or the speaker icon | sound on or off |
 | `V` while walking | exit walkthrough |
 | `B` / **BIRDS & DRONES** | follow the next bird or drone, `Esc` leaves |
@@ -228,9 +228,11 @@ Recorded pictures (`?shot=1`) are silent, and so is the Blender film.
 
 ## Effects menu (`F6`, `viewer/fx/tuning.js`, `viewer/effects/`)
 
-Twelve sections that open and close: flames, shockwaves, launch smoke, cold fog,
-water, debris and ice, re-entry glow, sea landing, light and sky, site and ground,
-sound, performance.
+Four pages of sections that open and close. **VFX**: rocks and rubble (on/off, range,
+size, amount, small pieces, dust, in percent), falling ice, shockwaves. **Fire and
+smoke**: flames, launch smoke, cold fog, water, re-entry glow, sea landing. **Sky and
+site**, and **Sound and speed**. The picture never shakes unless camera shake is turned
+up under "Light, sky and haze".
 Each setting has a slider, its value (type one if you like), a line saying what it
 does, and Reset. Most effects have an on/off switch in their heading.
 

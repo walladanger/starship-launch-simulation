@@ -140,4 +140,7 @@ while (!again.step(2));
 assert.deepEqual(again.sets.rock.rows, rocks.sets.rock.rows);
 const more = run({ amount: 0.5 });
 assert.deepEqual([...more.sets.slab.rows.slice(0, 500)], [...rocks.sets.slab.rows.slice(0, 500)]);
+// small rubble has its own amount and leaves the rest alone
+const bare = run({ amount: 0.25, small: 0 });
+assert(bare.sets.gravel.count === 0 && bare.sets.rock.count === rocks.sets.rock.count);
 console.log('fx checks passed');

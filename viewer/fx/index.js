@@ -204,7 +204,7 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
     else lamp.color.copy(U.uGlow.value);
     lampShip.color.copy(U.uGlow.value);
 
-    debris.update(t, s.altAt, TUNE.debris);
+    debris.update(t, s.altAt, TUNE.debris, TUNE.rubble);
     water.update(t, near ? Math.min(hit * b.thr, 1) * 0.5 : 0, TUNE.water);
     pass.setActive((F.on && (b.on || h.on)) || (K.on && c.density * K.density > 0.002) || heat > 0 || m.ground + m.hull + m.farm + w.press * w.thick > 0.001);
   }

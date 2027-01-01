@@ -9,7 +9,8 @@ import { KINDS, PUFF, T_LAST, pieceAt, throwDebris } from './debrisPhysics.js';
 const G = 9.81;
 const MOST = 4; // the effects menu goes up to this many times the normal amount
 const PUFFS = 40000;
-const NORMAL = { on: true, grit: 1, gritSize: 1, throw: 1, dust: 1, ice: 1, iceSize: 1 };
+const ICE = { on: true, ice: 1, iceSize: 1 };
+const RUBBLE = { on: true, range: 1, size: 1, amount: 1, small: 1, dust: 1 };
 
 /** Breaks the smooth surface of a shape into facets; points that were one stay
  *  one. flat: how rough top and bottom are against the sides. */
@@ -210,9 +211,10 @@ export function buildDebris(rng, { field, live = false, rocks = true, ice = 520 
   /** What the rocks fly over and into: { ground(x, z), boxes, climb(t) }; atOnce: don't spread the work. */
   const land = (w) => { world = w; };
   function work(how, late) {
-    const amount = Math.max(Math.ceil(how.grit), 1);
-    const want = `${how.throw} ${amount}`;
-    if (!(made && made.want === want) && !(job && job.want === want)) job = { want, amount, ...throwDebris({ ...world, force: how.throw, amount }) };
+    const amount = Math.max(Math.ceil(how.amount), 1);
+    const small = Math.max(Math.ceil(how.small), 1);
+    const want = `${how.range} ${amount} ${small}`;
+    if (!(made && made.want === want) && !(job && job.want === want)) job = { want, amount, small, ...throwDebris({ ...world, force: how.range, amount, small }) };
     if (!job || !job.step(live && !world.atOnce ? (late ? 12 : 4) : undefined)) return;
     made = job;
     job = null;
@@ -228,17 +230,17 @@ export function buildDebris(rng, { field, live = false, rocks = true, ice = 520 
   function rocksAt(t, how) {
     if (world) work(how, !made);
     if (!made) return;
-    dust.mesh.visible = how.dust > 0 && how.grit > 0 && t < T_LAST + 6;
-    dust.mat.uniforms.uAmount.value = Math.min(how.dust, 1) * Math.min(how.grit, 1);
-    const now = `${Math.min(t, T_LAST)} ${how.grit} ${how.gritSize}`;
+    dust.mesh.visible = how.dust > 0 && how.amount > 0 && t < T_LAST + 6;
+    dust.mat.uniforms.uAmount.value = Math.min(how.dust, 1) * Math.min(how.amount, 1);
+    const now = `${Math.min(t, T_LAST)} ${how.amount} ${how.small} ${how.size}`;
     if (now === drawn) return; // everything lies still
     drawn = now;
-    for (const { mesh, set, hint } of Object.values(parts)) {
-      mesh.count = Math.round((set.count * how.grit) / made.amount);
+    for (const [kind, { mesh, set, hint }] of Object.entries(parts)) {
+      mesh.count = Math.round(kind === 'gravel' ? (set.count * how.small) / made.small : (set.count * how.amount) / made.amount);
       for (let i = 0; i < mesh.count; i++) {
         const h = set.half[i];
         if (!pieceAt(set, i, t, o, hint)) s.setScalar(0);
-        else s.set(h[0], h[1], h[2]).multiplyScalar(how.gritSize);
+        else s.set(h[0], h[1], h[2]).multiplyScalar(how.size);
         mesh.setMatrixAt(i, M.compose(p.set(o[0], o[1], o[2]), q.set(o[3], o[4], o[5], o[6]), s));
       }
       mesh.instanceMatrix.needsUpdate = true;
@@ -246,12 +248,15 @@ export function buildDebris(rng, { field, live = false, rocks = true, ice = 520 
   }
 
   /** altAt(t): engine-plane height, so ice leaves the tanks where they were. */
-  function update(t, altAt, how = NORMAL) {
-    if (rocks && how.on && t <= -3.2 && world) work(how); // ahead of time
-    g.visible = how.on && t > -3.2;
+  function update(t, altAt, how = ICE, rubble = RUBBLE) {
+    const thrown = rocks && rubble.on;
+    if (thrown && t <= -3.2 && world) work(rubble); // ahead of time
+    g.visible = t > -3.2 && (how.on || thrown);
     if (!g.visible) return;
-    if (rocks) rocksAt(t, how); // they stay where they fell
-    flake.count = t < 24 ? Math.round(ice * how.ice) : 0;
+    if (thrown) rocksAt(t, rubble); // they stay where they fell
+    for (const { mesh } of Object.values(parts)) mesh.visible = thrown;
+    if (dust && !thrown) dust.mesh.visible = false;
+    flake.count = how.on && t < 24 ? Math.round(ice * how.ice) : 0;
     if (!flake.count) return;
     for (let i = 0; i < flake.count; i++) {
       const c = I[i];
