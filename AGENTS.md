@@ -237,3 +237,13 @@ Append-only. Newest entries at the bottom. Never overwrite another agent's entri
 - **Changed:** `TileField.build()` returns one tile mesh for the hull and one for each flap, so the tiles turn with it. The random order is the same, so the tiles look the same.
 - **Verification:** three new pilot tests. Autopilot started at 12 moments in each of the two ship landings: 24 of 24 landed or caught, as on main. fxtest and pilottest pass. A close still of the tiles before and after differs by at most 1 in 255. The 8 yard tests fail on Node 22 for lack of `Uint8Array.fromBase64`, and pass with a stand-in for it.
 - **Not tested:** the packaged desktop app, and a person flying it.
+
+---
+
+### ARS-20270101-001 — Controllers that are neither Xbox nor PlayStation
+
+- **Agent:** Claude Code (cloud, branch `claude/generic-controller`), role: implementer
+- **Date:** 2027-01-01
+- **Added (user request: "more detail to the generic controller. It can't say Xbox or PlayStation but it can be a lot better"):** in `viewer/input/gamepad.js`, a `nintendo` make (057e: B at the bottom, A on the right, L R ZL ZR, − +); `vendorOf`, `modelOf` and `padName(kind, id)`, so other makers' pads go by their own name ("8BitDo Pro 2", "Logitech Dual Action", "PowerA controller"); a table of makers by USB vendor number, with those known to print A B X Y where Xbox does; for every other pad the face buttons are named by where they sit (Bottom, Right, Left, Top), since their letters vary. `lastId(kind)` remembers the last pad of each make, so `glyph()` and the 3D guide are exact without being handed the pad.
+- **3D guide (`viewer/pilot/pad3d.js`):** Nintendo and other pads get `details()`: a face plate with a blue rim, a home button with a lit ring, four player lights, ridged thumb pads, dimpled grips and the pad's own name printed on it; face buttons of unknown letters show four dots in a diamond with their own filled. Xbox and PlayStation models are unchanged. The key guide demo (`npm run demo:keys`) shows a Nintendo pad and an 8BitDo beside them.
+- **Verification:** new `viewer/gamepad.test.mjs` (6 tests) and `viewer/input.test.mjs` pass; `npm test` otherwise fails only the 17 tests that fail the same way on unchanged main under Node 22 (`Uint8Array.fromBase64`). Bundle and demo rebuilt. Not looked at in a browser: none here.
