@@ -238,3 +238,17 @@ Append-only. Newest entries at the bottom. Never overwrite another agent's entri
 - **Tests:** new `tools/pilottest.mjs` (panels, keyboard, faked Xbox and PlayStation controllers, briefing by controller). `tools/qualitytest.mjs` knows the Phone level, which `F4` reaches after Ultra.
 - **Trap:** each software-drawn browser page takes about 3 GB. More than two heavy tests at once on a 16 GB machine ends in "Target crashed".
 - **Not tested:** a real controller, rumble in the hand, Bluetooth.
+
+---
+
+### ARS-20270101-001 — Emberlance, Thunderhead and Lantern finished; main 0.9.4 joined with the ship hangar (0.11.0)
+
+- **Agent:** Claude Code (worktree, branch `claude/ship-hangar`), role: designer/implementer/QA
+- **Date:** 2027-01-01
+- **Added (user request):** three invented ships with flights to orbit and back, hand flying, and pages with abilities, materials, a mission record, two papers and a data sheet each. Main 0.9.4 is merged in.
+- **Paused by the user:** every other new ship, the Selene redesign and the standard data sheet for all ships (`docs/superpowers/plans/2027-01-01-selene-and-standard-specs.md`). Unfinished models lie in `viewer/vehicle/tomorrow/` and cannot be picked in the app.
+- **Rule:** invented flights stay in `log` and `next`, never in `missions`, which is for real flights. Every block with invented people or flights says so on screen. `viewer/papers.test.mjs` checks the numbers in the papers.
+- **Not written in this session:** the ion engines of Heliotrope (commit 0666afd) were found uncommitted in this worktree and kept, because the user asked to upload everything. Their tests pass.
+- **Trap:** a light drawn with `AdditiveBlending` and alpha 0 is invisible unless the material has `premultipliedAlpha: true`. No error is shown.
+- **Fixed:** in the desktop app the Menu row covered the title of the key guide while flying (`FRAME` in `desktop/preload.cjs`; the smoke test checks it).
+- **Smoke test:** the new ships' scenes are named with the ship, for example `PARTS=lantern:launch`, and do not run by default, so paid Windows runs get no longer.

@@ -34,7 +34,7 @@ Open `starship-viewer.html` in Chrome (double-click works — it runs from
 
 ## The ships (`viewer/ships/`)
 
-Seventeen ships can be looked at, watched and flown. Pick one on the start screen
+Twenty ships can be looked at, watched and flown. Pick one on the start screen
 of the desktop app, where each has a page with its facts, missions and history, or
 with `?ship=<id>`:
 
@@ -45,12 +45,21 @@ with `?ship=<id>`:
 - **Never built:** `its2016`, `bfr2017`, `bfr2018`, `starship2019`, `starship2`.
 - **Fantasy:** `heliotrope`, invented for this app. It flies to orbit on one stage,
   opens four radiators, and comes home behind a magnetic shield.
+- **Tomorrow's Rockets:** `emberlance` (metal hydrogen down a plug nozzle),
+  `thunderhead` (one blast a second under a plate) and `lantern` (seven nuclear
+  lamps behind sapphire). All invented. Their pages mark every ability and material
+  as real, allowed by physics or made up, and add a mission record, two papers and
+  a data sheet.
 
 `catalogue.js` holds every number and its source; numbers nobody published carry an
 "estimate" mark on the page. Real flights: `viewer/flights/hop.js`. Heliotrope:
 `viewer/ships/heliotrope.js` (physics) and `viewer/flights/helio.js` (flight). Its
 climb, re-entry, radiator glow, flame colour and shield distance are worked out
 from thrust, mass, air and heat. The reactor is the invented part.
+
+Tomorrow's Rockets: `viewer/ships/tomorrow.js` (numbers and words), `papers.js`
+(papers, whose numbers are tested), `viewer/flights/tomorrow.js` (flights) and
+`viewer/fx/exotics/` (plug fire, blasts, lamps).
 
 To add a ship: an entry in `catalogue.js` (numbers, words and sources), a model
 in `viewer/vehicle/`, and a picture from `tools/ships/portraits.mjs`.

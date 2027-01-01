@@ -1,5 +1,11 @@
 # Tomorrow's Rockets: design and plan
 
+> **Status, 1 January 2027.** The user rejected the last six ships in the table below as pure fantasy
+> and asked for designs based on real hardware. Emberlance, Thunderhead and Lantern are finished:
+> model, flight, hand flying, light, page, papers and data sheet. Work on all other new ships is
+> paused by the user; the models made so far for some of them are in `viewer/vehicle/tomorrow/` and
+> cannot be picked in the app. The data sheet drawing is a picture of the 3D model with a scale bar.
+
 Requested 31 December 2026: nine more ships, science fiction but believable, each with its own
 specifications, abilities, missions, past missions, papers and spec sheet, exotic metals and
 compounds, and two or three that do what no technology can do. "This is where physics goes out the

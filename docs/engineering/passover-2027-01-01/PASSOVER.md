@@ -3,6 +3,11 @@
 For whoever continues this work. Read this, then
 `docs/superpowers/plans/2027-01-01-selene-and-standard-specs.md`.
 
+> **Update, later on 1 January 2027:** everything described as uncommitted below is committed, the six
+> rejected ships are gone, and main 0.9.4 is merged in. Emberlance, Thunderhead and Lantern are
+> finished (0.11.0, see ARS-20270101-001 in `AGENTS.md`). The user paused all the rest. What follows is
+> how things stood before that.
+
 ## Where things stand
 
 - Folder `D:\GitHub\starship-ship-hangar`, branch `claude/ship-hangar`. Nothing is pushed.

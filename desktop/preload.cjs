@@ -51,6 +51,7 @@ const FRAME = `
   #windowStrip { position: fixed; inset: 0 0 auto 0; height: 32px; -webkit-app-region: drag; }
   .iconbar, .iconbar *, #ui, #pill, #desktopBar, .notes-toast, .pilot { -webkit-app-region: no-drag; }
   .iconbar { right: calc(14px + 100vw - env(titlebar-area-width, 100vw)) !important; }
+  body:has(.pilot:not([hidden])) #desktopBar { top: 18px !important; } /* the key guide starts below it */
   @media (display-mode: fullscreen) { #windowStrip { display: none; } }`;
 
 function addOverlay() {

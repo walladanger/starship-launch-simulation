@@ -83,6 +83,12 @@ try {
       await page.waitForSelector('.fxm', { state: 'visible', timeout: 60000 });
     }
     await shot(ship === 'v3' ? scene : `${ship}-${scene}`);
+    if (scene.startsWith('pilot')) {
+      assert.ok(await page.evaluate(() => {
+        const bar = document.getElementById('desktopBar').getBoundingClientRect();
+        return [...document.querySelectorAll('.pilot .rig, .pilot .lanes')].filter((e) => e.offsetHeight).every((e) => e.getBoundingClientRect().top >= bar.bottom);
+      }), 'the buttons cover the key guide');
+    }
     await page.evaluate(() => { setTimeout(() => document.getElementById('desktopMenu').click()); }); // the page closes, so answer first
     await page.waitForSelector('[data-scene=launch]');
   }
