@@ -31,7 +31,8 @@ function tileGeometry() {
   return out;
 }
 
-/** Collects tile placements, then builds one instanced mesh from them. */
+/** Collects tile placements, then builds one instanced mesh for the hull and one
+ *  for each part that moves. */
 export class TileField {
   constructor(rng) {
     this.rng = rng;
@@ -89,8 +90,9 @@ export class TileField {
   }
 
   /** Flat polygon test region: inside(x, y) in the plane given by a matrix whose
-   *  X/Y span the surface and Z points out. */
-  plane(matrix, box, inside, zAt = () => 0) {
+   *  X/Y span the surface and Z points out. part: what the tiles move with. */
+  plane(matrix, box, inside, zAt = () => 0, part = null) {
+    const from = this.items.length;
     const n = new THREE.Vector3().setFromMatrixColumn(matrix, 2).normalize();
     const up = new THREE.Vector3().setFromMatrixColumn(matrix, 1).normalize();
     const at = new THREE.Vector3();
@@ -101,25 +103,38 @@ export class TileField {
         this.place(at.set(x, y, zAt(x, y)).applyMatrix4(matrix), n, up);
       }
     }
+    for (let i = from; i < this.items.length; i++) this.items[i].part = part;
   }
 
+  /** The hull's mesh comes first. Those of moving parts are already added to them. */
   build(mat) {
     const { rng, items } = this;
-    const mesh = new THREE.InstancedMesh(tileGeometry(), mat, items.length);
-    mesh.name = 'tileGeo';
+    const geo = tileGeometry();
     const c = new THREE.Color();
-    items.forEach((m, i) => {
-      mesh.setMatrixAt(i, m);
+    const parts = new Map([[null, []]]);
+    for (const m of items) {
       const roll = rng();
       const v = 0.015 + 0.009 * rng();
       if (roll < 0.012) c.setRGB(0.045, 0.045, 0.047); // newer replacement
       else if (roll < 0.0135) c.setRGB(0.3, 0.295, 0.285); // white test tile
       else c.setRGB(v * 1.02, v, v * 0.98);
-      mesh.setColorAt(i, c);
+      const part = m.part || null;
+      if (!parts.has(part)) parts.set(part, []);
+      parts.get(part).push([m, c.clone()]);
+    }
+    return [...parts].map(([part, list]) => {
+      const mesh = new THREE.InstancedMesh(geo, mat, list.length);
+      mesh.name = 'tileGeo';
+      const home = part && part.matrixWorld.clone().invert();
+      list.forEach(([m, color], i) => {
+        mesh.setMatrixAt(i, home ? m.premultiply(home) : m);
+        mesh.setColorAt(i, color);
+      });
+      mesh.castShadow = false; // the hull behind already casts it
+      mesh.receiveShadow = true;
+      mesh.frustumCulled = false; // instances reach far beyond one tile's bounds
+      if (part) part.add(mesh);
+      return mesh;
     });
-    mesh.castShadow = false; // the hull behind already casts it
-    mesh.receiveShadow = true;
-    mesh.frustumCulled = false; // instances reach far beyond one tile's bounds
-    return mesh;
   }
 }

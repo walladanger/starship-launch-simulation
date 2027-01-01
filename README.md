@@ -85,6 +85,8 @@ the launch to take over from the film at that moment.
 - `physics.js`: thrust, weight, drag, propellant, engine steering, thrusters and
   fins. Masses, steering strength and air push are estimates, set so that a
   flight along the real path stays close to the Flight 15 chart.
+  The ship's four flaps (`FLAPS`) fold to hold it belly first and to steer, and the
+  air drags on it by how far they are open. They only move while you fly it.
 - `guide.js`: the ring and the hints. `keys.js` turns them into key presses, and the
   autopilot flies with those keys only. `lanes.js` shows them: a bar falls towards
   each key to press, up to 3 seconds ahead. `pilot.js` keeps a log of the

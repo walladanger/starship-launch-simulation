@@ -8,7 +8,7 @@
  *         ref: { pitch(t), alt(t) } the real flight, after liftoff and, for the
  *         ship, after separation }
  */
-import { BODY, G0, airDensity, massOf, thrustOf, enginesFor, leverFor, weightAt, fallsAt, lowPoint, baseOf } from './physics.js';
+import { BODY, sideArea, G0, airDensity, massOf, thrustOf, enginesFor, leverFor, weightAt, fallsAt, lowPoint, baseOf } from './physics.js';
 
 const D2R = Math.PI / 180;
 const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
@@ -108,16 +108,17 @@ function land(s, plan) {
   // the air pushes back on a leaning hull, so look for the lean that really gives
   // that sideways push, with the wind and the thrust as they are
   const q = 0.5 * airDensity(s.y) * (s.vx ** 2 + s.vy ** 2 + s.vz ** 2);
+  const area = sideArea(s);
   const lean = (want, drift) => {
     const top = Math.atan(most / ay) / D2R;
     const wind = Math.atan2(-drift, down + 1) / D2R;
     // past this angle to the wind, leaning further only makes the air win
-    const useful = Math.asin(clamp(F / (2 * q * BODY[s.body].side), 0, 1)) / D2R;
+    const useful = Math.asin(clamp(F / (2 * q * area), 0, 1)) / D2R;
     let best = [Infinity, clamp(wind, -top, top)];
     for (let a = -top; a <= top; a += top / 24) {
       if (Math.abs(a - wind) > useful) continue;
       const c = Math.sin((a - wind) * D2R);
-      const got = (F / m) * Math.sin(a * D2R) - ((q * BODY[s.body].side) / m) * c * Math.abs(c);
+      const got = (F / m) * Math.sin(a * D2R) - ((q * area) / m) * c * Math.abs(c);
       const miss = Math.abs(got - want) + 0.004 * Math.abs(a);
       if (miss < best[0]) best = [miss, a];
     }
