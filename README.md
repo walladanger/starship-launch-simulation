@@ -110,9 +110,22 @@ the launch to take over from the film at that moment.
 | `Backspace` | B | go back 10 seconds |
 | `Enter`, `P`, `Y` | none, start, back | start again, pause, stop flying |
 
-- `physics.js`: thrust, weight, drag, propellant, engine steering, thrusters and
-  fins. Masses, steering strength and air push are estimates, set so that a
-  flight along the real path stays close to the Flight 15 chart.
+- `physics.js`: thrust, weight, drag and propellant. Masses and air push are
+  estimates, set so that a flight along the real path stays close to the Flight 15
+  chart.
+- `steering.js`: how it turns. The middle engines swing up to 15 degrees and push
+  the tail sideways; how fast that turns the rocket follows from where its weight
+  sits, which moves as the tanks drain. The air on the hull, flaps and grid fins
+  turns it too, and small thrusters help when the engines are off. So a push on the
+  stick builds up, and has to be stopped again; a full rocket answers slower than an
+  empty one; and the tail first goes the wrong way. The replay's engine angles come
+  from the same sums (`filmSteering`): they are what it took to turn the way the film
+  turns. Estimated: how fast the engines swing (25 degrees a second), how the dry
+  weight is spread, thruster and grid fin strength, and the separate small trims of
+  the three middle engines in a filmed hover.
+- `wind.js`: the wind at every height and its gusts, the same every time. An estimate
+  of an ordinary winter day at the site. The film is not moved by it, but its engines
+  hold against it.
   The ship's four flaps (`FLAPS`) fold to hold it belly first and to steer, and the
   air drags on it by how far they are open. They only move while you fly it. Every
   ship drawn with four flaps has them, sized from its own model.
@@ -121,7 +134,7 @@ the launch to take over from the film at that moment.
   each key to press, up to 3 seconds ahead. `pilot.js` keeps a log of the
   flight, and `flight.js` answers from that log instead of the film, so cameras,
   flame, sea and graphics work the same and a flight can be watched again.
-- `viewer/pilot.test.mjs` flies all four on the autopilot, and again as someone who
+- `viewer/steering.test.mjs` checks the turning. `viewer/pilot.test.mjs` flies all four on the autopilot, and again as someone who
   presses the keys the guide shows 0.2 s late.
 
 On a phone or touch screen (`viewer/input/touch.js`): a stick on the left for
@@ -182,7 +195,7 @@ scene, so they glow, cast shadows and hide the tower correctly.
 | file | role |
 |---|---|
 | `plumePhysics.js` | propellant colours and engine figures; shock-diamond spacing and plume width from chamber pressure and altitude |
-| `launchState.js` | what happens when: water, staggered ignition, engines lit, steering, cloud size |
+| `launchState.js` | what happens when: water, staggered ignition, engines lit, the trims of a hover, cloud size |
 | `shaders.js` | the flame and cloud themselves |
 | `water.js` | deluge droplets: two fans and a ring off the deck, gravity, then blown away by the exhaust; also for the catch |
 | `mist.js` | cold fog, its pull down the rocket, and the fine spray of the deluge |

@@ -8,10 +8,13 @@
  *         ref: { pitch(t), alt(t) } the real flight, after liftoff and, for the
  *         ship, after separation }
  */
-import { BODY, sideArea, G0, airDensity, massOf, thrustOf, enginesFor, leverFor, weightAt, fallsAt, lowPoint, baseOf } from './physics.js';
+import { windOf } from './wind.js';
+import { BODY, sideArea, G0, airDensity, massOf, thrustOf, enginesFor, leverFor, weightAt, fallsAt, stopsIn, FRONTAL, lowPoint, baseOf } from './physics.js';
+import { swayOf } from './steering.js';
 
 const D2R = Math.PI / 180;
 const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
+const BRAKE = 0.72; // share of the landing engines' thrust a booster plans its burn with
 const near = (a, ref) => a + 360 * Math.round((ref - a) / 360); // same angle, nearest turn
 
 export const ORBIT = 100000; // lowest point that counts as an orbit, metres
@@ -40,10 +43,11 @@ function toOrbit(s, plan) {
   return { phase: 'orbit', aim: [90 - up, clamp(-0.002 * s.vz, -6, 6)], lever: 1, lit: true, say: 'Follow the ring and pick up speed' };
 }
 
-/** Tail first along the way it is moving. */
+/** Tail first along the way it is moving through the air. */
 function tailFirst(s) {
-  const v = Math.hypot(s.vx, s.vy, s.vz) || 1;
-  return [near(Math.atan2(-s.vx, -s.vy) / D2R, s.pitch), Math.asin(clamp(-s.vz / v, -1, 1)) / D2R];
+  const [east, south] = windOf(s.y);
+  const v = Math.hypot(s.vx - east, s.vy, s.vz - south) || 1;
+  return [near(Math.atan2(east - s.vx, -s.vy) / D2R, s.pitch), Math.asin(clamp((south - s.vz) / v, -1, 1)) / D2R];
 }
 
 /** Turn round and brake until the way down leads to the target. */
@@ -70,9 +74,13 @@ function land(s, plan) {
   // to take out the slide that the flip gives it
   const spare = Math.min(full * (ship ? 0.62 : 0.72) - G0, ship ? 8 : Infinity);
   const down = Math.max(-s.vy, 0);
-  const stop = (down * down) / (2 * spare);
+  const stop = ship ? (down * down) / (2 * spare) : s.burning ? 0 : stopsIn(s, BRAKE);
   const lead = ship ? 4.6 : 1.2;
-  if (!s.burning && h > stop + down * lead) {
+  // where the way down leads, burn and all. If that is past the tower, an earlier
+  // burn takes more off the speed sideways
+  const [fx, fz] = ship || s.burning || s.y > 60000 ? [tx, tz] : fallsAt(s, ty + 300, BRAKE);
+  const past = (fx - tx) * s.vx > 0 && Math.abs(fx - tx) > 200 && s.y < 18000 && s.vy < 0;
+  if (!s.burning && h > stop + down * lead && !past) {
     if (ship) {
       // belly first: leaning the nose down or up slides it back or forward
       const drift = clamp(-(dx + s.vx * 6) * 0.05, -12, 12);
@@ -81,10 +89,9 @@ function land(s, plan) {
     const back = plan.fromSpace && comeBack(s, plan);
     if (back) return back;
     const [p, q] = tailFirst(s);
-    const [fx, fz] = s.y < 60000 ? fallsAt(s, ty + 300) : [tx, tz];
     // falling tail first the air pushes it away from the side it leans to
     const k = 0.03; // and the burn leaves it more time to drift, so aim short
-    return { phase: 'fall', aim: s.vy > 0 ? [near(0, s.pitch), 0] : [p + clamp((fx - tx - 500) * k, -18, 18), q + clamp((fz - tz) * k, -14, 14)], lever: 0.8, lit: false, say: 'Let it fall, tail first' };
+    return { phase: 'fall', aim: s.vy > 0 ? [near(0, s.pitch), 0] : [p + clamp((fx - tx - 300) * k, -18, 18), q + clamp((fz - tz) * k, -14, 14)], lever: 0.8, lit: false, say: 'Let it fall, tail first' };
   }
   // burning: a speed for every height, and a lean that takes out the drift
   const off = Math.hypot(dx, dz);
@@ -95,22 +102,24 @@ function land(s, plan) {
   const most = Math.tan((h > 170 ? 24 : h > 60 ? 18 : off > 5 ? 13 : 6) * D2R) * ay;
   // drift no faster towards it than can be stopped again in time
   const pull = (d, v) => {
-    if (h > 800) {
-      // the push that ends the drift right there, by the time it is low
-      const left = Math.max((2 * (h - 200)) / (down + 15), 1.5);
-      return clamp((-6 * d) / (left * left) - (4 * v) / left, -most, most);
-    }
-    const want = -Math.sign(d) * Math.min(Math.abs(d) * 0.28, Math.sqrt(0.9 * Math.min(most, 4) * Math.abs(d)));
-    return clamp((want - v) * 0.9, -most, most);
+    const want = -Math.sign(d) * Math.min(Math.abs(d) * 0.28, Math.sqrt(0.9 * Math.min(most * 0.6, h > 150 ? 8 : 4) * Math.abs(d)));
+    const low = (want - v) * 0.9;
+    // higher up: the push that ends the drift right there, by the time it is low
+    const left = Math.max((2 * (h - 200)) / (down + 15), 1.5);
+    const high = (-6 * d) / (left * left) - (4 * v) / left;
+    const u = clamp((h - 600) / 800, 0, 1); // one turns into the other, so the lean never has to jump
+    return clamp(low + (clamp(high, -most, most) - low) * u, -most, most);
   };
   // a booster comes in beside the tower, and slides over once it has slowed down
   const beside = ship ? 0 : 50 * clamp((h - 90) / 160, 0, 1);
-  const [ax, az] = [pull(dx - beside, s.vx), pull(dz, s.vz)];
+  const [vx, vz] = swayOf(s);
+  const [ax, az] = [pull(dx - beside, vx), pull(dz, vz)];
   const F = m * Math.hypot(ax, ay, az);
   // the air pushes back on a leaning hull, so look for the lean that really gives
   // that sideways push, with the wind and the thrust as they are
   const q = 0.5 * airDensity(s.y) * (s.vx ** 2 + s.vy ** 2 + s.vz ** 2);
   const area = sideArea(s);
+  const [east, south] = windOf(s.y);
   const lean = (want, drift) => {
     const top = Math.atan(most / ay) / D2R;
     const wind = Math.atan2(-drift, down + 1) / D2R;
@@ -120,13 +129,13 @@ function land(s, plan) {
     for (let a = -top; a <= top; a += top / 24) {
       if (Math.abs(a - wind) > useful) continue;
       const c = Math.sin((a - wind) * D2R);
-      const got = (F / m) * Math.sin(a * D2R) - ((q * area) / m) * c * Math.abs(c);
+      const got = (F / m + (q * FRONTAL()) / m) * Math.sin(a * D2R) - ((q * area) / m) * c * Math.abs(c);
       const miss = Math.abs(got - want) + 0.004 * Math.abs(a);
       if (miss < best[0]) best = [miss, a];
     }
     return best[1];
   };
-  const aim = q > 1500 ? [lean(ax, s.vx), lean(az, s.vz)] : [Math.atan2(ax, ay) / D2R, Math.asin(az / Math.hypot(ax, ay, az)) / D2R];
+  const aim = q > 1500 ? [lean(ax * (Math.abs(ax) > 0.98 * most ? 2 : 1), s.vx - east), lean(az, s.vz - south)] : [Math.atan2(ax, ay) / D2R, Math.asin(az / Math.hypot(ax, ay, az)) / D2R];
   return {
     phase: 'burn', aim: [near(aim[0], ship && s.pitch > 60 ? 0 : s.pitch), aim[1]],
     lever: leverFor(s.body, F, s.y), lit: true, off: [dx - beside, dz],

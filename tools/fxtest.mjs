@@ -6,7 +6,8 @@ import { waterRows } from '../viewer/fx/water.js';
 import { KINDS, ROW, gasAt, pieceAt, throwDebris } from '../viewer/fx/debrisPhysics.js';
 import { MAST, T0, blastSite, mastModes, momentAt } from '../viewer/fx/blastPhysics.js';
 import { TRENCH, TRENCH_GLSL, fromTrench, inTrench, toTrench, trenchFloor } from '../viewer/trench.js';
-import { boosterThrottle, boosterEngines, cloudAt, smokeLayers, T_CATCH_BURN, gimbalAt, T_IGNITION, T_DELUGE, WALL_DIR, wavesAt } from '../viewer/fx/launchState.js';
+import { steeringAt } from '../viewer/flight.js';
+import { boosterThrottle, boosterEngines, cloudAt, smokeLayers, T_CATCH_BURN, T_IGNITION, T_DELUGE, WALL_DIR, wavesAt } from '../viewer/fx/launchState.js';
 
 for (const [k, p] of Object.entries(PROPELLANTS)) {
   let last = jetAt(0, p);
@@ -57,7 +58,7 @@ assert(reach(waterRows(-1, 2000)) > 2 * reach(jets), 'exhaust throws the water o
 assert.deepEqual(waterRows(-4, 500), waterRows(-4, 500), 'water repeats exactly');
 assert.deepEqual(boosterEngines(20), [1, 1, 1]);
 for (let t = -12; t < 195; t += 0.25) {
-  for (const g of gimbalAt((x) => Math.sin(x), t)) assert(Math.abs(g) <= Math.tan(Math.PI / 20) + 1e-9, 'gimbal limit');
+  for (const g of [...steeringAt('booster', t), ...steeringAt('ship', t)]) assert(Math.abs(g) <= Math.tan(Math.PI / 12) + 1e-9, 'gimbal limit');
 }
 // smoke has to travel: billows may never jump back, fade in lockstep or stand still
 for (const [a, b] of [[T_DELUGE + 0.1, 300], [T_CATCH_BURN + 0.1, T_CATCH_BURN + 85]]) {
