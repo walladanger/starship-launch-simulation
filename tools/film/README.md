@@ -24,6 +24,7 @@ interruption and it carries on. Options are at the top of `render.mjs`.
 | `render.mjs` | runs everything, in batches, one Blender for each big card |
 | `bake.mjs` | exports the scene, clouds, smoke, flame, cameras and sun from the simulation |
 | `film.py` | the Blender side: light, sky, haze, materials, rendering |
+| `steady.py` | takes the flicker out of finished frames by averaging each with its neighbours along the movement |
 
 Tried so far: liftoff only. Not there yet: sea, stage
 separation, re-entry plasma, Earth from orbit, picture in picture and the
