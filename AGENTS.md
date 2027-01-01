@@ -336,3 +336,15 @@ Append-only. Newest entries at the bottom. Never overwrite another agent's entri
 - **Added (user request: "more detail to the generic controller. It can't say Xbox or PlayStation but it can be a lot better"):** in `viewer/input/gamepad.js`, a `nintendo` make (057e: B at the bottom, A on the right, L R ZL ZR, − +); `vendorOf`, `modelOf` and `padName(kind, id)`, so other makers' pads go by their own name ("8BitDo Pro 2", "Logitech Dual Action", "PowerA controller"); a table of makers by USB vendor number, with those known to print A B X Y where Xbox does; for every other pad the face buttons are named by where they sit (Bottom, Right, Left, Top), since their letters vary. `lastId(kind)` remembers the last pad of each make, so `glyph()` and the 3D guide are exact without being handed the pad.
 - **3D guide (`viewer/pilot/pad3d.js`):** Nintendo and other pads get `details()`: a face plate with a blue rim, a home button with a lit ring, four player lights, ridged thumb pads, dimpled grips and the pad's own name printed on it; face buttons of unknown letters show four dots in a diamond with their own filled. Xbox and PlayStation models are unchanged. The key guide demo (`npm run demo:keys`) shows a Nintendo pad and an 8BitDo beside them.
 - **Verification:** new `viewer/gamepad.test.mjs` (6 tests) and `viewer/input.test.mjs` pass; `npm test` otherwise fails only the 17 tests that fail the same way on unchanged main under Node 22 (`Uint8Array.fromBase64`). Bundle and demo rebuilt. Not looked at in a browser: none here.
+
+---
+
+### ARS-20270101-007 — Heliotrope's main engine: diamonds, flash, write-up
+
+- **Agent:** Claude (cloud thread, ships), role: implementer
+- **Date:** 2027-01-01
+- **Changed (user note: "super impressive shockwave diamond pattern TIGHT exhaust", no flame):** the launch engine's exhaust is a narrow column of shock diamonds, `heldJet()` in `viewer/fx/shaders.js`, used where `P.c.z` is 1 (`beam` in the ship's state). Width, spacing and length come from `launchJet(air, thr)` in `viewer/ships/heliotrope.js`: one-dimensional nozzle flow from the ship's thrust and exhaust speed, Prandtl-Pack spacing, and a current-carrying pinch of 0.5 bar that keeps it narrow in thin air. Invented: reactor, field, current. Estimated: gamma 1.25, exit radius. The space engine keeps its thin magenta haze. Other ships are unchanged.
+- **Added (same note):** a blue-green flash over the whole view at first light, `flashAt()` (a pure function of the flight, film and flying) drawn in `viewer/fx/ions.js`. Only when started from standing, once, no flicker. Slider "Ignition flash" under Flames, 0 turns it off. The start-up sequence is unchanged.
+- **Added:** the engine's write-up on the ship's page (`engine` in `viewer/ships/catalogue.js`); tests compare its numbers with the equations.
+- **Not done:** its own launch mount, which the user marked for later.
+- **Verification:** unit tests, pictures at ignition, liftoff, climb, near space and dusk with software drawing. No real graphics card was available.

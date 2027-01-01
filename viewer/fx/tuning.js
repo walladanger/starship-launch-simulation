@@ -47,6 +47,7 @@ export const SECTIONS = [
     scale('soot', 'Soot', 'Dark smoke inside the flame.', 12),
     scale('speed', 'Flow speed', 'How fast streaks run down the flame.', 3),
     scale('ragged', 'Raggedness', 'How torn the edges and the tail are.', 2.5),
+    scale('flash', 'Ignition flash', 'Heliotrope only: the blue-green flash when its engine first lights. 0 turns it off.', 1.5),
     scale('pad', 'Fire on the pad', 'Fire driven out of both sides of the launch mount at liftoff.', 3),
     scale('glowSmoke', 'Light on smoke', 'How strongly the flame lights smoke and fog.', 3),
     scale('glowGround', 'Light on surroundings', 'How strongly the flame lights tower and ground.', 4),

@@ -4,9 +4,11 @@
  * streak is the blur of a camera's shutter while the ship turns. Which engine
  * fires, and how hard, comes from ships/ions.js. A picture is a pure function
  * of the flight.
+ * Also the flash that fills the view when the main engine first lights.
  * Drawn after sky and haze, which would paint over anything see-through. */
 import * as THREE from 'three';
 import { Pass } from 'three/addons/postprocessing/Pass.js';
+import { TUNE } from './tuning.js';
 import { ENGINES, COUNT, ION, fire, idle } from '../ships/ions.js';
 
 const D2R = Math.PI / 180;
@@ -156,7 +158,35 @@ export function createIonLight(ship) {
   }));
   frame.add(shine, jets, glare);
 
-  for (const m of [shine, jets, glare]) m.frustumCulled = false;
+  // first light of the main engine: more than an eye or a lens can take in
+  const blind = { uAt: { value: new THREE.Vector3() }, uWide: { value: 1 }, uFlash: { value: 0 } };
+  const flash = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+    ...PAINT, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: blind,
+    vertexShader: 'varying vec2 vUv; void main() { vUv = position.xy; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: `varying vec2 vUv; uniform vec3 uAt; uniform float uWide, uFlash;
+      void main() {
+        float r = length((vUv - uAt.xy) * vec2(uWide, 1.0));
+        vec3 c = vec3(0.0, 0.66, 0.50) * (1.0 + uAt.z * 1.5 * exp(-r * 2.0)) + vec3(0.5, 1.0, 0.95) * uAt.z * 5.0 * exp(-r * r * 30.0);
+        gl_FragColor = vec4(c * uFlash, 0.94 * uFlash); // it drowns out the rest, so the colour stays pure
+      }`,
+  }));
+  scene.add(flash);
+  let first = 0; // how much of it there is now
+  const eye = new THREE.Vector3();
+  /** The same flash for each camera: weaker from far off, brightest at the engine. */
+  function dazzle(camera) {
+    flash.visible = first > 0.002;
+    if (!flash.visible) return;
+    eye.set(0, 0, 0).applyMatrix4(frame.matrix).applyMatrix4(camera.matrixWorldInverse);
+    const far = eye.length();
+    const ahead = eye.z < -0.1;
+    eye.applyMatrix4(camera.projectionMatrix);
+    blind.uAt.value.set(eye.x, eye.y, ahead ? 1 : 0);
+    blind.uWide.value = camera.aspect || 1;
+    blind.uFlash.value = first * Math.min((900 / far) ** 2, 1 / Math.max(first, 1));
+  }
+
+  for (const m of [shine, jets, glare, flash]) m.frustumCulled = false;
   // the blur of a camera's shutter while the ship turns: the same jets a moment ago
   const past = Array.from({ length: BLUR - 1 }, () => {
     const g = new THREE.Group();
@@ -201,6 +231,7 @@ export function createIonLight(ship) {
     else now.fill(0);
     u.uIon.value.set(ship.setIons(now, dark));
     u.uIdle.value = dark;
+    first = s.lost || !TUNE.flame.on ? 0 : (s.flash || 0) * TUNE.flame.flash;
     u.uThin.value = 1 - Math.exp(-Math.max(s.alt, 0) / 7600);
     shared.uT.value = t;
     jets.visible = glare.visible = lit;
@@ -222,6 +253,7 @@ export function createIonLight(ship) {
       shared.tDepth.value = this.sky.depth;
       shared.uSize.value.set(readBuffer.width, readBuffer.height);
       shared.uLogFar.value = 1 / Math.log2(this.camera.far + 1);
+      dazzle(this.camera);
       const clear = renderer.autoClear;
       renderer.autoClear = false;
       renderer.setRenderTarget(readBuffer);
@@ -240,6 +272,6 @@ export function createIonLight(ship) {
       dark = low * (1 + 3 * (1 - low)); // on a grey day it takes more to be seen at all
     },
     hold(w) { held = w; },
-    get state() { return { dark, glow: [...u.uIon.value] }; },
+    get state() { return { dark, glow: [...u.uIon.value], flash: first }; },
   };
 }

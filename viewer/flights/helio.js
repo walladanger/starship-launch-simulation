@@ -74,7 +74,8 @@ export function heliPlan({ body }, foot) {
   }
 
   /** What its light, legs, petals and magnets do. */
-  const looks = (alt, thr, { open = 0, kelvin = 300, legs = 1, field = 0 }) => ({
+  const looks = (alt, thr, { open = 0, kelvin = 300, legs = 1, field = 0, beam = 1 }) => ({
+    beam, // 1: the launch engine's held jet, 0: the thin hydrogen of the space engine
     roll: ROLL, tint: { rgb: flameTint(Math.min(air(alt) / 1.225, 1)), share: 1 },
     open, heatOut: radiated(kelvin, open), rings: Math.max(0.15, 0.4 + 0.6 * thr * (thr > 0.02), field) * (thr > 0.02 || field ? 1 : 0.4), legsDown: legs,
   });
@@ -94,7 +95,7 @@ export function heliPlan({ body }, foot) {
     }
     return {
       ...ship, ion: ionsAt(t, c, fly.massAt(c)), shock: ship.heat > 0 ? standoff(q, HELIO.radius) : 0,
-      ...looks(ship.alt, ship.thr, { open: openAt(c), kelvin: petalK(c), legs: 1 - ramp(4, 9, c) + ramp(F - 6, F - 1, c), field: ship.heat }),
+      ...looks(ship.alt, ship.thr, { open: openAt(c), kelvin: petalK(c), legs: 1 - ramp(4, 9, c) + ramp(F - 6, F - 1, c), field: ship.heat, beam: c > B - 1 && c < B + BURN + 1 ? 0 : 1 }),
     };
   }
 

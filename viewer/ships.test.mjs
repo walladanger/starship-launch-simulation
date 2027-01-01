@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { SHIPS, GROUPS, shipById, engineCount } from './ships/catalogue.js';
-import { HELIO, jetPower, deltaV, petalTemp, radiated, blackbody, standoff, flameTint } from './ships/heliotrope.js';
+import { HELIO, jetPower, deltaV, petalTemp, radiated, blackbody, standoff, flameTint, ENGINE, launchJet, flashOf } from './ships/heliotrope.js';
 
 const G = 9.81;
 
@@ -98,4 +98,34 @@ test('its flame is blue-green in air and magenta in space', () => {
   assert.ok(g1 > r1 && b1 > r1);
   const [r0, g0, b0] = flameTint(0);
   assert.ok(r0 > g0 && b0 > g0);
+});
+
+test('the engine page says what the engine equations give', () => {
+  const e = shipById('heliotrope').engine;
+  const says = (label, ...parts) => { const v = e.spec.find((r) => r.label === label).value; for (const p of parts) assert.ok(v.includes(p), `${label}: ${v}, not ${p}`); };
+  says('Propellant flow', `${(ENGINE.flow / 1000).toFixed(1)} t`);
+  says('Exhaust speed', `${Math.round(HELIO.launch.ve / 9.80665)} s`);
+  says('Chamber pressure', `${Math.round(ENGINE.pressure / 1e5)} bar`);
+  says('Throat', `${(2 * ENGINE.throat).toFixed(1)} m`);
+  says('Last magnet ring lets go at', `${(2 * HELIO.gas.exit).toFixed(1)} m`, `Mach ${ENGINE.mach.toFixed(1)}`, `${Math.round(ENGINE.exitPressure / 1e5)} bar`);
+  says('Magnets at the throat', `${ENGINE.field.toFixed(1)} T`);
+  const [low, high] = [launchJet(1), launchJet(0)];
+  says('Flame at sea level', `${Math.round(2 * low.radius)} m wide`, `every ${Math.round(low.cell)} m`);
+  says('Flame in space', `${Math.round(2 * high.radius)} m wide`, `every ${Math.round(high.cell)} m`);
+  says('Current down the flame', `${(ENGINE.current(low.radius) / 1e6).toFixed(1)} million`);
+});
+
+test('its jet stays narrow, and the diamonds move apart with thrust and height', () => {
+  let last = 0;
+  for (const thr of [0.15, 0.3, 0.5, 0.8, 1]) { const { cell } = launchJet(1, thr); assert.ok(cell > last); last = cell; }
+  for (const air of [0.7, 0.3, 0.05, 0]) { const { cell, radius } = launchJet(air); assert.ok(cell > last && radius < HELIO.radius / 2); last = cell; }
+  assert.ok(Number.isFinite(launchJet(1, 0).cell));
+});
+
+test('the flash is over in about two seconds and never flickers', () => {
+  assert.equal(flashOf(-1), 0);
+  assert.equal(flashOf(0.1), 1);
+  assert.equal(flashOf(3), 0);
+  let was = 1;
+  for (let u = 0.1; u < 3; u += 0.05) { assert.ok(flashOf(u) <= was); was = flashOf(u); }
 });

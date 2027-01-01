@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setShip } from './ships/active.js';
 import { SHIPS } from './ships/catalogue.js';
-import { HELIO, petalTemp, standoff } from './ships/heliotrope.js';
+import { HELIO, petalTemp, standoff, flashAt } from './ships/heliotrope.js';
 import * as F from './flight.js';
 
 test.afterEach(() => { F.stopFlying(); setShip('v3'); F.setLanding('barge'); });
@@ -50,6 +50,13 @@ test('heliotrope: every glow has its cause', () => {
   });
   assert.ok(Math.abs(hottest - petalTemp(HELIO.cruise.heat, 1)) < 15, `${hottest} K`);
   assert.ok(standoff(12000, 6) > 10);
+});
+
+test('heliotrope: one flash in the whole film, when the engine first lights', () => {
+  setShip('heliotrope');
+  const lit = [];
+  for (let t = F.T_START; t < F.T_END; t += 0.05) if (flashAt(t, F.shipAt) > 0.5) lit.push(t);
+  assert.ok(lit.length > 5 && lit[0] > -2.5 && lit.at(-1) < 0, `${lit[0]} to ${lit.at(-1)}`);
 });
 
 test('heliotrope: moves smoothly', () => {
