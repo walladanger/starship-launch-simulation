@@ -221,6 +221,8 @@ try {
   assert.equal(three.find((t) => /one/.test(t.comment)).target.code.file, 'viewer/farm.js'); // not the shape helper in kit.js
 
   // a button from index.html, with its CSS
+  await page.keyboard.press('h'); // scenes start with the panel closed
+  await page.waitForSelector('#hide', { state: 'visible' });
   const sun = await page.locator('#hide').boundingBox();
   await point(sun.x + 9, sun.y + 5);
   await page.waitForTimeout(300);
