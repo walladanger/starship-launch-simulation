@@ -1,11 +1,21 @@
 /* One way in for every vehicle: give it a ship from the catalogue, get its
  * stages back. booster is null for a ship that flies alone. */
+import { FLAPS } from '../pilot/physics.js';
 import { boosterV1, shipV1 } from './v1.js';
 import { boosterV3, shipLong } from './v3.js';
 import { hopper, tankShip, tallProto } from './prototypes.js';
 import { its, bfr2017, bfr2018, starship2019, starship18 } from './concepts.js';
 import { heliotrope } from './heliotrope.js';
-import { FLAPS } from '../pilot/physics.js';
+import { emberlance } from './tomorrow/emberlance.js';
+import { thunderhead } from './tomorrow/thunderhead.js';
+import { lantern } from './tomorrow/lantern.js';
+// models only, not in the catalogue yet: kestrel, meridian, perseus, tricorn, selene, parasol
+import { kestrel } from './tomorrow/kestrel.js';
+import { meridian } from './tomorrow/meridian.js';
+import { perseus } from './tomorrow/perseus.js';
+import { tricorn } from './tomorrow/tricorn.js';
+import { selene } from './tomorrow/selene.js';
+import { parasol } from './tomorrow/parasol.js';
 
 const LOOKS = {
   v1: (M, rng) => ({ booster: boosterV1(M), ship: shipV1(M, rng) }),
@@ -20,6 +30,7 @@ const LOOKS = {
   s2019: (M, rng, b) => starship2019(M, b),
   big: (M, rng, b) => starship18(M, rng, b),
   heliotrope: (M, rng, b) => ({ ship: heliotrope(M, b.ship.height) }),
+  ...Object.fromEntries(Object.entries({ emberlance, thunderhead, lantern, kestrel, meridian, perseus, tricorn, selene, parasol }).map(([id, make]) => [id, (M, rng, b) => ({ ship: make(M, b.ship.height, b.ship.engines) })])),
 };
 
 export function buildVehicle(MAT, rng, { id, body }) {
@@ -30,7 +41,10 @@ export function buildVehicle(MAT, rng, { id, body }) {
   ship.foot = ship.foot || 0;
   const pivots = FLAPS.map((f) => ship.group.getObjectByName(f.name));
   /** Folds the flaps back, in degrees, in the order of FLAPS; flat without. */
-  ship.setFlaps = (folds) => pivots.forEach((o, i) => { o.rotation.y = ((o.name.endsWith('A') ? 1 : -1) * (folds ? folds[i] : 0) * Math.PI) / 180; });
+  ship.setFlaps = (folds) => pivots.forEach((o, i) => {
+    if (!o) return;
+    o.rotation.y = ((o.name.endsWith('A') ? 1 : -1) * (folds ? folds[i] : 0) * Math.PI) / 180;
+  });
   ship.group.name = 'Ship';
   if (booster) booster.group.name = 'Booster'; // Blender finds the stages by name
   return { booster, ship };

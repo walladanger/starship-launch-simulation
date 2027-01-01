@@ -1,7 +1,7 @@
 /* A single-stage ship's flight: from the pad to orbit, once round the Earth, and
  * back to the pad next to it. Worked out from the ship's own thrust, exhaust
  * speed, mass and size, with ordinary gravity and air. What each ship does on
- * the way is its own business: see helio.js.
+ * the way is its own business: helio.js and tomorrow.js.
  * Pure functions, no three.js.
  */
 import { SITE } from './hop.js';

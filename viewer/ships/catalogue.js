@@ -12,6 +12,8 @@
  * nose: height at which the ship's hull starts to taper, if not 1.4 diameters below the tip.
  * pins, grip: height of the points the tower arms hold the booster and the ship by.
  */
+import { TOMORROW } from './tomorrow.js';
+
 const A = Math.PI / 2;
 
 const SPACEX = { name: 'SpaceX: Starship', url: 'https://www.spacex.com/vehicles/starship' };
@@ -40,6 +42,7 @@ export const GROUPS = [
   { id: 'proto', name: 'Prototypes' },
   { id: 'paper', name: 'Never built' },
   { id: 'fantasy', name: 'Fantasy' },
+  { id: 'tomorrow', name: 'Tomorrow’s Rockets' },
 ];
 
 /* What the four tall prototypes that crashed, and the one that did not, share. */
@@ -445,6 +448,7 @@ export const SHIPS = [
     ],
     body: { dia: 12, look: 'heliotrope', foot: 2.4, booster: null, ship: { height: 62, dry: 520e3, prop: 1060e3, engines: [[1, 0, 0, 'mag', true]], jet: { thrust: 21.7e6, ve: 9000 }, ions: true } },
   },
+  ...TOMORROW,
 ];
 
 export const engineCount = (rings) => rings.reduce((n, r) => n + r[0], 0);

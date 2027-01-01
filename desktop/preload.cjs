@@ -1,7 +1,6 @@
 // Runs beside each page. On the start screen it exposes a few calls; on the viewer it
-// adds the loading notice, the frame-rate readout, the Menu and Full screen
-// buttons and the strip that moves the window, and pauses the film when the
-// window is minimized.
+// adds the loading notice, the frame-rate readout, the Menu and Full screen buttons
+// and the strip that moves the window, and pauses the film when it is minimized.
 const { contextBridge, ipcRenderer, webFrame } = require('electron');
 
 const onMenu = location.pathname.endsWith('/start.html');
@@ -52,6 +51,7 @@ const FRAME = `
   #windowStrip { position: fixed; inset: 0 0 auto 0; height: 32px; -webkit-app-region: drag; }
   .iconbar, .iconbar *, #ui, #pill, #desktopBar, .notes-toast, .pilot { -webkit-app-region: no-drag; }
   .iconbar { right: calc(14px + 100vw - env(titlebar-area-width, 100vw)) !important; }
+  body:has(.pilot:not([hidden])) #desktopBar { top: 18px !important; } /* the key guide starts below it */
   @media (display-mode: fullscreen) { #windowStrip { display: none; } }`;
 
 function addOverlay() {

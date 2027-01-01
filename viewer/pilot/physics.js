@@ -108,6 +108,7 @@ export function fitBodies({ look, booster, ship, dia, push: each = SEA_NOW }) {
     BODY[k].cg = cg * BODY[k].length;
     BODY[k].side = area * BODY[k].length * dia;
   }
+  if (ship.wing) BODY.ship.side = ship.wing;
   FLAPS = flapsOf(look, ship.height, dia, BODY.ship.side);
   FRONT = (Math.PI * dia * dia) / 4;
   FIN.area = 48 * (dia / 9) ** 2; // as wide as the rest

@@ -164,3 +164,58 @@ select { padding: 7px 12px; color: inherit; font: inherit; font-weight: 400; bac
 @media (max-width: 1100px) { .play, .log { grid-template-columns: 1fr; } .row { grid-template-columns: 160px 1fr; } }
 @media (max-height: 620px) { nav button span { display: none; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* invented ships: what is real, papers, data sheet */
+.paper figure { margin: 24px 0 0; }
+.paper figure img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; }
+.facts { display: grid; }
+.facts li { padding: 11px 0; border-top: 1px solid var(--line); }
+.facts div { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+.facts b { font-weight: 600; }
+.facts p { color: #cbd3db; }
+.formula { color: var(--soft); }
+.fact { margin-left: auto; font-size: 13.5px; }
+.fact::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; background: currentColor; }
+.fact.real { color: #69d38c; }
+.fact.theory { color: #f2c14e; }
+.fact.fiction { color: #ff8a7a; }
+.flights .planned em { color: #9cc7ff; }
+h3 + .small { margin: -6px 0 12px; }
+.papers { display: grid; gap: 8px; }
+.papers button { padding: 11px 16px; text-align: left; font-weight: 500; line-height: 1.35; background: rgba(255, 255, 255, .06); border: 1px solid var(--line); border-radius: 8px; }
+.papers button:hover { background: rgba(255, 255, 255, .14); }
+.papers span { display: block; color: var(--soft); font-size: 13.5px; font-weight: 400; }
+.doc { max-width: 860px; margin: 0 auto; padding: 12px 24px 30px; }
+.doc article { padding: clamp(22px, 4vw, 54px); color: #1b1f24; background: #f4f2ec; border-radius: 4px; }
+.doc .stamp { padding-bottom: 12px; border-bottom: 1px solid #c9c5ba; color: #9a3412; font-size: 14px; }
+.doc h2 { margin-top: 22px; font-size: clamp(24px, 2.8vw, 34px); line-height: 1.18; }
+.doc h3 { margin: 26px 0 6px; }
+.doc p { max-width: 68ch; }
+.doc .by { margin-top: 10px; color: #565d66; }
+.doc .abstract { margin-top: 20px; }
+.doc .eq { margin: 20px 0 0; font-size: 20px; }
+.doc figure { margin: 20px 0 0; }
+.doc svg { display: block; width: 100%; font-size: 13px; fill: #565d66; }
+.doc .grid { stroke: #dcd8cd; }
+.doc .axis { stroke: #565d66; }
+.doc .curve { fill: none; stroke: #1b1f24; stroke-width: 2.2; }
+.doc .dot { fill: #d9481f; }
+.doc .mark { fill: #b23a16; font-weight: 600; }
+.doc .name { fill: #1b1f24; }
+.doc figcaption { margin-top: 6px; color: #565d66; font-size: 14px; }
+.doc .turn { padding: 12px 0 0; border: 0; }
+.doc .cols { display: grid; grid-template-columns: 230px 1fr; gap: 30px; margin-top: 20px; align-items: start; }
+.doc .cols figure { margin: 0; }
+.doc .cols img { display: block; width: 100%; border-radius: 4px; }
+.doc dl div, .doc tr { border-bottom: 1px solid #dcd8cd; }
+.doc dl div { display: flex; justify-content: space-between; gap: 16px; padding: 5px 0; }
+.doc dt { color: #565d66; }
+.doc dd { font-weight: 600; font-variant-numeric: tabular-nums; }
+.doc table { width: 100%; border-collapse: collapse; }
+.doc th { padding: 6px 0; font-weight: 500; text-align: left; }
+.doc td { padding: 6px 0 6px 14px; }
+.doc td:last-child { color: #565d66; text-align: right; }
+.scale div { display: grid; grid-template-columns: 110px 1fr 60px; align-items: center; gap: 12px; padding: 3px 0; }
+.scale i { height: 11px; background: #1b1f24; }
+.scale b { font-weight: 600; text-align: right; }
+.doc > .small { text-align: center; }

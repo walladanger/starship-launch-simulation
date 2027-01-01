@@ -64,10 +64,12 @@ export function createStudio(canvas, { alpha = true } = {}) {
       g.add(v.ship.group);
       const all = [v.ship, v.booster].filter(Boolean);
       for (const s of all) for (const f of [...s.frost, ...s.soot]) f.visible = false; // as it left the factory
-      if (v.ship.pose) v.ship.pose({ open: 0.62, heat: HELIO.cruise.heat, rings: 1, legsDown: 0 });
+      const shown = v.ship.show || (v.ship.pose && { open: 0.62, heat: HELIO.cruise.heat, rings: 1, legsDown: 0 });
+      if (shown) v.ship.pose(shown);
+      const stands = !boosterH && !(shown && !shown.legsDown); // on its own legs
       const detail = createDetail(v.booster, { ...v.ship, frost: [], soot: [] }, boosterH + 0.5);
       if (v.booster) { v.booster.frost = []; v.booster.soot = []; }
-      built.set(ship.id, { g, detail, height: boosterH + ship.body.ship.height, foot: v.ship.pose || boosterH ? 0 : v.ship.foot, wide: v.ship.pose ? 46 : ship.body.dia * 1.9 });
+      built.set(ship.id, { g, detail, height: boosterH + ship.body.ship.height, foot: stands ? v.ship.foot : 0, wide: v.ship.wide || (v.ship.pose ? 46 : ship.body.dia * 1.9), turns: v.ship.turns && ((a) => v.ship.pose({ ...shown, t: a * 2, fx: { ...shown.fx, spin: (shown.fx.spin || 0) + a * v.ship.turns } })) });
     }
     turn.clear();
     now = built.get(ship.id);
@@ -93,6 +95,7 @@ export function createStudio(canvas, { alpha = true } = {}) {
     cam.lookAt(0, mid, 0);
     cam.updateProjectionMatrix();
     turn.rotation.y = angle;
+    now.turns?.(angle); // rings that turn by themselves
     key.position.set(-tall * 0.8, mid + tall * 0.7, tall * 1.1);
     key.target.position.set(0, mid, 0);
     const c = key.shadow.camera;

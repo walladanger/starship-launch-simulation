@@ -348,3 +348,25 @@ Append-only. Newest entries at the bottom. Never overwrite another agent's entri
 - **Added:** the engine's write-up on the ship's page (`engine` in `viewer/ships/catalogue.js`); tests compare its numbers with the equations.
 - **Not done:** its own launch mount, which the user marked for later.
 - **Verification:** unit tests, pictures at ignition, liftoff, climb, near space and dusk with software drawing. No real graphics card was available.
+
+---
+
+### ARS-20270101-001 — Emberlance, Thunderhead and Lantern finished; main 0.9.4 joined with the ship hangar (0.11.0)
+
+- **Agent:** Claude Code (worktree, branch `claude/ship-hangar`), role: designer/implementer/QA
+- **Date:** 2027-01-01
+- **Added (user request):** three invented ships with flights to orbit and back, hand flying, and pages with abilities, materials, a mission record, two papers and a data sheet each. Main 0.9.4 is merged in.
+- **Paused by the user:** every other new ship, the Selene redesign and the standard data sheet for all ships (`docs/superpowers/plans/2027-01-01-selene-and-standard-specs.md`). Unfinished models lie in `viewer/vehicle/tomorrow/` and cannot be picked in the app.
+- **Rule:** invented flights stay in `log` and `next`, never in `missions`, which is for real flights. Every block with invented people or flights says so on screen. `viewer/papers.test.mjs` checks the numbers in the papers.
+- **Not written in this session:** the ion engines of Heliotrope (commit 0666afd) were found uncommitted in this worktree and kept, because the user asked to upload everything. Their tests pass.
+- **Trap:** a light drawn with `AdditiveBlending` and alpha 0 is invisible unless the material has `premultipliedAlpha: true`. No error is shown.
+- **Fixed:** in the desktop app the Menu row covered the title of the key guide while flying (`FRAME` in `desktop/preload.cjs`; the smoke test checks it).
+- **Smoke test:** the new ships' scenes are named with the ship, for example `PARTS=lantern:launch`, and do not run by default, so paid Windows runs get no longer.
+
+---
+
+### PR 67 — Integrate the ship hangar with main
+
+- Preserved the three additional ships and their controls alongside the updated steering, smoke, and desktop navigation. Rebuilt both HTML files.
+- Extended the fleet check for flapless ships and targeted Node 24 in the terrain test bundle so esbuild decodes binary assets on that runtime.
+- Verified the build, fleet and terrain checks, and launch effects locally. The Windows installer workflow remains manual.

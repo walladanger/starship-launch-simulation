@@ -15,6 +15,7 @@ import { createWebcast } from './webcast.js';
 import { chaseCam, otherVehicle, pairedAt, pictureRects } from './director.js';
 import { createIconBar } from './icons.js';
 import { FLIGHT, BODY, SCALE, SOLO, landings, landing, setLanding, T_START, T_END, boosterAt, shipAt, steeringAt, flightAt, clockAt, showTimeOf, smooth, missions, flown, startFlying, stopFlying, canTakeOver } from './flight.js';
+import { kick } from './flights/tomorrow.js';
 import { VIEWS } from './cameras.js';
 import { SHIP } from './ships/active.js';
 import { SITE } from './flights/hop.js';
@@ -279,7 +280,7 @@ function soloFrame(t, { clock, ship: s }) {
 }
 
 export function createLaunchAnim(ctx) {
-  const { booster, ship, boiloff, earth, tower, tower2, olm, water, applyCam, view, dirtyFn, shakeFn, fx, setFly, flyHeight, flyVehicle, placeCam, sea, quality, fireball, ions } = ctx;
+  const { booster, ship, boiloff, earth, tower, tower2, olm, water, applyCam, view, dirtyFn, shakeFn, fx, setFly, flyHeight, flyVehicle, placeCam, sea, quality, fireball, ions, exotics } = ctx;
 
   const S = { playing: false, t: T_START, dur: T_END, free: !!ctx.free, ended: false, rate: 1, fly: false, layout: 'pip', pin: null, view: 'film', flying: false, help: true };
 
@@ -402,8 +403,8 @@ export function createLaunchAnim(ctx) {
       {
         title: 'Camera presets',
         items: VIEWS.slice(1).map((v, i) => ({
-          id: v.id, name: v.name, key: VIEW_KEYS[i + 1], about: v.about, on: mode === 'auto' && S.view === v.id, pick: () => setView(v.id),
-        })),
+          id: v.id, name: v.name, key: VIEW_KEYS[i + 1], about: v.about, on: mode === 'auto' && S.view === v.id, pick: () => setView(v.id), booster: v.vehicle === 'booster',
+        })).filter((v) => !(SOLO && v.booster)),
       },
       {
         title: 'Pictures',
@@ -426,7 +427,7 @@ export function createLaunchAnim(ctx) {
     return [
       {
         title: 'Watch the landing',
-        items: landings().map((l) => ({ id: l.id, name: l.name, about: ABOUT[l.id], on: !flown && l.id === landing, pick: () => chooseLanding(l.id) })),
+        items: landings().map((l) => ({ id: l.id, name: l.name, about: l.about || ABOUT[l.id], on: !flown && l.id === landing, pick: () => chooseLanding(l.id) })),
       },
       {
         title: 'Fly it yourself',
@@ -725,10 +726,11 @@ export function createLaunchAnim(ctx) {
     if (s.side) point(ship.group, s, rollAt(t));
     if (s.lean) ship.group.quaternion.premultiply(tilt.setFromAxisAngle(EAST, s.lean * D2R));
     if (sea && !SOLO) sea.land(ship.group, s, t);
-    ship.pose?.({ open: s.open, heat: s.heatOut, rings: s.rings, legsDown: s.legsDown });
+    ship.pose?.(s.fx ? { ...s, t } : { open: s.open, heat: s.heatOut, rings: s.rings, legsDown: s.legsDown });
     if (flaps && !s.flaps) for (const [pivot, side, aft] of flaps) pivot.rotation.y = side * flapAngle(s, t, aft);
-    if (s.beam !== undefined) s.flash = flashAt(t, shipAt);
+    if (s.beam !== undefined) s.firstLight = flashAt(t, shipAt);
     ions?.update(t, s, shipAt);
+    exotics?.update(t, s);
   }
 
   function apply(t) {
@@ -758,7 +760,7 @@ export function createLaunchAnim(ctx) {
       fx.update({
         t,
         booster: { alt: b.alt, thr: b.thr, lit: b.lit, hover: b.hover, gim: steeringAt('booster', t) },
-        ship: { alt: s.alt, thr: s.thr, lit: s.lit, heat: s.heat, shock: s.shock, beam: s.beam, flash: s.flash, wind: s.wind, hover: s.hover, gim: steeringAt('ship', t), trim: s.trim, yaw: rollAt(t), tint: s.tint || (s.green ? { rgb: [0.28, 1, 0.34], share: s.green } : null), lamp: !SOLO && (landing === 'tower' || !!s.flown) },
+        ship: { alt: s.alt, thr: s.thr, flame: s.flame, flash: s.fx?.pulse === undefined ? undefined : kick(t, s.fx.pulse).flash, lit: s.lit, heat: s.heat, shock: s.shock, beam: s.beam, firstLight: s.firstLight, wind: s.wind, hover: s.hover, gim: steeringAt('ship', t), trim: s.trim, yaw: rollAt(t), tint: s.tint || (s.green ? { rgb: [0.28, 1, 0.34], share: s.green } : null), lamp: !SOLO && (landing === 'tower' || !!s.flown) },
         altAt: (x) => boosterAt(x).alt,
         lowestAt: (x) => { const v = (SOLO ? shipAt : boosterAt)(x); return { alt: v.alt, thr: v.thr, lit: v.lit, x: v.east, z: v.z || 0 }; },
         flown,
@@ -988,8 +990,8 @@ export function createLaunchAnim(ctx) {
     } else if (what === 'engines') wish.engines = true;
     else if (what === 'auto') S.auto = !S.auto;
     else if (what === 'help') S.help = !S.help;
-    else if (what === 'guide') hud.panel.switchGuide();
     else if (what === 'crew') S.empty = flown.now.ions ? !S.empty : false;
+    else if (what === 'guide') hud.panel.switchGuide();
     else if (what === 'rewind') rewind();
     else if (what === 'again') hud.panel.carded ? hud.panel.root.querySelector('.card button')?.click() : again();
     else if (what === 'pause') S.playing ? doPause() : doPlay();

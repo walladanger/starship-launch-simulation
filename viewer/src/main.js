@@ -23,6 +23,7 @@ import { SHIP, setShip } from '../ships/active.js';
 import { createLaunchAnim } from '../anim.js';
 import { createFireball } from '../pilot/fireball.js';
 import { createIonLight } from '../fx/ions.js';
+import { createExotics } from '../fx/exotics/index.js';
 import { groundY, setGroundCurve, setRidges } from '../terrain.js';
 import { createLaunchFx } from '../fx/index.js';
 import { TUNE, setTune, resetTune, changedTune, loadTune, onTune, loadSaved, saveNow } from '../fx/tuning.js';
@@ -84,6 +85,7 @@ let ANIM = null; // launch-cycle animation (?anim=1)
 let SEA = null; // ocean and landing barge (?anim=1)
 let shadowAt = 'pad'; // where the sun's shadow map is aimed, see aimSun()
 const FIRE = P.get('anim') ? createFireball() : null; // for flights that go wrong
+let EXOTICS = null; // the engines of Tomorrow's Rockets
 let IONS = null; // the light of a ship's ion engines
 let LIFE = null; // birds and drones (?life=0 leaves them out)
 let FOLLOW = null; // camera that flies beside one of them (B)
@@ -525,6 +527,7 @@ function init() {
   // camera first: the volumetric flame/smoke pass and the animation both use it
   camera = new THREE.PerspectiveCamera(18, window.innerWidth / window.innerHeight, 1.0, 3000000);
   if (P.get('anim') === '1' && world.ship.setIons) IONS = window.BRAIN.ions = createIonLight(world.ship);
+  if (P.get('anim') === '1') EXOTICS = createExotics(world.ship, SHIP.id);
   if (P.get('export') !== 'glb' && (P.get('anim') === '1' || P.get('launch') === '1')) {
     FX = createLaunchFx({
       live: !SHOT,
@@ -573,6 +576,7 @@ function init() {
       sea: SEA,
       fireball: FIRE,
       ions: IONS,
+      exotics: EXOTICS,
       booster: world.booster,
       ship: world.ship,
       fx: FX,
@@ -1141,6 +1145,7 @@ function addScene(comp, cam, fxPass, inset = false) {
     comp.addPass(fxPass);
     if (FIRE) comp.addPass(FIRE.makePass(cam, clouds));
     if (IONS) comp.addPass(IONS.makePass(cam, clouds));
+    if (EXOTICS) comp.addPass(EXOTICS.makePass(cam, clouds));
   }
   const glare = SKY.makeGlare(cam, clouds, num('glare', 1) * TUNE.sky.glare);
   skyViews.push({ scenePass, clouds, inset, glare });

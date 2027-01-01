@@ -12,8 +12,9 @@ import { buildWater, waterRows, sprayAt } from './water.js';
 import { Gas, howFrom } from './gas.js';
 import { TUNE, onTune } from './tuning.js';
 import { launchJet } from '../ships/heliotrope.js';
+import { BURST } from '../flights/tomorrow.js';
 
-const NOZZLE = { sea: 0.62, vac: 1.15, mag: 2.5 }; // exit radius, metres; mag: a flame held by magnet rings
+const NOZZLE = { sea: 0.62, vac: 1.15, mag: 2.5, cell: 0.56, light: 1.27 }; // exit radius, metres; mag: a flame held by magnet rings
 const GLOW = { heat: [1, 0.42, 0.24], held: [0.25, 1, 0.62] };
 /** Engine rings as the catalogue has them -> [count, ring radius, start angle, nozzle exit radius] */
 const plumeRings = (stage) => stage.engines.map(([n, r, a, kind, steers]) => Object.assign([n, r, a, NOZZLE[kind]], { steers }));
@@ -230,7 +231,7 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
     const es = engineGimbals(gs, t + 40, s.ship.hover || 0, SHIP_RINGS[0][2]);
     const thrB = boosterThrottle(t, s.booster.thr);
     const b = solo ? { on: false } : setPlume(0, booster.group, BOOSTER_RINGS, s.booster.alt, thrB, s.booster.lit, gb, eb);
-    const h = setPlume(1, ship.group, SHIP_RINGS, s.ship.alt, s.ship.thr, s.ship.lit, gs, es, s.ship.beam);
+    const h = setPlume(1, ship.group, SHIP_RINGS, s.ship.alt, s.ship.thr * (s.ship.flame ?? 1), s.ship.lit, gs, es, s.ship.beam);
     steer(booster.gimbals, b.on ? gb : [0, 0], b.on ? eb : STILL);
     steer(ship.gimbals, h.on ? gs : [0, 0], h.on ? es : STILL);
 
@@ -287,7 +288,7 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
     const shiver = (a, b) => 1 + F.flicker * (0.06 * Math.sin(t * a) + 0.04 * Math.sin(t * b));
     lamp.position.set(e[12], Math.max(e[13] - (solo ? 12 : 26), solo ? 4 : 7), e[14] + 0.01);
     lamp.intensity = near ? (solo ? (body.ship.jet ? 9000 : 1100 * body.ship.engines[0][0]) : 26000) * low.thr * low.share * glow * shiver(37, 53) : 0;
-    if (near && s.ship.flash) lamp.intensity += 30000 * s.ship.flash * F.flash;
+    if (near && s.ship.firstLight) lamp.intensity += 30000 * s.ship.firstLight * F.flash;
 
     const over = ship.group.matrixWorld.elements;
     lampShip.position.set(over[12], Math.max(over[13] - 14, 7), over[14]);
@@ -302,6 +303,15 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
     if (heat > 0) lamp.color.setRGB(...(s.ship.shock ? GLOW.held : GLOW.heat));
     else lamp.color.copy(U.uGlow.value); // follows the effects menu and the flame's tint
     lampShip.color.copy(U.uGlow.value);
+    if (s.ship.flash !== undefined) { // blasts under a plate: for a moment they light everything
+      const f = F.on ? s.ship.flash * F.bright : 0;
+      lamp.position.set(0, -BURST, 0).applyMatrix4(ship.group.matrixWorld);
+      lamp.position.y = Math.max(lamp.position.y, 5);
+      lamp.intensity = e[13] < 3000 ? 60000 * f * F.glowGround : 0;
+      lamp.color.setRGB(0.8, 0.7, 1);
+      U.uJet.value[1].set(lamp.position.x, lamp.position.y, lamp.position.z, 260 * f * F.glowSmoke);
+      U.uJetB.value[1].set(0, -1, 0, 20);
+    }
 
     debris.update(t, s.altAt, solo ? { on: false } : TUNE.debris, solo ? { on: false } : TUNE.rubble); // no ice to shed, no trench to throw rocks from
     standing.update(t, TUNE.blast, live, TUNE.life.clear);

@@ -59,7 +59,7 @@ for (const { id, body } of SHIPS.filter((s) => s.body.booster)) {
 }
 
 test('every ship with four flaps is balanced by them belly first, and the others have none', () => {
-  const without = ['starhopper', 'sn5', 'sn6', 'its2016', 'bfr2017', 'bfr2018', 'heliotrope'];
+  const without = ['starhopper', 'sn5', 'sn6', 'its2016', 'bfr2017', 'bfr2018', 'heliotrope', 'emberlance', 'thunderhead', 'lantern'];
   for (const { id } of SHIPS) {
     setShip(id);
     const { cg, side, length } = BODY.ship;

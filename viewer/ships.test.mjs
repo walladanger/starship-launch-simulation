@@ -6,8 +6,8 @@ import { HELIO, jetPower, deltaV, petalTemp, radiated, blackbody, standoff, flam
 const G = 9.81;
 
 test('the hangar holds every ship once, and a bad choice gives the V3', () => {
-  assert.equal(SHIPS.length, 17);
-  assert.equal(new Set(SHIPS.map((s) => s.id)).size, 17);
+  assert.equal(SHIPS.length, 20);
+  assert.equal(new Set(SHIPS.map((s) => s.id)).size, 20);
   for (const g of GROUPS) assert.ok(SHIPS.some((s) => s.group === g.id), g.id);
   for (const s of SHIPS) {
     assert.ok(GROUPS.some((g) => g.id === s.group), s.id);

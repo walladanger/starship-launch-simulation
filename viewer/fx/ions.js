@@ -231,7 +231,7 @@ export function createIonLight(ship) {
     else now.fill(0);
     u.uIon.value.set(ship.setIons(now, dark));
     u.uIdle.value = dark;
-    first = s.lost || !TUNE.flame.on ? 0 : (s.flash || 0) * TUNE.flame.flash;
+    first = s.lost || !TUNE.flame.on ? 0 : (s.firstLight || 0) * TUNE.flame.flash;
     u.uThin.value = 1 - Math.exp(-Math.max(s.alt, 0) / 7600);
     shared.uT.value = t;
     jets.visible = glare.visible = lit;

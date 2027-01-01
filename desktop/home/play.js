@@ -12,6 +12,14 @@ const REAL = {
   sn15: 'Up 10 km, over on its belly, and a landing that held.',
 };
 
+const FILM = {
+  heliotrope: 'One stage, a flame held by magnets, and an aurora on the way home.',
+  emberlance: 'Fire down a glowing plug, a nose that opens, and home tail first.',
+  thunderhead: 'A blast every second, all the way to orbit and back.',
+  lantern: 'Seven lamps lit, a burn on light alone, and shutters for the way home.',
+};
+const TAIL = new Set(['emberlance', 'thunderhead']); // they never flip
+
 export function playFor(ship) {
   const hop = hasHop(ship.id);
   const alone = !ship.body.booster;
@@ -21,12 +29,12 @@ export function playFor(ship) {
   const item = (scene, name, text) => ({ scene, name, text });
   const watch = hop
     ? list(item('launch', 'The real flight', REAL[ship.id]), endingsOf(ship.id).length > 1 && item('safe', 'If it had landed', 'The same flight with the ending they hoped for.'))
-    : alone ? [item('launch', 'To orbit and back', 'One stage, a flame held by magnets, and an aurora on the way home.')]
+    : alone ? [item('launch', 'To orbit and back', FILM[ship.id])]
       : list(item('launch', 'Barge landing', `The booster ${stand ? 'comes back to its stand' : 'is caught by the tower'}, then the ship lands at sea.`), !stand && item('tower', 'Double catch', 'Two towers catch both stages at the same moment.'));
-  const flip = item('pilotFlip', 'Flip and land', 'Start on its belly, just above the pad.');
+  const flip = TAIL.has(ship.id) ? item('pilotFlip', 'Land on the tail', 'It falls engine first. Brake late and set it on the pad.') : item('pilotFlip', 'Flip and land', 'Start on its belly, just above the pad.');
   const fly = hop
     ? list(item('pilotHop', tall ? 'Fly the high flight' : 'Fly the hop', tall ? 'Climb, fall on your belly, flip and land.' : 'Up 150 metres, across, and down on the other pad.'), tall && flip)
-    : alone ? [item('pilotOrbit', 'Fly to orbit', 'One stage and one flame, all the way up.'), flip]
+    : alone ? [item('pilotOrbit', 'Fly to orbit', 'One stage, all the way up.'), flip]
       : list(item('pilotLaunch', 'Fly the launch', 'From liftoff to orbit, you steer.'),
         item('pilotCatch', 'Fly the booster home', stand ? 'Down on the stand it left from.' : 'Into the arms of the tower.'),
         item('pilotBarge', 'Land on the barge', 'Flip the ship and touch down at sea.'),
@@ -46,5 +54,6 @@ export function playFor(ship) {
 export const PLACE = {
   proto: 'It flies from today’s Starbase here. The real one flew from the simpler site that stood there then.',
   paper: 'It was never built, so this flight is worked out from the published size, weight and engines.',
+  tomorrow: 'This ship is invented. It flies by its own thrust and weight and the real laws of motion.',
   fantasy: 'Nobody has built this. Its flight is worked out from its thrust, weight and the real laws of motion and heat.',
 };
