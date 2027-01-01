@@ -69,21 +69,23 @@ if (busy.length) console.log(`WARNING: ${busy.map((c) => c.id).join(', ')} alrea
 
 // ---------------------------------------------------------------- frames, named by their place in the film
 const all = Array.from({ length: Math.round((to - from) * fps) }, (_, i) => ({ t: from + i / fps, name: String(Math.round((from + 12) * fps) + i).padStart(6, '0') }));
-// a changed light or smoke gets its own folder, so one film never mixes two looks
-const recipe = createHash('sha1').update(readFileSync(path.join(here, 'film.py'))).update(readFileSync(path.join(root, 'viewer', 'blender', 'fx_volumes.py'))).update(readFileSync(path.join(here, 'bake.mjs'))).digest('hex').slice(0, 6);
-const look = `${landing}-${size.join('x')}-${fps}fps-s${samples}-v${voxel}-${recipe}`;
+// the readable build: it does not touch the starship-viewer.html in the project folder
+execFileSync(process.execPath, [path.join(root, 'viewer', 'build.mjs'), '--debug'], { stdio: 'ignore' });
+const html = path.join(root, 'viewer', 'dist', 'starship-viewer.debug.html');
+// any change to the simulation, light or smoke gets its own folder, so one film never mixes two looks
+const recipe = createHash('sha1');
+for (const f of [html, path.join(here, 'film.py'), path.join(here, 'bake.mjs'), path.join(root, 'viewer', 'blender', 'fx_volumes.py')]) recipe.update(readFileSync(f));
+const id = recipe.digest('hex').slice(0, 6);
+const look = `${landing}-${size.join('x')}-${fps}fps-s${samples}-v${voxel}-${id}`;
 const work = path.resolve(opt('out', path.join(root, 'renders', 'film')));
 const span = `${from}s-to-${to}s-${look}`;
 const middle = (from + to) / 2;
-const dir = { sky: path.join(work, `clouds-${landing}-${middle}s`), fx: path.join(work, `smoke-${look}`), blender: path.join(work, `blender-${look}`), sim: path.join(work, `simulation-${landing}-${size.join('x')}-${fps}fps-${recipe}`), steady: path.join(work, `steady-${span}`) };
+const dir = { sky: path.join(work, `clouds-${landing}-${middle}s`), fx: path.join(work, `smoke-${look}`), blender: path.join(work, `blender-${look}`), sim: path.join(work, `simulation-${landing}-${size.join('x')}-${fps}fps-${id}`), steady: path.join(work, `steady-${span}`) };
 const picture = (f) => path.join(dir.blender, `f${f.name}.png`);
 console.log(`${all.length} frames, ${all.filter((f) => existsSync(picture(f))).length} already done, into ${work}`);
 if (flag('check')) process.exit(0);
 mkdirSync(dir.blender, { recursive: true });
 
-// the readable build: it does not touch the starship-viewer.html in the project folder
-execFileSync(process.execPath, [path.join(root, 'viewer', 'build.mjs'), '--debug'], { stdio: 'ignore' });
-const html = path.join(root, 'viewer', 'dist', 'starship-viewer.debug.html');
 const glb = path.join(work, 'scene.glb');
 const stale = (f) => !existsSync(f) || statSync(f).mtimeMs < newest(path.join(root, 'viewer'));
 if (stale(glb)) {
