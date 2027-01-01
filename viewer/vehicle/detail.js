@@ -25,7 +25,7 @@ export function createDetail(booster, ship, STACKED = 71.5) {
     tilesNear = near;
     if (!ship.tileMeshes.length) return;
     for (const m of ship.tileMeshes) m.visible = near;
-    ship.tileShell.visible = !near;
+    if (ship.tileShell) ship.tileShell.visible = !near;
   }
 
   function engines(v, camera, pxPerRad) {

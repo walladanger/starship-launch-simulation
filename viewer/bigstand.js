@@ -4,8 +4,8 @@
  * Metres; the booster's base stands at `top`. */
 import * as THREE from 'three';
 import { merge } from './vehicle/parts.js';
+import { paint, mulberry32 } from './materials.js';
 import { metreUV } from './kit.js';
-import { mulberry32, paint } from './materials.js';
 
 const TAU = Math.PI * 2;
 

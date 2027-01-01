@@ -15,6 +15,7 @@ import { BARGE } from './ocean/seastate.js';
 import { clamp, lerp, smooth, curve, series, squeeze } from './flights/curve.js';
 import { hopPlan, endingsOf, hasHop } from './flights/hop.js';
 import { heliPlan } from './flights/helio.js';
+import { hasPlan, tomorrowPlan } from './flights/tomorrow.js';
 
 export { smooth };
 
@@ -70,7 +71,7 @@ export function fitSolo(ship) {
   const foot = ship.body.foot || 0;
   SOLO = hasHop(ship.id)
     ? { endings: endingsOf(ship.id), make: (ending) => hopPlan(ship, ending, foot) }
-    : { endings: [{ id: 'real', name: 'To orbit and back' }], make: () => heliPlan(ship, foot) };
+    : { endings: [{ id: 'real', name: 'To orbit and back' }], make: () => (hasPlan(ship.id) ? tomorrowPlan : heliPlan)(ship, foot) };
   setLanding(SOLO.endings[0].id);
 }
 export function fitFlight(body) {

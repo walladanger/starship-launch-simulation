@@ -19,7 +19,7 @@ before(async () => {
   globalThis.window ??= globalThis;
   const out = await esbuild.build({
     stdin: { contents: "export { buildGround, groundY } from './terrain.js';", resolveDir: here },
-    bundle: true, format: 'esm', write: false, platform: 'neutral', mainFields: ['module', 'main'],
+    bundle: true, format: 'esm', write: false, platform: 'neutral', target: 'node24', mainFields: ['module', 'main'],
     loader: { '.jpg': 'empty', '.png': 'empty', '.bin': 'binary' }, logLevel: 'error',
   });
   mod = await import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`);

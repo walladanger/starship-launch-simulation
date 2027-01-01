@@ -17,6 +17,7 @@ const SCENES = require('./scenes.cjs');
 // Web pages the ship pages quote. Nothing else can be opened from the app.
 const SOURCES = new Set([
   'en.wikipedia.org', 'www.spacex.com', 'www.faa.gov', 'www.space.com', 'www.nasaspaceflight.com', 'www.esa.int', 'cordis.europa.eu',
+  'ui.adsabs.harvard.edu', 'ntrs.nasa.gov',
 ]);
 
 let win;

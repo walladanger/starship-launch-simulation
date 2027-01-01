@@ -80,13 +80,13 @@ export const VIEWS = [
     return { pos, target, up: [0, 1, 0], fov: 38 };
   } },
   { id: 'booster', name: 'On the booster', about: 'Rides on Super Heavy, looking down its side.', vehicle: 'booster', rides: true, place: (f, frame) => onboard('booster', [0, BODY ? BODY.booster.height - 10 : 61, -1.9 - 4.5 * wide()], [0, 0, -4 - 4.5 * wide()], [0, 0, -1], 72)(f, frame) },
-  { id: 'ship', name: 'On the ship', about: 'Rides on Starship, looking down past the flaps.', vehicle: 'ship', rides: true, place: (f, frame) => { const w = wide(); return onboard('ship', [2.6 * w, BODY ? 0.65 * BODY.ship.height : 33, -5.6 * w], [6.2 * w, 6, -1.2 * w], [0, 0, -1], 72)(f, frame); } },
+  { id: 'ship', name: 'On the ship', about: 'Rides on the ship, looking down past the flaps.', vehicle: 'ship', rides: true, place: (f, frame) => { const w = wide(); return onboard('ship', [2.6 * w, BODY ? 0.65 * BODY.ship.height : 33, -5.6 * w], [6.2 * w, 6, -1.2 * w], [0, 0, -1], 72)(f, frame); } },
   { id: 'engines', name: 'Engines', about: 'Beside the engine bells, watching the flame.', rides: true, place: (f, frame) => {
     const who = f.focus;
     const k = (who === 'ship' ? 0.9 : 1) * wide();
     return onboard(who, [3.4 * k, -10 * k, 12.6 * k], [0, 1.5, 0], [0, 1, 0], 50)(f, frame);
   } },
-  { id: 'landing', name: 'Ship landing', about: 'Waits where the ship comes down, on the barge or in the arms.', vehicle: 'ship', place: (f, frame) => {
+  { id: 'landing', name: 'Ship landing', about: 'Waits where the ship comes down.', vehicle: 'ship', place: (f, frame) => {
     if (SOLO) {
       const p = frame('ship', [0, MIDDLE.ship, 0]);
       const pos = [SITE.pad + 175, 7, SITE.z + 190];

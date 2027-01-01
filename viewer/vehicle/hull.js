@@ -107,6 +107,9 @@ export function engineSet(g, rings, y = 0.02) {
   return { gimbals, bodies };
 }
 
+/** The same piece on the other side of the ship. */
+export const back = (m) => { m.rotation.y = Math.PI; return m; };
+
 /** What createDetail expects of every ship, for one with no tiles of its own. */
 export function bareShip(group, extra = {}) {
   return { group, tiles: 0, tileMeshes: [], tileShell: null, gimbals: [], bodies: [], frost: [], soot: [], ...extra };

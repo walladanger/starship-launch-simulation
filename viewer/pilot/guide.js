@@ -81,6 +81,11 @@ function land(s, plan) {
   const [fx, fz] = ship || s.burning || s.y > 60000 ? [tx, tz] : fallsAt(s, ty + 300, BRAKE);
   const past = (fx - tx) * s.vx > 0 && Math.abs(fx - tx) > 200 && s.y < 18000 && s.vy < 0;
   if (!s.burning && h > stop + down * lead && !past) {
+    if (ship && plan.upright) {
+      const [p, q] = tailFirst(s);
+      const k = s.vy < 0 ? 1 : 0;
+      return { phase: 'fall', aim: [k * p + clamp((dx + s.vx * 6) * 0.02, -8, 8), k * q + clamp((dz + s.vz * 6) * 0.02, -8, 8)], lever: 0.8, lit: false, say: 'Let it fall, tail first' };
+    }
     if (ship) {
       // belly first the air pushes square to the hull: nose up slides it tail
       // first, nose down slides it ahead
