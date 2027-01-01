@@ -4,6 +4,7 @@ import { PROPELLANTS, jetAt } from '../viewer/fx/plumePhysics.js';
 import { mistAt, mistBoxes, MIST_GLSL } from '../viewer/fx/mist.js';
 import { waterRows } from '../viewer/fx/water.js';
 import { KINDS, ROW, gasAt, pieceAt, throwDebris } from '../viewer/fx/debrisPhysics.js';
+import { MAST, T0, blastSite, mastModes, momentAt } from '../viewer/fx/blastPhysics.js';
 import { TRENCH, TRENCH_GLSL, fromTrench, inTrench, toTrench, trenchFloor } from '../viewer/trench.js';
 import { boosterThrottle, boosterEngines, cloudAt, smokeLayers, T_CATCH_BURN, gimbalAt, T_IGNITION, T_DELUGE, WALL_DIR, wavesAt } from '../viewer/fx/launchState.js';
 
@@ -143,4 +144,43 @@ assert.deepEqual([...more.sets.slab.rows.slice(0, 500)], [...rocks.sets.slab.row
 // small rubble has its own amount and leaves the rest alone
 const bare = run({ amount: 0.25, small: 0 });
 assert(bare.sets.gravel.count === 0 && bare.sets.rock.count === rocks.sets.rock.count);
+
+// what the blast does to masts, fences and loose things
+const line = (kind, x, z, n = 12) => ({ kind, h: 2.4, posts: Array.from({ length: n }, (_, i) => [x, 0, z + 3 * (i - n / 2), 1, 0]) });
+const things = ['toilet', 'pallet', 'drum', 'spool'].flatMap((kind) => [70, 190, 420].map((z) => ({ kind, x: 20, y: 0, z, yaw: 0 })));
+const site = (o) => { const j = blastSite({ ground: () => 0, climb, masts: [[60, 30, 0], [0, 150, 0], [0, 420, 0]], runs: [line('fence', 50, 0), line('fence', 0, 150), line('fence', 420, 0)], loose: things, ...o }); return j; };
+const calm = site({ force: 1e-6 });
+assert(calm.step());
+const blow = site();
+assert(blow.step(), 'finishes in one go');
+const FR = blow.masts.length / 12;
+const most = (a, each, i, f) => { let m = 0; for (let k = 0; k < FR; k++) m = Math.max(m, f(a, (k * each + i))); return m; };
+const lean = (j, i) => most(j.masts, 3, i, (a, n) => Math.hypot(a[n * 4], a[n * 4 + 1]));
+const tilt = (j, i) => most(j.fences, 36, i, (a, n) => Math.abs(a[n * 2]));
+for (const a of [blow.masts, blow.fences, ...blow.loose]) assert(a.every(Number.isFinite), 'real numbers only');
+const { f1, f2, give } = mastModes();
+assert(f1 > 0.5 && f1 < 1.3 && f2 > 4 * f1 * 0.8 && f2 < 7 * f1, `a ${MAST.h} m mast sways ${f1.toFixed(2)} and ${f2.toFixed(2)} times a second`);
+assert(lean(blow, 0) > 0.2 && lean(blow, 0) < give * 2, `the near mast leans ${lean(blow, 0)} m`);
+assert(lean(blow, 0) > lean(blow, 1) && lean(blow, 1) > 0.01, 'the farther, the less');
+assert(lean(blow, 2) === 0, 'the cloud never gets to the far one');
+assert(tilt(blow, 6) > tilt(blow, 18) && tilt(blow, 18) > 0.002 && tilt(blow, 30) < 0.01, 'fences too');
+assert(lean(calm, 0) < 1e-3 && calm.loose.every((r) => r.length <= 2 * ROW), 'no blast, nothing moves');
+for (let i = 0; i < 12; i++) assert(blow.masts[i] === 0, 'still before the engines light');
+assert(momentAt(T0 - 5)[0] === 0 && momentAt(1e4)[0] === FR - 2, 'any moment has a place in the store');
+const went = (i) => { const r = blow.loose[i], e = r.length - ROW; return Math.hypot(r[e + 1] - r[1], r[e + 3] - r[3]); };
+things.forEach((o, i) => {
+  const r = blow.loose[i], e = r.length - ROW;
+  assert(r[e + 2] > 0.02 && r[e + 2] < 2, `${o.kind} ends on the ground`);
+  if (o.z === 420) assert(went(i) === 0, `${o.kind} out of reach stays`);
+});
+assert(went(0) > 3 && went(0) > went(1), 'a toilet near the pad is blown over, farther out less so');
+assert(went(3) < went(0), 'a flat pallet gives the wind less to push');
+assert(went(6) > went(9) * 0.5, 'an empty drum goes as easily as a loaded spool');
+const parts = site();
+let turns = 1;
+while (!parts.step(3)) turns++;
+assert(turns > 3, 'live, it is spread over many pictures');
+assert.deepEqual(parts.masts, blow.masts);
+assert.deepEqual(parts.fences, blow.fences);
+assert.deepEqual(parts.loose, blow.loose, 'and comes out the same');
 console.log('fx checks passed');
