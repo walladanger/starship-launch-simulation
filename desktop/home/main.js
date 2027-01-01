@@ -1,10 +1,12 @@
 /* The start screen: choose a ship, read about it, choose a mission, settings.
- * Views follow the address: #home #ships #ship/<id> #missions #settings. */
+ * Views follow the address: #home #ships #ship/<id> #missions #settings, and for
+ * an invented ship #paper/<id>/<n> and #sheet/<id>. */
 import { SHIPS, GROUPS, shipById, engineCount } from '../../viewer/ships/catalogue.js';
 import { createStudio } from '../../viewer/ships/studio.js';
 import { LEVELS, DEFAULT_LEVEL, STORAGE_KEY } from '../../viewer/quality.js';
 import { playFor, PLACE } from './play.js';
 import * as pictures from './pictures.js';
+import { extras, paperPage, sheetPage, power } from './tomorrow.js';
 
 const $ = (id) => document.getElementById(id);
 const app = $('app');
@@ -18,7 +20,7 @@ function h(tag, props = {}, ...kids) {
     if (k in el && !k.startsWith('aria')) el[k] = v;
     else if (v != null) el.setAttribute(k, v);
   }
-  el.append(...kids.flat().filter((k) => k != null && k !== false));
+  el.append(...kids.flat(3).filter((k) => k != null && k !== false));
   return el;
 }
 
@@ -108,7 +110,7 @@ function home() {
     h('p.now', {}, h('b', {}, ship.name), ship.status),
     h('nav', { 'aria-label': 'Start' },
       h('button.primary', { 'data-scene': 'launch', onclick: () => start('launch') }, 'Launch', h('span', {}, film.text)),
-      h('button', { id: 'toShips', onclick: () => go('ships') }, 'Load ship', h('span', {}, `${SHIPS.length} ships, from the first hopper to one that never was`)),
+      h('button', { id: 'toShips', onclick: () => go('ships') }, 'Load ship', h('span', {}, `${SHIPS.length} ships, from the first hopper to ships of the 2060s`)),
       h('button', { id: 'toMissions', onclick: () => go('missions') }, 'Load mission', h('span', {}, 'Watch, fly it yourself, or explore')),
       h('button', { id: 'toSettings', onclick: () => go('settings') }, 'Settings', h('span', {}, 'Picture quality, sky, full screen')),
       h('button', { id: 'quit', onclick: () => window.shell.quit() }, 'Quit')));
@@ -133,7 +135,7 @@ function heights(ship) {
   return h('div.bars', {}, list.map((x) => h(x.me ? 'div.bar.me' : 'div.bar', {}, h('span', {}, x.name), h('i', { style: `width:${((x.m / list[0].m) * 100).toFixed(1)}%` }), h('b', {}, `${Math.round(x.m)} m`))));
 }
 
-const RESULT = { success: 'Success', partial: 'Partly worked', failure: 'Lost' };
+const RESULT = { success: 'Success', partial: 'Partly worked', failure: 'Lost', planned: 'Planned' };
 const flightRow = (m, extra) => h('li', { className: m.result }, h('div', {}, h('b', {}, m.name), h('time', {}, m.date), h('em', {}, RESULT[m.result])), extra, h('p', {}, m.text));
 
 function shipPage(id) {
@@ -146,7 +148,8 @@ function shipPage(id) {
   const engines = engineCount(upper.engines) + (booster ? engineCount(booster.engines) : 0);
   const height = ship.spec.find((r) => r.label === 'Height');
   const place = PLACE[ship.group];
-  const big = [[height.value.replace(' m', ''), 'metres tall'], upper.jet ? ['98', 'GW of flame'] : [engines, engines > 1 ? 'engines' : 'engine'], ship.missions.length ? [ship.missions.length, ship.missions.length > 1 ? 'flights' : 'flight'] : [`${ship.body.dia}`, 'metres wide']];
+  const big = [[height.value.replace(' m', ''), 'metres tall'], upper.jet ? [power(ship.body), 'GW of exhaust'] : [engines, engines > 1 ? 'engines' : 'engine'], ship.missions.length ? [ship.missions.length, ship.missions.length > 1 ? 'flights' : 'flight'] : [`${ship.body.dia}`, 'metres wide']];
+  const more = ship.abilities && extras(ship, { h, go, row: flightRow, picture: pictures[`${ship.id}Flight`] });
   return h('section.page', { 'data-page': ship.id },
     h('div.paper', { tabIndex: -1 },
       h('p.tag', {}, `${GROUPS.find((g) => g.id === ship.group).name} · ${ship.status}`),
@@ -158,13 +161,14 @@ function shipPage(id) {
         h('button', { id: 'load', disabled: loaded, onclick: () => { choose(ship.id); render(); } }, loaded ? 'Loaded' : 'Load this ship'),
         h('button', { id: 'pick', onclick: () => { choose(ship.id); go('missions'); } }, 'Choose a mission')),
       place && h('p.small', {}, place),
+      more?.before,
       h('h3', {}, 'Specifications'), h('dl', {}, ship.spec.map(num)),
       h('h3', {}, 'How tall is that?'), heights(ship),
       h('h3', {}, 'The science'), h('ul.science', {}, ship.science.map((t) => h('li', {}, t))),
-      h('h3', {}, ship.missions.length ? 'Missions' : 'Missions: none'),
-      ship.missions.length ? h('ol.flights', {}, ship.missions.map((m) => flightRow(m))) : h('p', {}, ship.group === 'fantasy' ? 'It has never flown, and nobody could build it yet.' : 'It stayed on paper.'),
-      h('h3', {}, 'History'), ship.history.map((t) => h('p', {}, t)),
-      h('h3', {}, 'Where this comes from'),
+      more ? more.record : [h('h3', {}, ship.missions.length ? 'Missions' : 'Missions: none'),
+      ship.missions.length ? h('ol.flights', {}, ship.missions.map((m) => flightRow(m))) : h('p', {}, ship.group === 'fantasy' ? 'It has never flown, and nobody could build it yet.' : 'It stayed on paper.')],
+      h('h3', {}, more ? 'Where the idea comes from' : 'History'), ship.history.map((t) => h('p', {}, t)),
+      h('h3', {}, more ? 'Real sources' : 'Where this comes from'),
       h('ul.sources', {}, ship.sources.map((s) => h('li', {}, h('button.link', { title: s.url, onclick: () => window.shell.source(s.url) }, s.name))))),
     h('div.turn', {},
       h('button', { id: 'prev', onclick: () => go(`ship/${step(-1).id}`, true) }, `‹ ${step(-1).name}`),
@@ -209,20 +213,24 @@ function settings() {
 const TITLES = { ships: 'Load ship', missions: 'Load mission', settings: 'Settings' };
 const go = (to, replace) => { if (replace) location.replace(`#${to}`); else location.hash = to; };
 function render() {
-  const [view, id] = location.hash.slice(1).split('/');
-  const page = view === 'ship' ? shipPage(id) : { ships, missions, settings }[view]?.() || home();
+  const [view, id, nth] = location.hash.slice(1).split('/');
+  const doc = ['paper', 'sheet'].includes(view) && shipById(id).abilities ? shipById(id) : null;
+  const page = doc ? (view === 'paper' ? paperPage(doc, Number(nth), { h, go }) : sheetPage(doc, { h, go, picture: pictures[doc.id] })) : ['ship', 'paper', 'sheet'].includes(view) ? shipPage(id) : { ships, missions, settings }[view]?.() || home();
   const atHome = page.classList.contains('home');
   document.body.dataset.view = page.classList[0];
   stage.hidden = !atHome && view !== 'ship';
   $('back').hidden = atHome;
-  $('where').textContent = view === 'ship' ? shipById(id).name : TITLES[view] || 'Starship';
+  $('where').textContent = ['ship', 'paper', 'sheet'].includes(view) ? shipById(id).name : TITLES[view] || 'Starship';
   // smoke tests and curious people can read the graphics card on any view
   page.append(h('p.small', { id: 'gpu' }, gl ? `Graphics: ${card}` : 'This PC did not offer WebGL 2, so the 3D scenes will not run.'));
   app.replaceChildren(page);
   app.scrollTop = 0;
   (page.querySelector('.primary, .paper') || page.querySelector('button'))?.focus({ preventScroll: true });
 }
-const back = () => go(location.hash.startsWith('#ship/') ? 'ships' : 'home');
+const back = () => {
+  const [view, id] = location.hash.slice(1).split('/');
+  go(view === 'ship' ? 'ships' : view === 'paper' || view === 'sheet' ? `ship/${shipById(id).id}` : 'home');
+};
 $('back').onclick = back;
 addEventListener('hashchange', render);
 addEventListener('keydown', (e) => {

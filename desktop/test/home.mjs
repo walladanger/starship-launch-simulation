@@ -57,12 +57,38 @@ try {
       wide: document.querySelector('.paper').scrollWidth - document.querySelector('.paper').clientWidth,
     }));
     assert.ok(seen.rows >= 5 && seen.science >= 3 && seen.wide <= 0, `${id} ${JSON.stringify(seen)}`);
-    if (process.env.SHOTS && ['starhopper', 'heliotrope', 'v3', 'its2016'].includes(id)) { await live(); await shot(`page-${id}`); }
+    if (process.env.SHOTS && ['starhopper', 'heliotrope', 'v3', 'its2016', 'emberlance', 'thunderhead', 'lantern'].includes(id)) { await live(); await shot(`page-${id}`); }
     ids.splice(ids.indexOf(id), 1, null);
     await page.keyboard.press('ArrowRight');
     await page.waitForFunction((was) => document.querySelector('[data-page]').dataset.page !== was, id);
   }
   assert.ok(ids.every((x) => x === null), `pages never reached: ${ids.filter(Boolean)}`);
+
+  // the invented ships: every paper and data sheet opens, fits, and says it is invented
+  const wide = () => page.evaluate(() => document.getElementById('app').scrollWidth - innerWidth);
+  for (const id of ['emberlance', 'thunderhead', 'lantern']) {
+    await page.evaluate((h) => { location.hash = `ship/${h}`; }, id);
+    await page.waitForSelector(`[data-page=${id}] .facts`);
+    assert.match(await page.textContent('.paper'), /Written for this app/);
+    await page.locator('.facts').first().scrollIntoViewIfNeeded();
+    await shot(`facts-${id}`);
+    await page.locator('.papers').scrollIntoViewIfNeeded();
+    await shot(`record-${id}`);
+    await page.click('[data-paper]');
+    for (const n of [1, 2]) {
+      await page.waitForFunction((k) => location.hash.endsWith(`/${k}`) && document.querySelector('.doc .curve'), n);
+      assert.match(await page.textContent('.doc .stamp'), /Invented for this app/);
+      assert.ok(await wide() <= 0);
+      await shot(`paper-${id}-${n}`);
+      if (n === 1) await page.click('#other');
+    }
+    await page.keyboard.press('Escape');
+    await page.click(`[data-page=${id}] #sheet`);
+    await page.waitForSelector('[data-doc=sheet] dd');
+    await shot(`sheet-${id}`);
+    await page.click('#back');
+    await page.waitForSelector(`[data-page=${id}]`);
+  }
 
   // loading a ship is remembered, and the way back leads home
   await page.evaluate(() => { location.hash = 'ship/v2'; });
@@ -90,6 +116,7 @@ try {
   await shot('missions-sn10');
   assert.equal(await scenes('its2016'), 'launch,pilotLaunch,pilotCatch,pilotBarge,fly,look,walk');
   assert.equal(await scenes('heliotrope'), 'launch,pilotOrbit,pilotFlip,fly,look,walk');
+  assert.equal(await scenes('emberlance'), 'launch,pilotOrbit,pilotFlip,fly,look,walk');
   assert.equal(await scenes('v2'), 'launch,tower,pilotLaunch,pilotCatch,pilotBarge,pilotArms,fly,look,walk');
   await page.keyboard.press('Escape');
   await page.click('#toSettings');
@@ -106,14 +133,14 @@ try {
   // the smallest window still shows everything without scrolling sideways
   await win('w.setSize(960, 540)');
   await page.waitForFunction(() => innerWidth < 1000);
-  for (const v of ['home', 'ships', 'missions', 'settings', 'ship/v3']) {
+  for (const v of ['home', 'ships', 'missions', 'settings', 'ship/v3', 'ship/lantern', 'paper/lantern/1', 'sheet/thunderhead']) {
     await page.evaluate((h) => { location.hash = h; }, v);
     await page.waitForTimeout(150);
     assert.ok(await page.evaluate(() => document.getElementById('app').scrollWidth <= innerWidth), v);
-    await shot(`small-${v.replace('/', '-')}`, 600);
+    await shot(`small-${v.replaceAll('/', '-')}`, 600);
   }
   // a made-up address or a bad stored choice never breaks the screen
-  await page.evaluate(() => { localStorage.setItem('starship.ship', '__proto__'); localStorage.setItem('starship.quality', 'x'); location.hash = 'ship/nope'; });
+  await page.evaluate(() => { localStorage.setItem('starship.ship', '__proto__'); localStorage.setItem('starship.quality', 'x'); location.hash = 'paper/nope/9'; });
   await page.waitForSelector('[data-page=v3]');
   await page.evaluate(() => { location.hash = 'settings'; });
   await page.waitForSelector('[name=quality]:checked');

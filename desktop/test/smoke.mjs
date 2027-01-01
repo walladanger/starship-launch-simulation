@@ -36,8 +36,10 @@ const began = Date.now();
 const step = (text) => console.log(`${((Date.now() - began) / 1000).toFixed(0)} s: ${text}`);
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
-// PARTS=launch,tower,fly,pilotLaunch,walk,look,restart,pilotHop,safe,pilotOrbit,pilotFlip,pilotCatch runs a subset; give parallel runs their own --user-data-dir
+// PARTS=launch,tower,fly,pilotLaunch,walk,look,restart,pilotHop,safe,pilotOrbit,pilotFlip,pilotCatch runs a subset;
+// an invented ship's scenes are named with it: PARTS=lantern:launch,lantern:pilotOrbit,lantern:pilotFlip; give parallel runs their own --user-data-dir
 const parts = (process.env.PARTS || 'launch,tower,fly,pilotLaunch,walk,look,restart,pilotHop').split(',');
+const TOMORROW = ['emberlance', 'thunderhead', 'lantern'];
 const ready = () => page.waitForFunction(() => window.BRAIN && (window.BRAIN.ready || window.BRAIN.error), null, { timeout: SLOW, polling: 1000 });
 const reloaded = () => page.evaluate(() => sessionStorage.getItem('reloaded'));
 const shot = async (n) => {
@@ -65,8 +67,9 @@ try {
   await shot('menu');
 
   for (const [scene, query, ship = 'v3'] of [['launch', 'landing=barge'], ['tower', 'landing=tower'], ['fly', 'fly=1'], ['pilotLaunch', 'pilot=launch'], ['walk', 'walk=1'], ['look', ''],
-    ['pilotHop', 'pilot=hop', 'starhopper'], ['safe', 'landing=safe', 'sn10'], ['pilotOrbit', 'pilot=orbit', 'heliotrope'], ['pilotFlip', 'pilot=flip', 'heliotrope'], ['pilotCatch', 'pilot=catch', 'its2016']]) {
-    if (!parts.includes(scene)) continue;
+    ['pilotHop', 'pilot=hop', 'starhopper'], ['safe', 'landing=safe', 'sn10'], ['pilotOrbit', 'pilot=orbit', 'heliotrope'], ['pilotFlip', 'pilot=flip', 'heliotrope'], ['pilotCatch', 'pilot=catch', 'its2016'],
+    ...TOMORROW.flatMap((id) => [['launch', 'landing=', id], ['pilotOrbit', 'pilot=orbit', id], ['pilotFlip', 'pilot=flip', id]])]) {
+    if (!parts.includes(TOMORROW.includes(ship) ? `${ship}:${scene}` : scene)) continue;
     await page.evaluate((id) => localStorage.setItem('starship.ship', id), ship);
     await openScene(scene);
     assert.ok(page.url().includes(query) && page.url().includes(`ship=${ship}`), page.url());
@@ -79,7 +82,7 @@ try {
       await page.keyboard.press('F6');
       await page.waitForSelector('.fxm', { state: 'visible', timeout: 60000 });
     }
-    await shot(scene);
+    await shot(ship === 'v3' ? scene : `${ship}-${scene}`);
     await page.evaluate(() => { setTimeout(() => document.getElementById('desktopMenu').click()); }); // the page closes, so answer first
     await page.waitForSelector('[data-scene=launch]');
   }
