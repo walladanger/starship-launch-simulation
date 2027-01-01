@@ -703,7 +703,7 @@ function init() {
     createTouch({
       canvas: renderer.domElement,
       force: P.get('touch') === '1',
-      mode: () => (ANIM && ANIM.api.piloting ? (ANIM.api.graphicsShown() ? 'pilot' : null) : walk.on ? (walk.fly ? 'fly' : 'walk') : null),
+      mode: () => (ANIM && ANIM.api.piloting ? (ANIM.api.graphicsShown() ? 'pilot' : null) : walk.on ? (walk.fly ? 'fly' : 'walk') : 'film'),
     });
   }
   if (!SHOT) {

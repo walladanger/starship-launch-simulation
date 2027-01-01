@@ -1,6 +1,8 @@
 /* Notes: point at anything on screen, say what is wrong with it, and save the
  * comment, a marked-up picture and the code behind it as files on the PC.
- * Only the desktop app can write files, so nothing appears without it. */
+ * Only an app can write files (window.notesHost: desktop/notes.cjs on Windows,
+ * the Android app's notes-host.js on a phone), so nothing appears without one.
+ * host.showLabel, if set, names the button that follows a saved note. */
 import './trace.js'; // first: it has to be watching before the scene is built
 import { pickAt, elementsAt } from './pick.js';
 import { createEditor } from './editor.js';
@@ -364,7 +366,7 @@ export function installNotes({ scene, camera, renderer }) {
           } : null,
         });
         box.close();
-        say(`Saved ${done.file} in ${done.folder}.`, { textContent: 'Show', onclick: () => ask('show', done.file) });
+        say(`Saved ${done.file} in ${done.folder}.`, { textContent: host.showLabel || 'Show', onclick: () => ask('show', done.file) });
       } catch (e) {
         save.disabled = false;
         problem.textContent = `Not saved: ${String(e.message || e).replace(/^Error invoking remote method '[^']*': (Error: )?/, '')}`;
