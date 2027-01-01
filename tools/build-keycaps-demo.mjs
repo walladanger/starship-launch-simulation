@@ -21,7 +21,7 @@ const js = out.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
 const html = `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Starship pilot key guide</title>
-<meta name="claude:search" content="A preview of the Starship launch simulation's pilot key guide: a 3D mechanical keyboard and two game controllers whose buttons turn orange before a press, green and press themselves when it is time, and red when the wrong one is pressed, beside the older falling-bar guide. It plays a short scripted loop of a flight.">
+<meta name="claude:search" content="A preview of the Starship launch simulation's pilot key guide: a 3D mechanical keyboard and four game controllers (Xbox, PlayStation and Nintendo layouts, and a pad from another maker drawn with its own name) whose buttons turn orange before a press, green and press themselves when it is time, and red when the wrong one is pressed, beside the older falling-bar guide. It plays a short scripted loop of a flight.">
 <style>
 :root{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -37,7 +37,7 @@ p{margin:0 0 18px;color:#c9d3e3;max-width:68ch}
 <h1>Pilot key guide</h1>
 <p>An 18 second loop of what the guide shows while you fly. Orange: coming in a second or two. Green, pressing itself: press it now. Red: pressed when it was not wanted. In a flight you see the keyboard, or the controller you are using; G switches to the falling bars.</p>
 <div id="caption" role="status"></div>
-<div class="row"><section><h2>Keyboard</h2><div class="pilot" id="keys"></div></section><section><h2>Xbox layout</h2><div class="pilot" id="xbox"></div></section><section><h2>PlayStation layout</h2><div class="pilot" id="playstation"></div></section><section><h2>Falling bars</h2><div class="pilot" id="bars"></div></section></div>
+<div class="row"><section><h2>Keyboard</h2><div class="pilot" id="keys"></div></section><section><h2>Xbox layout</h2><div class="pilot" id="xbox"></div></section><section><h2>PlayStation layout</h2><div class="pilot" id="playstation"></div></section><section><h2>Nintendo layout</h2><div class="pilot" id="nintendo"></div></section><section><h2>Any other controller (here an 8BitDo)</h2><div class="pilot" id="generic"></div></section><section><h2>Falling bars</h2><div class="pilot" id="bars"></div></section></div>
 </main><script>${js}</script></body></html>`;
 writeFileSync(path.join(proj, 'keycaps-demo.html'), html);
 console.log(`keycaps-demo.html ${(html.length / 1024).toFixed(0)} kB`);
