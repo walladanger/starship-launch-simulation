@@ -15,6 +15,8 @@
  *          walk:  run (Shift), fly (F), exit (Escape); flying adds up and
  *                 down (E, Q)
  * Two fingers on the picture zoom (the mouse wheel's job).
+ * Held upright, the stick and buttons shrink and the buttons stack in two
+ * columns, so a narrow phone screen fits both.
  */
 
 /** Which of W A S D a stick held at (x, y) presses. x right, y down, both
@@ -83,7 +85,15 @@ const CSS = `
 #touch button.small{min-width:54px;min-height:42px;font-size:12px;border-radius:10px;padding:0 10px}
 #touch button.big{width:96px;height:96px;border-radius:50%;font-size:18px;border-color:rgba(255,120,80,.75);background:rgba(120,30,10,.42)}
 #touch button.on{background:rgba(255,255,255,.35)}
-#c{touch-action:none}`;
+#c{touch-action:none}
+@media (orientation:portrait){
+  #touch .stick{width:120px;height:120px;left:calc(16px + env(safe-area-inset-left));bottom:calc(24px + env(safe-area-inset-bottom))}
+  #touch .knob{width:50px;height:50px;margin:-25px 0 0 -25px}
+  #touch .pad{right:calc(14px + env(safe-area-inset-right));bottom:calc(20px + env(safe-area-inset-bottom));grid-template-columns:repeat(2,auto);gap:8px}
+  #touch .row{max-width:190px;gap:6px}
+  #touch button{min-width:58px;min-height:50px}
+  #touch button.big{width:80px;height:80px;font-size:16px}
+}`;
 
 export function createTouch({ canvas, mode, force = false }) {
   const style = document.createElement('style');
