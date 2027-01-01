@@ -12,8 +12,8 @@ For whoever continues this work. Read this, then
 
 **The working tree does not fit together yet.** The catalogue, flights and texts still describe
 stormpetrel, ariadne, vesper, halcyon, threshold and ouroboros, whose models are removed. Loading one
-of those six should fail. The unit tests passed 207 of 207 on 31 December with the tree in this
-state, so they do not catch it. Selene's model still has its old, narrow shape.
+of those six should fail. The unit tests pass all the same
+(215 of 215 on 1 January), so they do not catch it. Selene's model still has its old, narrow shape.
 
 ## What the user has decided
 
@@ -47,6 +47,17 @@ selene:   9,   52, [[3,1.5,0,'sea',true],[3,3.0,1.05,'vac',false]]  // before th
 parasol:  8,   50, [[1,0,0,'sea',true],[5,2.4,0,'sea',true]]
 ```
 
+### Not from this work: ion engines for Heliotrope
+
+Files saved on 31 December 23:54 to 1 January 00:04, **not written by the session that wrote this
+document**, and it is not known who did. They may still be in progress. Ask the user before changing,
+committing or removing them.
+
+- New: `viewer/fx/ions.js`, `viewer/ships/ions.js`, `viewer/ions.test.mjs`.
+- Changed: `viewer/anim.js`, `viewer/flights/helio.js`, `viewer/pilot/` (controls, panel, physics,
+  pilot), `viewer/ships/catalogue.js`, `viewer/src/main.js`, `viewer/vehicle/heliotrope.js`.
+- Steps 2 to 4 of the plan touch some of the same files.
+
 ## Next steps
 
 1. The user's answer on the plan. Then follow its "Order of work".
@@ -66,8 +77,9 @@ lifetest, smoke, home.
 - Invented missions, papers and people must be labelled as invented; sources must be real.
 - HANDOFF.md, AGENTS.md and docs/engineering/REPAIR_HISTORY.md: add only, never rewrite.
 - `D:\GitHub\starship-launch-simulation` belongs to another session: do not edit it.
-- Do not push without the user's yes. This branch builds on `fix/windows-ci-notes-test`
-  (walladanger/starship-launch-simulation#39), which was open when last checked.
+- Do not push without the user's yes. The branch this one was built on is merged
+  (walladanger/starship-launch-simulation#39). `origin/main` has since moved 60 commits ahead, so
+  expect to merge it in, with conflicts, before a pull request.
 
 ## In this folder
 
