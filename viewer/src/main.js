@@ -1318,10 +1318,16 @@ function wireUI() {
   const exp = document.getElementById('exp');
   exp.value = TUNE.sky.exposure;
   exp.oninput = () => setTune('sky.exposure', parseFloat(exp.value));
+  // The panel never opens by itself when a scene starts: the pill (or H)
+  // opens it. ?ui=1 starts with it open.
+  if (P.get('ui') !== '1') {
+    panel.style.display = 'none';
+    pill.style.display = 'block';
+  }
 }
 
 function toggleUI(on) {
   document.getElementById('ui').style.display = on ? '' : 'none';
-  document.getElementById('pill').style.display = on ? 'none' : '';
+  document.getElementById('pill').style.display = on ? 'none' : 'block'; // the page's style hides it
   if (walkHint) walkHint.style.display = on && walk.on && !SHOT ? '' : 'none';
 }
