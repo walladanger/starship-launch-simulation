@@ -4,6 +4,7 @@ import { SHIPS, GROUPS, shipById, engineCount } from '../../viewer/ships/catalog
 import { createStudio } from '../../viewer/ships/studio.js';
 import { LEVELS, DEFAULT_LEVEL, STORAGE_KEY } from '../../viewer/quality.js';
 import { SECTIONS, TABS, TUNE, setTune, resetTune, isChanged, loadSaved, saveNow } from '../../viewer/fx/tuning.js';
+import '../../viewer/input/padnav.js';
 import { playFor, PLACE } from './play.js';
 import * as pictures from './pictures.js';
 
@@ -155,7 +156,7 @@ function shipPage(id) {
       h('p.lead', {}, ship.summary),
       h('div.big', {}, big.map(([n, t]) => h('div', {}, h('b', {}, String(n)), t))),
       h('div.acts', {},
-        h('button.primary', { onclick: () => { choose(ship.id); start('launch', ship); } }, 'Launch it'),
+        h('button.primary', { autofocus: true, onclick: () => { choose(ship.id); start('launch', ship); } }, 'Launch it'),
         h('button', { id: 'load', disabled: loaded, onclick: () => { choose(ship.id); render(); } }, loaded ? 'Loaded' : 'Load this ship'),
         h('button', { id: 'pick', onclick: () => { choose(ship.id); go('missions'); } }, 'Choose a mission')),
       place && h('p.small', {}, place),
@@ -202,7 +203,7 @@ function settings() {
     full,
     check('starship.fps', '1', 'Show the frame rate', 'F3 switches it during a scene.'),
     h('h3', {}, 'Keys'),
-    h('dl.keys', {}, [['F2, Alt+← or mouse Back', 'Back to this screen'], ['F3', 'Frame rate'], ['F4', 'Picture quality'], ['F11', 'Full screen'], ['N', 'Add a note during any scene'], ['Esc', 'Back']].map(([k, t]) => h('div', {}, h('dt', {}, k), h('dd', {}, t)))),
+    h('dl.keys', {}, [['F2, Alt+← or mouse Back', 'Back to this screen'], ['F3', 'Frame rate'], ['F4', 'Picture quality'], ['F11', 'Full screen'], ['N', 'Add a note during any scene'], ['Esc', 'Back'], ['Pad', 'Left stick moves, ✕ / A picks, ○ / B goes back, right stick scrolls']].map(([k, t]) => h('div', {}, h('dt', {}, k), h('dd', {}, t)))),
     h('p.small', {}, 'This is a fan project. It is not made or approved by SpaceX.'));
 }
 
@@ -260,7 +261,7 @@ function render() {
   page.append(h('p.small', { id: 'gpu' }, gl ? `Graphics: ${card}` : 'This PC did not offer WebGL 2, so the 3D scenes will not run.'));
   app.replaceChildren(page);
   app.scrollTop = 0;
-  (page.querySelector('.primary, .paper') || page.querySelector('button'))?.focus({ preventScroll: true });
+  (page.querySelector('.primary, .paper') || page.querySelector('button, input:checked, select'))?.focus({ preventScroll: true });
 }
 const back = () => go(location.hash.startsWith('#ship/') ? 'ships' : location.hash === '#smoke' ? 'settings' : 'home');
 $('back').onclick = back;
@@ -274,3 +275,4 @@ addEventListener('keydown', (e) => {
 });
 render();
 requestAnimationFrame(frame);
+StarshipPadNav.start(); // a game controller moves round the screen

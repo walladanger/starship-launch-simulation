@@ -316,3 +316,13 @@ Append-only. Newest entries at the bottom. Never overwrite another agent's entri
 - **Added (user choice "Add menu control"):** `viewer/input/padnav.js`, a plain script with no imports that puts `StarshipPadNav` on the window: the D-pad or left stick moves to the nearest button that way (`nearest()`), ✕ / A presses it, ○ / B goes back (Escape, or `onBack`), a held direction repeats, and a ring shows where it is. The Android app keeps a copy in `shell/padnav.js`. In the viewer, while the film plays, Options / Menu takes the controls (or says why not, like Y).
 - **Not wired yet:** the desktop start screen. PR 58 replaces `desktop/menu.html` with a start screen bundled from `desktop/home/`; once it is on main, `import '../../viewer/input/padnav.js'` and `StarshipPadNav.start()` in `desktop/home/main.js` is the hook. `menu.html` only allows inline scripts, so it is left as it is.
 - **Verification:** `viewer/padnav.test.mjs` (5 tests, a fake page and pad); `npm test` otherwise fails only the 17 tests that fail the same way on main under Node 22 here. No browser or controller was available.
+
+---
+
+### ARS-20270101-006 — Ion engine halo, controller on the start screen
+
+- **Agent:** Claude (cloud thread, ships), role: implementer
+- **Date:** 2027-01-01
+- **Added (user request: "add some more halo or glow effect", brightness unchanged):** `viewer/fx/ions.js` puts a soft glare round every firing ion engine, as a lens does: camera-facing discs of light, hidden only where the engine itself is hidden. No trail, nothing when idle, and less of it close up.
+- **Added:** the desktop start screen uses `viewer/input/padnav.js`. That file now also moves sliders (left and right), steps through lists and scrolls with the right stick. The Android copy `shell/padnav.js` lacks these three.
+- **Verification:** 256 unit tests; `desktop/test/home.mjs` walks the start screen with a stand-in controller. No real controller or graphics card was available.
