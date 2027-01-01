@@ -63,7 +63,7 @@ float wave(float r, vec3 n) {
   float burst = smoothstep(0.25, 0.60, hash(floor(id / uWaveB.y * 2.6) + 13.0)) * step(0.30, h);
   if (burst == 0.0 && tau > 1.1) return 0.0;
   float patchy = smoothstep(-0.5, 0.9, sin(dot(n, vec3(3.1, 4.3, 2.7)) + h * 40.0) + 0.6 * sin(dot(n, vec3(-6.3, 5.1, 7.7)) + g * 40.0));
-  float p = nwave((k - id - 0.58 * g) / 0.42) * (0.25 + 0.95 * h * h) * patchy * burst;
+  float p = nwave((k - id - 0.70 * g) / 0.30) * (0.25 + 0.95 * h * h) * patchy * burst;
   if (tau < 1.1) for (int i = 0; i < 3; i++) p += uWave.w * 1.5 * nwave((tau - float(i) * 0.45) * 13.0);
   return p * level / (1.0 + r / 170.0);
 }
