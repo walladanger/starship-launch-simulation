@@ -385,6 +385,7 @@ function installWalk() {
         return v && ANIM.api.setView(v.id);
       }
       if (k === 'x') return ANIM.api.swapPictures();
+      if (k === 'c' && !walk.on) return ANIM.api.cameraPanel(); // flying, C goes down
       if (k === 'l') return ANIM.api.setLayout();
       if (k === ']') return ANIM.api.skip(1);
       if (k === '[') return ANIM.api.skip(-1);
@@ -571,6 +572,7 @@ function init() {
       // a camera that stands or flies on its own sees the sky of its own height
       flyHeight: () => (walk.on || FOLLOW?.state.on || (ANIM && ANIM.state.view !== 'film' && !ANIM.state.free) ? camera.position.y : null),
       placeCam,
+      toast: showToast,
       quality: { levels: LEVELS.map((l) => ({ id: l.id, name: `${l.name}: ${l.about}` })), current: () => quality, pick: pickQuality },
       flyVehicle: () => ((walk.ride || nearestVehicle()) === WORLD.booster ? 'booster' : 'ship'),
       dirtyFn: () => {

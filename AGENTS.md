@@ -189,3 +189,38 @@ Append-only. Newest entries at the bottom. Never overwrite another agent's entri
 - **Decisions:** touch sends synthetic key events rather than editing `pilot/controls.js`, so it does not clash with `claude/gamepad-controls` (controllers) or `claude/pilot-3d-keycaps`, and the key guide stays true for touch. The stick is eight-way, like the keys.
 - **Not verified:** nothing ran on a phone or in a browser in this session; unit tests cover the stick mapping and that the buttons press keys the pilot controls listen for.
 - **Verification:** `npm test` passes except the 8 tests in `viewer/yard.test.mjs`, which fail the same way on main under Node 24 (`Uint8Array.fromBase64`); `npm run build` rebuilt the bundle.
+
+---
+
+### ARS-20261231-001 — PlayStation and Xbox controllers, by cable or Bluetooth
+
+- **Agent:** Claude Code (cloud, branch `claude/gamepad-controls`), role: implementer
+- **Date:** 2026-12-31
+- **Added (user request: Bluetooth PlayStation and Xbox controllers on desktop and Android):** `viewer/input/gamepad.js`, a shared controller layer with no three.js: tells PlayStation, Xbox and other pads apart (`kindOf`), names buttons by position (`south`, `east`, `l1`, ...) and by what is printed on them (`glyph`: ✕ / A, Share or Create / View), follows the pad last picked up when two are connected, and shakes the pad (`FEEL`; off with `pads.rumbleOn = false`, kept in localStorage `starship.rumble`). `viewer/pilot/controls.js` now reads pads through it; its layout is one table, `PAD_LAYOUT`.
+- **Changed for the pilot:** the D-pad steers as well as the left stick; R1 / RB flies again; on a briefing or end card the D-pad moves between buttons and ✕ / A presses the one picked (it always pressed the first). The pad shakes at ignition, liftoff, staging, engines on, touchdown and a crash. A toast says when a controller comes or goes.
+- **For other work:** `BRAIN.anim.input` (also `api.input` in anim.js) gives `device` ('keyboard' or the make last used) and `label(what)`, the key or button for a thing to do once, so prompts can show ✕ or A instead of Space. The Android port can use the same layer: the Android WebView lists paired Bluetooth pads in `navigator.getGamepads()`.
+- **Bluetooth:** pairing is done by Windows or Android; nothing in the app pairs. Chromium reports a pad only after its first button press.
+- **Verification:** `viewer/input.test.mjs` (11 tests, faked pads) and the existing unit tests pass, except the 8 yard tests, which fail the same way on unchanged main under Node 22 here (`Uint8Array.fromBase64` needs a newer Node); fxtest passes; bundle rebuilt. No real controller and no browser were available, so rumble and the Bluetooth pads themselves are untested.
+
+---
+
+### ARS-20261231-001 — Desktop: back button, keep-awake, full screen; launch bar cut from 18 buttons to 9 with see-through panels
+
+- **Agent:** Claude Code (cloud workspace, branch `claude/desktop-controls-camera-panel`), role: implementer/QA
+- **Date:** 2026-12-31
+- **Added (user request, to match the Android app):** desktop/main.cjs: the mouse Back button (`app-command` browser-backward) and Alt+Left return to the menu (no effect on the menu itself); `powerSaveBlocker` keeps the screen on while a scene is open; the window starts full screen and remembers the choice in `userData/window.json`; minimizing pauses the film. desktop/preload.cjs: a Full screen button beside Menu (F2). `--windowed` starts in a window; smoke.mjs and notes.mjs pass it because they resize the window.
+- **Changed (user decision, "cut to 9 buttons"):** viewer/icons.js gained `addPanel` (see-through pop-up in sections, a line about each choice) and `add({ panel })`, which puts a tool into a panel instead of the bar. In viewer/anim.js the camera modes, the camera views and the picture layouts are one Camera panel (C); landing and the pilot missions are one panel; quality, hide and Effects (effects/panel.js) are one Display panel. Each camera in viewer/cameras.js has an `about` line.
+- **Trap:** `.iconbar div` styles every div in the bar as a flex row; the panel sets `display:block` itself.
+- **Verification:** Electron app under Xvfb with SwiftShader: menu, launch scene, all three panels, a preset pick and the Back command checked by script, with screenshots. tools/qualitytest.mjs now opens the Display panel. `npm test`: the yard tests need Node 25+ (`Uint8Array.fromBase64`), so they fail on Node 22 here, as they do on main.
+
+---
+
+### ARS-20261231-002 — 0.9.4: PRs 47, 49 and 50 joined with main, and tested in a browser
+
+- **Agent:** Claude (cloud thread, branch `claude/project-thread-bkty84`), role: implementer/QA
+- **Date:** 2026-12-31
+- **Context:** the user asked to finish what was unfinished and push everything. The three branches conflicted only in this file (all entries kept) and in the built viewer (rebuilt).
+- **Fixed, found by opening the joined version in a browser:** (1) the 3D key guide's help line did not wrap, so the guide stretched over the briefing; it now keeps to 344 px, and cards lie on top of it. (2) "Press Space" and "Backspace takes you back" named the keyboard even with a controller in use; they now use `controls.label()`. (3) The launch graphics drew their labels on top of each other if shown before the film had run (`C` first); `showHud` now fills them in. (4) The guide's tags (PRESS!, WRONG, countdown) landed at the bottom of the screen, because the guide's camera had not been updated before the first draw.
+- **Tests:** new `tools/pilottest.mjs` (panels, keyboard, faked Xbox and PlayStation controllers, briefing by controller). `tools/qualitytest.mjs` knows the Phone level, which `F4` reaches after Ultra.
+- **Trap:** each software-drawn browser page takes about 3 GB. More than two heavy tests at once on a 16 GB machine ends in "Target crashed".
+- **Not tested:** a real controller, rumble in the hand, Bluetooth.
