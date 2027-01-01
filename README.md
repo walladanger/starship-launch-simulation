@@ -29,6 +29,34 @@ Open `starship-viewer.html` in Chrome (double-click works — it runs from
 | `M`, or the speaker icon | sound on or off |
 | `V` while walking | exit walkthrough |
 | `B` / **BIRDS & DRONES** | follow the next bird or drone, `Esc` leaves |
+| `?ship=starhopper` | another ship, in any of the above |
+
+## The ships (`viewer/ships/`)
+
+Seventeen ships can be looked at, watched and flown. Pick one on the start screen
+of the desktop app, where each has a page with its facts, missions and history, or
+with `?ship=<id>`:
+
+- **Full Starship:** `v3` (the default), `v2`, `v1`.
+- **Prototypes:** `starhopper`, `sn5`, `sn6`, `sn8`, `sn9`, `sn10`, `sn11`, `sn15`.
+  Each flies its own real flight and ends the way it really did. The four that were
+  lost also have a good ending: `?landing=safe`.
+- **Never built:** `its2016`, `bfr2017`, `bfr2018`, `starship2019`, `starship2`.
+- **Fantasy:** `heliotrope`, invented for this app. It flies to orbit on one stage,
+  opens four radiators, and comes home behind a magnetic shield.
+
+`catalogue.js` holds every number and its source; numbers nobody published carry an
+"estimate" mark on the page. Real flights: `viewer/flights/hop.js`. Heliotrope:
+`viewer/ships/heliotrope.js` (physics) and `viewer/flights/helio.js` (flight). Its
+climb, re-entry, radiator glow, flame colour and shield distance are worked out
+from thrust, mass, air and heat. The reactor is the invented part, and so are the
+56 ion engines: the green lines on its hull. `viewer/ships/ions.js` decides which of
+them fire for a sideways push or a turn, `viewer/fx/ions.js` draws their light. They
+keep to 3 g with people aboard. In flight, hold `Shift` with the arrow keys (or push
+the right stick) to slide, and press `X` to fly the ship empty.
+
+To add a ship: an entry in `catalogue.js` (numbers, words and sources), a model
+in `viewer/vehicle/`, and a picture from `tools/ships/portraits.mjs`.
 
 ## The flight cycle (`viewer/anim.js`)
 
@@ -66,9 +94,9 @@ wide, chase, on the booster, on the ship, engines, ship landing.
 
 ## Fly it yourself (`viewer/pilot/`)
 
-Four flights: launch to orbit, bring the booster home, land the ship on the
+Every ship can be flown. The full Starships have four flights: launch to orbit, bring the booster home, land the ship on the
 barge, land it in the tower's arms. Start one from the desktop menu, from the
-joystick icon, with `?anim=1&pilot=launch|catch|barge|arms`, or press `Y` during
+joystick icon, with `?anim=1&pilot=launch|catch|barge|arms` (`hop`, `flip` and `orbit` for ships that fly alone), or press `Y` during
 the launch to take over from the film at that moment.
 
 | key | gamepad | |
@@ -82,17 +110,31 @@ the launch to take over from the film at that moment.
 | `Backspace` | B | go back 10 seconds |
 | `Enter`, `P`, `Y` | none, start, back | start again, pause, stop flying |
 
-- `physics.js`: thrust, weight, drag, propellant, engine steering, thrusters and
-  fins. Masses, steering strength and air push are estimates, set so that a
-  flight along the real path stays close to the Flight 15 chart.
+- `physics.js`: thrust, weight, drag and propellant. Masses and air push are
+  estimates, set so that a flight along the real path stays close to the Flight 15
+  chart.
+- `steering.js`: how it turns. The middle engines swing up to 15 degrees and push
+  the tail sideways; how fast that turns the rocket follows from where its weight
+  sits, which moves as the tanks drain. The air on the hull, flaps and grid fins
+  turns it too, and small thrusters help when the engines are off. So a push on the
+  stick builds up, and has to be stopped again; a full rocket answers slower than an
+  empty one; and the tail first goes the wrong way. The replay's engine angles come
+  from the same sums (`filmSteering`): they are what it took to turn the way the film
+  turns. Estimated: how fast the engines swing (25 degrees a second), how the dry
+  weight is spread, thruster and grid fin strength, and the separate small trims of
+  the three middle engines in a filmed hover.
+- `wind.js`: the wind at every height and its gusts, the same every time. An estimate
+  of an ordinary winter day at the site. The film is not moved by it, but its engines
+  hold against it.
   The ship's four flaps (`FLAPS`) fold to hold it belly first and to steer, and the
-  air drags on it by how far they are open. They only move while you fly it.
+  air drags on it by how far they are open. They only move while you fly it. Every
+  ship drawn with four flaps has them, sized from its own model.
 - `guide.js`: the ring and the hints. `keys.js` turns them into key presses, and the
   autopilot flies with those keys only. `lanes.js` shows them: a bar falls towards
   each key to press, up to 3 seconds ahead. `pilot.js` keeps a log of the
   flight, and `flight.js` answers from that log instead of the film, so cameras,
   flame, sea and graphics work the same and a flight can be watched again.
-- `viewer/pilot.test.mjs` flies all four on the autopilot, and again as someone who
+- `viewer/steering.test.mjs` checks the turning. `viewer/pilot.test.mjs` flies all four on the autopilot, and again as someone who
   presses the keys the guide shows 0.2 s late.
 
 On a phone or touch screen (`viewer/input/touch.js`): a stick on the left for
@@ -153,13 +195,14 @@ scene, so they glow, cast shadows and hide the tower correctly.
 | file | role |
 |---|---|
 | `plumePhysics.js` | propellant colours and engine figures; shock-diamond spacing and plume width from chamber pressure and altitude |
-| `launchState.js` | what happens when: water, staggered ignition, engines lit, steering, cloud size |
+| `launchState.js` | what happens when: water, staggered ignition, engines lit, the trims of a hover, cloud size |
 | `shaders.js` | the flame and cloud themselves |
 | `water.js` | deluge droplets: two fans and a ring off the deck, gravity, then blown away by the exhaust; also for the catch |
 | `mist.js` | cold fog, its pull down the rocket, and the fine spray of the deluge |
 | `debrisPhysics.js` | slabs, rocks and gravel thrown out by the exhaust: pushed by the gas, slowed by air, bouncing and rolling on the ground and off buildings; worked out once in fixed steps and stored |
 | `debris.js` | draws them, their dust, and the falling ice |
 | `blastPhysics.js` | what the exhaust does to the site: floodlight masts bend and sway, fence posts lean and give, loose gear slides, tips and rolls; each from its own size, weight and stiffness, worked out once and stored. Drawn by `viewer/standing.js`, which also lists where everything stands |
+| `gas.js`, `gasPhysics.js`, `gasShaders.js` | the smoke and gas simulation, see below |
 | `bake.js` | voxel export for Blender |
 
 URL options: `&fxq=0.6` effect resolution (1 = sharpest, lower = faster) ·
@@ -210,6 +253,44 @@ the hull and flaps: a hot layer on the heat shield, then torn sheets leaving
 every edge. It follows `ship.heat` from the flight data. A first version, tuned
 by eye; it does not bake to Blender yet.
 
+### Smoke and gas simulation (`viewer/fx/gas.js`)
+
+The launch smoke is simulated gas. The air round the pad is cut into cells, and the
+graphics card works out for each of them, 20 times a second, how the gas moves:
+it is carried by its own flow, pushed by the engines, lifted by heat, weighed down by
+drops and dust, turned by eddies, and kept from squeezing together by pressure. It flows
+round the ground, tanks and buildings, and through the towers, which slow it.
+Steam above the boiling point is clear, so the gap at the flame diverter comes by itself.
+
+The cells are 2 to 3 m wide at first; the box grows with the cloud, to more than 10 m
+a cell. Smaller folds come from a pattern that the gas carries along with it.
+
+| from published figures | estimated |
+|---|---|
+| thrust of the ship on the pad and its exhaust speed (3,210 m/s), and from them about 23 t of exhaust a second | its temperature once mixed with air (about 950 degrees), and how much speed the trench takes |
+| how a free jet slows with distance, and how hot gas rises | dust lifted, water boiled off, how fast drops dry and heat is lost |
+| trench outline, ground heights and buildings | wind of 2 m/s, left-over fuel |
+
+Every ship blows with its own thrust, the same figure the flying uses (74 MN for V3, V2
+and V1; V3's page gives 80.8 MN). One without a booster stands on a plain pad: no
+trench, no water, more dust.
+
+**Settings**: "Smoke simulation" in the start screen's Settings, or its own page under
+`F6`. Switch it off for the earlier smoke, which is drawn from a formula and unchanged.
+*How the gas behaves*: spread, energy, reactivity, lift, cooling, swirl, steam, dust,
+weight, lasting time, wind. *How it looks*: density, transparency, particle size, folds,
+detail, edges, colour, shading, glow. *Resources*: grid (130,000 to 2.4 million cells),
+steps a second, accuracy, rewind points. Most are in percent, where 100 is the physical
+figure or the best estimate.
+
+Steps and seeds are fixed, so a moment looks the same however you reach it. A jump far
+ahead has to be worked out first: the live view catches up over a few frames, recordings
+wait for it. A few moments are kept, so going back is quick.
+
+Measured with software drawing at 640 x 360, four seconds after liftoff: the earlier
+smoke adds about 770 ms to a frame, the simulated smoke about 285 ms, and each step of the
+coarse grid 74 ms. Not measured on a graphics card yet.
+
 ## Sound (`viewer/sound/`)
 
 Everything is made in the browser from filtered noise; there are no recordings.
@@ -229,7 +310,7 @@ Recorded pictures (`?shot=1`) are silent, and so is the Blender film.
 
 ## Effects menu (`F6`, `viewer/fx/tuning.js`, `viewer/effects/`)
 
-Four pages of sections that open and close. **VFX**: rocks and rubble (on/off, range,
+Five pages of sections that open and close. **Smoke simulation** has its own chapter above. **VFX**: rocks and rubble (on/off, range,
 size, amount, small pieces, dust, in percent), falling ice, blast on the launch site
 (on/off, force), shockwaves. **Fire and
 smoke**: flames, launch smoke, cold fog, water, re-entry glow, sea landing. **Sky and

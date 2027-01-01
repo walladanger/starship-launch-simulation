@@ -20,7 +20,7 @@ const ss = (a, b, x) => {
   const u = clamp01((x - a) / (b - a));
   return u * u * (3 - 2 * u);
 };
-const TOP_GIMBAL = Math.tan((9 * Math.PI) / 180);
+const TOP_GIMBAL = Math.tan((15 * Math.PI) / 180);
 const clampG = (v) => Math.max(-TOP_GIMBAL, Math.min(TOP_GIMBAL, v));
 
 /** Staggered start of the booster rings [centre 3, middle 10, outer 20]. Which
@@ -44,20 +44,6 @@ export function setCatchBurn(t) {
   launchFlow = catchFlow = null;
 }
 
-/** Steering deflection (tan of angle, along world x and z) from how hard the
- *  vehicle is turning, plus the small constant corrections every rocket makes.
- *  Turning the nose one way takes exhaust blown out to that same side. leanAt is
- *  the tilt towards z, where the flight has one. */
-export function gimbalAt(pitchAt, t, leanAt = null) {
-  const h = 0.6;
-  const acc = (f) => (f(t + h) - 2 * f(t) + f(t - h)) / (h * h);
-  const wob = ss(0.2, 2.5, t);
-  return [
-    clampG(acc(pitchAt) * 0.5 + wob * (0.018 * Math.sin(t * 2.3) + 0.010 * Math.sin(t * 5.1 + 1))),
-    clampG((leanAt ? acc(leanAt) * 0.5 : 0) + wob * (0.020 * Math.sin(t * 1.9 + 2) + 0.009 * Math.sin(t * 4.3))),
-  ];
-}
-
 /** The three middle engines, each steering on its own: [[x, z] x 3], tan of
  *  angle. `common` is what they all do; `hover` 0..1 adds the separate trims that
  *  hold a hovering vehicle still: they push against one another to roll it and
@@ -74,8 +60,33 @@ export function engineGimbals(common, t, hover, start) {
   });
 }
 
+/* A ship that flies alone only blows up dust: once where it starts and once
+ * where it lands. hop: { from: [x, z], to: [x, z], lands: show time, size }. */
+let hop = null;
+export function setHop(plan) {
+  hop = plan;
+  T_CATCH_BURN = plan ? plan.lands : 384;
+  launchFlow = catchFlow = null;
+}
+/** That plan, or null with a booster underneath. */
+export const hopPlan = () => hop;
+/** Where the cloud stands: [x, z]. */
+export const cloudSpot = (t) => (!hop ? [0, 0] : t >= T_CATCH_BURN ? hop.to : hop.from);
+function dustAt(t) {
+  const lands = t >= T_CATCH_BURN;
+  const a = t - (lands ? T_CATCH_BURN : -2);
+  if (a <= 0 || a > 90) return { radius: 1, height: 1, density: 0, dust: 0, age: 0, grow: 0, lift: 0, dome: 0, drift: [0, 0] };
+  const k = hop.size;
+  return {
+    radius: 9 + 62 * k * (1 - Math.exp(-a / 5)), height: 4 + 16 * k * (1 - Math.exp(-a / 5)),
+    density: ss(0, 1.4, a) * 0.42 * (1 - ss(lands ? 7 : 12, lands ? 26 : 40, a)), dust: 0.85, age: a, grow: 26 * k * Math.exp(-a / 4),
+    lift: 5, dome: 0.1, drift: [a * 1.4, -a * 0.8],
+  };
+}
+
 /** Ground cloud: { radius, height, density, rise, drift, dust, age, grow, lift } */
 export function cloudAt(t) {
+  if (hop) return dustAt(t);
   if (t >= T_CATCH_BURN) {
     const a = t - T_CATCH_BURN;
     return {
@@ -192,8 +203,8 @@ let catchFlow = null;
  *  stirring since then (negative before it). w: weight, adds to 1. */
 export function smokeLayers(t) {
   const late = t >= T_CATCH_BURN;
-  launchFlow ||= flowTable(cloudAt, T_DELUGE, T_CATCH_BURN - 0.1);
-  catchFlow ||= flowTable(cloudAt, T_CATCH_BURN, T_CATCH_BURN + 95);
+  launchFlow ||= flowTable(cloudAt, T_DELUGE, Math.min(T_CATCH_BURN - 0.1, 400));
+  catchFlow ||= late && flowTable(cloudAt, T_CATCH_BURN, T_CATCH_BURN + 95);
   const tab = late ? catchFlow : launchFlow;
   const now = rowAt(tab, t);
   const k = Math.floor(now.strain);

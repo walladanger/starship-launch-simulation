@@ -7,8 +7,9 @@ files:
   - main.cjs
   - preload.cjs
   - notes.cjs
+  - scenes.cjs
   - loader.cjs
-  - menu.html
+  - start.html
   - from: ..
     filter:
       - starship-viewer.html

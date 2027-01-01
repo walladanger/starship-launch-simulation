@@ -31,6 +31,12 @@ const RINGS = {
   booster: [[3, 9, 5.6, 90], [10, 27, 5.6, 90], [20, 46, 5.6, 81]],
   ship: [[3, 14, 9, 90], [3, 38, 14, 30]],
 };
+/** The same for any other layout: true to scale, in a circle of radius 60. */
+function dotsOf(stage) {
+  const size = (r) => (r[3] === 'vac' ? 1.15 : 0.62);
+  const k = 54 / Math.max(...stage.engines.map((r) => r[1] + size(r)));
+  return stage.engines.map((r) => [r[0], r[1] * k, Math.max(size(r) * k, 2.4), 90 - (r[2] * 180) / Math.PI]);
+}
 
 const clamp01 = (v) => Math.min(Math.max(v, 0), 1);
 
@@ -57,7 +63,8 @@ function text(parent, x, y, size, opts = {}) {
 
 const altText = (km) => (km < 9.95 ? Math.max(km, 0).toFixed(1) : String(Math.round(km)));
 
-export function createWebcast(parent, events) {
+/** stages: { booster, ship } of a vehicle with other engines than Starship's. */
+export function createWebcast(parent, events, { stages = null, names = {}, solo = null, fuel = null } = {}) {
   if (!document.getElementById('webcastFont')) {
     const style = document.createElement('style');
     style.id = 'webcastFont';
@@ -85,29 +92,29 @@ export function createWebcast(parent, events) {
     const vx = mirrored ? -22 : 524;
 
     el('circle', { cx, cy: 248, r: 60, fill: '#fff', 'fill-opacity': 0.05, stroke: '#fff', 'stroke-opacity': 0.4, 'stroke-width': 1.5 }, g);
-    for (const [n, r, size, start] of RINGS[kind]) {
+    for (const [n, r, size, start] of stages?.[kind] ? dotsOf(stages[kind]) : RINGS[kind]) {
       for (let i = 0; i < n; i++) {
         const a = ((start + (i * 360) / n) * Math.PI) / 180;
         p.dots.push(el('circle', { cx: cx + r * Math.cos(a), cy: 248 - r * Math.sin(a), r: size - 1.3, stroke: '#fff', 'stroke-width': 1.2 }, g));
       }
     }
 
-    text(g, tx, 204, 15, { bold: true, track: 2.4, text: kind === 'ship' ? 'STARSHIP' : 'SUPER HEAVY' });
+    text(g, tx, 204, 15, { bold: true, track: 2.4, text: names[kind] || (kind === 'ship' ? 'STARSHIP' : 'SUPER HEAVY') });
     p.engines = text(g, tx + 298, 204, 14, { anchor: 'end', track: 1, dim: 0.7 });
     text(g, tx, 243, 14, { track: 1.6, dim: 0.7, text: 'SPEED' });
     p.speed = text(g, tx + 143, 245, 30, { bold: true, anchor: 'end' });
     text(g, tx + 147, 245, 13, { dim: 0.7, text: 'KM/H' });
     text(g, tx + 194, 243, 14, { track: 1.6, dim: 0.7, text: 'ALT' });
     p.alt = text(g, tx + 276, 245, 30, { bold: true, anchor: 'end' });
-    text(g, tx + 280, 245, 13, { dim: 0.7, text: 'KM' });
+    p.unit = text(g, tx + 280, 245, 13, { dim: 0.7, text: 'KM' });
 
     const bar = (label, y) => {
       text(g, tx, y + 7, 14, { track: 1.2, dim: 0.7, text: label });
       el('rect', { x: tx + 42, y, width: 256, height: 6, rx: 3, fill: '#fff', 'fill-opacity': 0.2 }, g);
       return el('rect', { x: tx + 42, y, height: 6, rx: 3, fill: '#fff' }, g);
     };
-    p.lox = bar('LOX', 268);
-    p.ch4 = bar('CH4', 290);
+    if (!fuel) p.lox = bar('LOX', 268);
+    p.ch4 = bar(fuel ? 'FUEL' : 'CH4', 290);
 
     // attitude: the vehicle's outline, tilted the way it is flying
     p.attitude = el('g', {}, g);
@@ -156,7 +163,7 @@ export function createWebcast(parent, events) {
     ui.clock = text(svg, 0, 184, 66, { bold: true, anchor: 'middle' });
     ui.stage = text(svg, W / 2, 224, 25, { bold: true, anchor: 'middle', track: 4 });
     ui.note = text(svg, W / 2, 255, 15, { anchor: 'middle', track: 3, dim: 0.75 });
-    ui.booster = buildPanel('booster', 40);
+    if (!solo) ui.booster = buildPanel('booster', 40);
     ui.ship = buildPanel('ship', W - 40 - 502);
   }
 
@@ -164,14 +171,16 @@ export function createWebcast(parent, events) {
   function setPanel(p, v, kind, onCamera, stacked) {
     p.g.setAttribute('opacity', onCamera ? 1 : v.done ? 0.35 : 0.65);
     p.speed.textContent = Math.round(v.kmh);
-    p.alt.textContent = altText(v.altKm);
-    p.engines.textContent = v.engines ? `${v.engines} ENGINES · ${Math.round(v.throttle * 100)}%` : 'ENGINES OFF';
+    const low = solo && v.altKm < 0.9995; // a hop is counted in metres
+    p.alt.textContent = low ? Math.round(v.altKm * 1000) : altText(v.altKm);
+    p.unit.textContent = low ? 'M' : 'KM';
+    p.engines.textContent = v.engines ? `${v.engines} ENGINE${v.engines === 1 ? '' : 'S'} · ${Math.round(v.throttle * 100)}%` : 'ENGINES OFF';
     p.dots.forEach((d, i) => {
       const lit = i < v.engines;
       d.setAttribute('fill', lit ? '#fff' : 'none');
       d.setAttribute('stroke-opacity', lit ? 1 : 0.4);
     });
-    p.lox.setAttribute('width', 256 * clamp01(v.lox));
+    p.lox?.setAttribute('width', 256 * clamp01(v.lox));
     p.ch4.setAttribute('width', 256 * clamp01(v.ch4));
     p.attitude.setAttribute('transform', `translate(${p.vx} 248) rotate(${v.pitch.toFixed(2)}) translate(0 ${stacked ? 20 : 0})`);
     const show = (n, on) => n.setAttribute('display', on ? 'inline' : 'none');
@@ -229,10 +238,10 @@ export function createWebcast(parent, events) {
     ui.clock.setAttribute('x', xs.join(' '));
     ui.clock.textContent = clock;
     ui.stage.textContent = f.stage || stageAt(events, f.clock, f.focus);
-    ui.note.textContent = f.note ? f.note : f.pace > 1 ? `TIME ×${f.pace < 10 ? Math.round(f.pace) : Math.round(f.pace / 10) * 10}` : 'STARSHIP FLIGHT TEST';
+    ui.note.textContent = f.note ? f.note : f.pace > 1 ? `TIME ×${f.pace < 10 ? Math.round(f.pace) : Math.round(f.pace / 10) * 10}` : solo || 'STARSHIP FLIGHT TEST';
 
     const stacked = !f.separated;
-    setPanel(ui.booster, f.booster, 'booster', f.paired || stacked || f.focus === 'booster', stacked);
+    if (!solo) setPanel(ui.booster, f.booster, 'booster', f.paired || stacked || f.focus === 'booster', stacked);
     setPanel(ui.ship, f.ship, 'ship', f.paired || stacked || f.focus === 'ship', stacked);
   }
 

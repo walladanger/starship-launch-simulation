@@ -8,14 +8,14 @@ export const LEVELS = [
   // phones and tablets, sized on a Galaxy S24 (Adreno 750): drawn at one pixel
   // per screen point, which is already about a sixth of a 1080p picture
   { id: 'phone', name: 'Phone', about: 'for phones and tablets, softest smoke and clouds',
-    smoke: 0.35, smokeSteps: 48, clouds: 0.3, cloudSteps: 28, inset: { clouds: 0.2, cloudSteps: 16 }, edges: 2, shadows: 2048, pixels: 1, adapts: true },
+    smoke: 0.35, smokeSteps: 48, clouds: 0.3, cloudSteps: 28, inset: { clouds: 0.2, cloudSteps: 16 }, edges: 2, shadows: 2048, pixels: 1, gas: { grid: 'low' }, adapts: true },
   { id: 'performance', name: 'Performance', about: 'fast, softer smoke and clouds',
-    smoke: 0.4, smokeSteps: 56, clouds: 0.35, cloudSteps: 32, inset: { clouds: 0.25, cloudSteps: 20 }, edges: 2, shadows: 2048, pixels: 1, adapts: true },
+    smoke: 0.4, smokeSteps: 56, clouds: 0.35, cloudSteps: 32, inset: { clouds: 0.25, cloudSteps: 20 }, edges: 2, shadows: 2048, pixels: 1, gas: { grid: 'medium' }, adapts: true },
   { id: 'high', name: 'High', about: 'sharp, eases smoke if frames run slow',
-    smoke: 0.6, smokeSteps: 80, clouds: 0.5, cloudSteps: 48, inset: { clouds: 0.35, cloudSteps: 28 }, edges: 4, shadows: 4096, pixels: 1, adapts: true },
+    smoke: 0.6, smokeSteps: 80, clouds: 0.5, cloudSteps: 48, inset: { clouds: 0.35, cloudSteps: 28 }, edges: 4, shadows: 4096, pixels: 1, gas: { grid: 'high' }, adapts: true },
   // pixels: up to two device pixels per CSS pixel, so scaled displays are drawn at their real resolution
   { id: 'ultra', name: 'Ultra', about: 'video sharpness, needs a strong graphics card',
-    smoke: 1, smokeSteps: 80, clouds: 0.75, cloudSteps: 64, inset: { clouds: 0.5, cloudSteps: 48 }, edges: 4, shadows: 4096, pixels: 2, adapts: false },
+    smoke: 1, smokeSteps: 80, clouds: 0.75, cloudSteps: 64, inset: { clouds: 0.5, cloudSteps: 48 }, edges: 4, shadows: 4096, pixels: 2, gas: { grid: 'high' }, adapts: false },
 ];
 export const DEFAULT_LEVEL = 'high';
 export const STORAGE_KEY = 'starship.quality';

@@ -56,8 +56,9 @@ export class TileField {
     this.items.push(m);
   }
 
-  /** Surface of revolution between y0 and y1, over +-half radians about +Z. */
-  revolve(y0, y1, rAt, slopeAt, half) {
+  /** Surface of revolution between y0 and y1, over +-half radians about +Z.
+   *  within(y) narrows that row by row, for a shield with a wandering edge. */
+  revolve(y0, y1, rAt, slopeAt, half, within = null) {
     const at = new THREE.Vector3();
     const n = new THREE.Vector3();
     const up = new THREE.Vector3();
@@ -75,8 +76,10 @@ export class TileField {
       const s = slopeAt(y);
       const k = 1 / Math.sqrt(1 + s * s);
       const odd = row % 2;
+      const edge = within ? within(y) : Infinity;
       for (let i = 0; i < count - odd; i++) {
         const th = -half + (i + 0.5 + odd * 0.5) * step;
+        if (Math.abs(th) > edge) continue;
         const st = Math.sin(th);
         const ct = Math.cos(th);
         n.set(st * k, -s * k, ct * k);

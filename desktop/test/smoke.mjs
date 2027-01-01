@@ -36,8 +36,8 @@ const began = Date.now();
 const step = (text) => console.log(`${((Date.now() - began) / 1000).toFixed(0)} s: ${text}`);
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
-// PARTS=launch,tower,fly,pilotLaunch,walk,look,restart runs a subset; give parallel runs their own --user-data-dir
-const parts = (process.env.PARTS || 'launch,tower,fly,pilotLaunch,walk,look,restart').split(',');
+// PARTS=launch,tower,fly,pilotLaunch,walk,look,restart,pilotHop,safe,pilotOrbit,pilotFlip,pilotCatch runs a subset; give parallel runs their own --user-data-dir
+const parts = (process.env.PARTS || 'launch,tower,fly,pilotLaunch,walk,look,restart,pilotHop').split(',');
 const ready = () => page.waitForFunction(() => window.BRAIN && (window.BRAIN.ready || window.BRAIN.error), null, { timeout: SLOW, polling: 1000 });
 const reloaded = () => page.evaluate(() => sessionStorage.getItem('reloaded'));
 const shot = async (n) => {
@@ -46,10 +46,12 @@ const shot = async (n) => {
   await page.waitForFunction(() => innerWidth > 900);
   await page.screenshot({ path: path.join(process.env.SHOTS, `${n}.png`), timeout: 120000 });
 };
-// Click the menu button, then wait until the viewer URL is committed. Do not
+// Open the mission list, click its button, then wait until the viewer URL is committed. Do not
 // let Playwright treat a slow load as a failed click.
 const openScene = async (scene) => {
   await resize(400, 240);
+  await page.evaluate(() => { location.hash = 'missions'; });
+  await page.waitForSelector('[data-scene=look]');
   await Promise.all([
     page.waitForURL(/starship-viewer\.html/, { waitUntil: 'commit' }),
     page.click(`[data-scene=${scene}]`, { noWaitAfter: true }),
@@ -62,10 +64,12 @@ try {
   assert.equal(await page.evaluate(() => typeof require), 'undefined', 'Node must not reach the page');
   await shot('menu');
 
-  for (const [scene, query] of [['launch', 'landing=barge'], ['tower', 'landing=tower'], ['fly', 'fly=1'], ['pilotLaunch', 'pilot=launch'], ['walk', 'walk=1'], ['look', '']]) {
+  for (const [scene, query, ship = 'v3'] of [['launch', 'landing=barge'], ['tower', 'landing=tower'], ['fly', 'fly=1'], ['pilotLaunch', 'pilot=launch'], ['walk', 'walk=1'], ['look', ''],
+    ['pilotHop', 'pilot=hop', 'starhopper'], ['safe', 'landing=safe', 'sn10'], ['pilotOrbit', 'pilot=orbit', 'heliotrope'], ['pilotFlip', 'pilot=flip', 'heliotrope'], ['pilotCatch', 'pilot=catch', 'its2016']]) {
     if (!parts.includes(scene)) continue;
+    await page.evaluate((id) => localStorage.setItem('starship.ship', id), ship);
     await openScene(scene);
-    assert.ok(page.url().includes(query), page.url());
+    assert.ok(page.url().includes(query) && page.url().includes(`ship=${ship}`), page.url());
     await ready();
     assert.equal(await page.evaluate(() => window.BRAIN.error), null);
     await page.waitForFunction(() => / fps/.test(document.getElementById('desktopFps').textContent), null, { polling: 1000 });
@@ -79,6 +83,7 @@ try {
     await page.evaluate(() => { setTimeout(() => document.getElementById('desktopMenu').click()); }); // the page closes, so answer first
     await page.waitForSelector('[data-scene=launch]');
   }
+  await page.evaluate(() => localStorage.removeItem('starship.ship'));
   assert.deepEqual(errors, []);
 
   // a driver restart reloads the scene once, then reports the problem

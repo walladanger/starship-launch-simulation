@@ -36,16 +36,17 @@ const CSS = `
 .pilot .top .swap{pointer-events:auto;padding:2px 9px;margin-left:auto;font-size:11px;background:rgba(255,255,255,.16)}
 .pilot .top .swap:hover{background:rgba(255,255,255,.28)}`;
 
-const NAMES = { stack: 'Starship and Super Heavy', booster: 'Super Heavy', ship: 'Starship' };
 const HOW = [
   ['Circle:', 'the white cross is your nose, the green ring is where to point it. Steer until the ring sits around the cross.'],
   ['Power bar:', 'white is your power, the green arrow is where to set it.'],
   ['Keys:', 'a key or button turns orange a second or two before you need it, then green and presses itself: press it now. Red means you pressed it when it was not wanted. With a controller connected you see the controller. Press G for falling bars instead.'],
 ];
+const ION_HOW = ['Ion engines:', 'hold Shift with the arrows, or push the right stick, to slide without leaning. Press X to fly it empty: with nobody aboard it turns and slides far harder.'];
 const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
 const far = (m) => (Math.abs(m) >= 9950 ? `${(m / 1000).toFixed(0)} km` : Math.abs(m) >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${m.toFixed(Math.abs(m) < 20 ? 1 : 0)} m`);
 
-export function createPanel(parent) {
+/** alone: a ship without a booster has nothing to let go of. */
+export function createPanel(parent, NAMES, alone = false, ions = false) {
   const style = document.createElement('style');
   style.textContent = CSS;
   document.head.appendChild(style);
@@ -133,7 +134,7 @@ export function createPanel(parent) {
   }
 
   /** mirror: -1 when the camera looks from the other side; see anim.js. */
-  function update(r, { auto, help, mirror = 1, keys }) {
+  function update(r, { auto, help, empty = false, mirror = 1, keys }) {
     const { s, g } = r;
     ui.name.textContent = auto ? `Autopilot: ${NAMES[s.body]}` : NAMES[s.body];
     guideOn = !!keys;
@@ -179,6 +180,7 @@ export function createPanel(parent) {
     } else if (s.body === 'ship') list.push(['Low point', r.low < -999e3 ? 'far below' : far(r.low)], ['Goal', '100 km']);
     else list.push(['Side load', `${Math.round((r.load / 21000) * 100)}%`, r.load > 13000]);
     if (r.goal === 'land') list.push(['Landing help', help ? 'on' : 'off']);
+    if (ions) list.push(['Aboard', empty ? 'nobody' : 'people'], ['In the cabin', `${(s.cabin || s.gforce).toFixed(1)} g`, s.cabin > 6]);
     table(list);
   }
   function write(el, text) { if (el.textContent !== text) el.textContent = text; }
@@ -191,7 +193,7 @@ export function createPanel(parent) {
     if (!title) { ui.card.hidden = true; return; }
     ui.card.querySelector('h2').textContent = title;
     ui.card.querySelector('p').textContent = text;
-    ui.card.querySelector('ul').replaceChildren(...(how ? HOW : []).map(([k, what]) => {
+    ui.card.querySelector('ul').replaceChildren(...(how ? [...HOW, ...(ions ? [ION_HOW] : [])] : []).map(([k, what]) => {
       const li = document.createElement('li');
       const b = document.createElement('b');
       b.textContent = k;

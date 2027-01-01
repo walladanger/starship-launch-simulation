@@ -39,27 +39,31 @@
 
   // The menu names the scenes; the viewer only has its page address.
   const SCENES = {
-    launch: 'Barge landing',
+    launch: 'Launch', // on the barge, or a ship's own real flight
     tower: 'Double catch',
+    safe: 'If it had landed',
     fly: 'Look around the launch',
     pilotLaunch: 'Fly the launch',
     pilotCatch: 'Fly the booster home',
     pilotBarge: 'Land on the barge',
     pilotArms: 'Land in the arms',
+    pilotHop: 'Fly it yourself',
+    pilotOrbit: 'Fly to orbit',
+    pilotFlip: 'Flip and land',
     walk: 'Walk around Starbase',
-    look: 'Look over the rocket',
+    look: 'Look it over',
     menu: 'Start menu',
   };
-  const PILOTS = { launch: 'pilotLaunch', catch: 'pilotCatch', barge: 'pilotBarge', arms: 'pilotArms' };
+  const PILOTS = { launch: 'pilotLaunch', catch: 'pilotCatch', barge: 'pilotBarge', arms: 'pilotArms', hop: 'pilotHop', orbit: 'pilotOrbit', flip: 'pilotFlip' };
 
-  /** The scene a viewer page address opens (desktop/main.cjs, the Android menu). */
+  /** The scene a viewer page address opens (desktop/scenes.cjs, the Android menu). */
   function sceneOf(search) {
     const P = new URLSearchParams(search);
     if (P.get('walk') === '1') return 'walk';
     if (P.get('anim') !== '1') return 'look';
     if (PILOTS[P.get('pilot')]) return PILOTS[P.get('pilot')];
     if (P.get('fly') === '1') return 'fly';
-    return P.get('landing') === 'tower' ? 'tower' : 'launch';
+    return ['tower', 'safe'].includes(P.get('landing')) ? P.get('landing') : 'launch';
   }
 
   /* ------------------------------------------------------------ picture

@@ -265,7 +265,7 @@ export function kitMaterials() {
 /* -------------------------------------------------------------- geometry */
 
 /** Texture coordinates along each face's main axis, one tile every 7 m. */
-function metreUV(g) {
+export function metreUV(g) {
   const p = g.attributes.position;
   const n = g.attributes.normal;
   const uv = new Float32Array(p.count * 2);

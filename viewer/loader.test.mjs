@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { createRequire } from 'node:module';
 
 const here = new URL('.', import.meta.url);
 const code = readFileSync(new URL('loader/loader.js', here), 'utf8');
@@ -32,10 +33,7 @@ function fakeContext(seen) {
 
 test('every scene of the desktop app has a name, read from its page address', () => {
   const L = load();
-  // the table in desktop/main.cjs, read as the Android repo's sync-viewer.mjs reads it
-  const main = readFileSync(new URL('../desktop/main.cjs', here), 'utf8');
-  const from = main.indexOf('const SCENES = {') + 'const SCENES = '.length;
-  const SCENES = Function(`return (${main.slice(from, main.indexOf('};', from) + 1)})`)();
+  const SCENES = createRequire(import.meta.url)('../desktop/scenes.cjs');
   for (const [name, query] of Object.entries(SCENES)) {
     assert.equal(L.sceneOf('?' + new URLSearchParams(query)), name, name);
     assert.ok(L.SCENES[name], name);

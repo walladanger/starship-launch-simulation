@@ -4,7 +4,7 @@
  * Walk mode:     ?walk=1[&wx=&wz=&wyaw=&wpitch=&walkfly=1&walkfov=]  (V toggles)
  * Automation:    window.BRAIN.{ready, error, setCam, setSun, option, stats,
  *                walk, walkTo, walkState, life}
- * Fly it:        ?anim=1&pilot=launch|catch|barge|arms   (Y takes over from the film)
+ * Fly it:        ?anim=1&pilot=launch|catch|barge|arms|hop|flip|orbit   (Y takes over from the film)
  * Effects menu:  F6; settings live in fx/tuning.js, BRAIN.effects sets them
  * Birds, drones: B follows one after another; ?life=0 leaves them out; BRAIN.life
  */
@@ -18,9 +18,11 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 import { mulberry32, makeMaterials } from '../materials.js';
 import { buildSky, SKIES, DEFAULT_SKY } from '../sky/index.js';
-import { buildWorld, STACK_TOP, SHIP_BASE, OLM_TOP, BOOSTER_H, SHIP_H } from '../model.js';
+import { buildWorld } from '../model.js';
+import { SHIP, setShip } from '../ships/active.js';
 import { createLaunchAnim } from '../anim.js';
 import { createFireball } from '../pilot/fireball.js';
+import { createIonLight } from '../fx/ions.js';
 import { groundY, setGroundCurve, setRidges } from '../terrain.js';
 import { createLaunchFx } from '../fx/index.js';
 import { TUNE, setTune, resetTune, changedTune, loadTune, onTune, loadSaved, saveNow } from '../fx/tuning.js';
@@ -82,6 +84,7 @@ let ANIM = null; // launch-cycle animation (?anim=1)
 let SEA = null; // ocean and landing barge (?anim=1)
 let shadowAt = 'pad'; // where the sun's shadow map is aimed, see aimSun()
 const FIRE = P.get('anim') ? createFireball() : null; // for flights that go wrong
+let IONS = null; // the light of a ship's ion engines
 let LIFE = null; // birds and drones (?life=0 leaves them out)
 let FOLLOW = null; // camera that flies beside one of them (B)
 // recorded pictures never depend on what someone picked in the menu
@@ -199,6 +202,17 @@ function rideAlong() {
   if (!walk.ride) return;
   walk.pos.add(walk.ride.position).sub(walk.rideAt);
   walk.rideAt.copy(walk.ride.position);
+}
+
+/** The corner panel: name and numbers of the ship on show. */
+function shipPanel() {
+  document.querySelector('#ui h1').textContent = SHIP.name.toUpperCase();
+  document.querySelector('#ui .sub').textContent = SHIP.status;
+  document.querySelector('#ui dl').replaceChildren(...SHIP.spec.slice(0, 5).flatMap(({ label, value }) => ['dt', 'dd'].map((tag, i) => {
+    const e = document.createElement(tag);
+    e.textContent = i ? value : label;
+    return e;
+  })));
 }
 
 function showFlyHelp() {
@@ -497,6 +511,8 @@ function init() {
   scene.add(bounce);
 
   // ---------------- world
+  setShip(P.get('ship') || 'v3'); // viewer/ships/catalogue.js
+  shipPanel();
   const world = buildWorld(MAT, rng, {
     catch: P.get('catch') === '1',
     launch: P.get('launch') === '1',
@@ -508,15 +524,18 @@ function init() {
 
   // camera first: the volumetric flame/smoke pass and the animation both use it
   camera = new THREE.PerspectiveCamera(18, window.innerWidth / window.innerHeight, 1.0, 3000000);
+  if (P.get('anim') === '1' && world.ship.setIons) IONS = window.BRAIN.ions = createIonLight(world.ship);
   if (P.get('export') !== 'glb' && (P.get('anim') === '1' || P.get('launch') === '1')) {
     FX = createLaunchFx({
       live: !SHOT,
       renderer, scene, camera, sunDir,
       rng: mulberry32(33),
       booster: { group: world.booster, gimbals: world.booster.userData.gimbals },
-      ship: { group: world.ship.group, gimbals: world.ship.gimbals },
+      ship: world.ship,
+      body: SHIP.body,
       scale: Q.smoke, // share of screen resolution: 1 = sharpest
       steps: Q.smokeSteps,
+      gasLevel: Q.gas,
       propellant: P.get('prop') || 'methalox', // methalox | kerolox | hydrolox
       rocks: P.get('debris') !== '0', // ?debris=0 leaves out the thrown rocks
     });
@@ -543,9 +562,9 @@ function init() {
         camera.position.z += amp * 0.5 * Math.sin(t * shakeRate * 47 + 2.6);
       }
     };
-    const away = () => landing !== 'barge';
+    const away = () => landing !== 'barge' || !SHIP.body.booster;
     SEA = createOcean({
-      renderer, scene, sunDir, sky: SKY, rng: mulberry32(71), away, touchdown: showTimeOf(FLIGHT.touchdown),
+      renderer, scene, sunDir, sky: SKY, rng: mulberry32(71), away, radius: world.ship.radius, foot: world.ship.foot, touchdown: showTimeOf(FLIGHT.touchdown),
       shipAt: (t) => (away() ? { alt: 1e6, thr: 0, east: 0 } : shipAt(t)),
     });
     setLanding(P.get('landing') || 'barge'); // barge | tower
@@ -553,6 +572,7 @@ function init() {
     ANIM = createLaunchAnim({
       sea: SEA,
       fireball: FIRE,
+      ions: IONS,
       booster: world.booster,
       ship: world.ship,
       fx: FX,
@@ -597,8 +617,8 @@ function init() {
       const alt = world.booster.position.y;
       FX.update({
         t: num('fxt', 7.5),
-        booster: { alt, thr: 1, lit: [1, 1, 1], pitchAt: () => 0 },
-        ship: { alt, thr: 0, lit: [0, 0], pitchAt: () => 0 },
+        booster: { alt, thr: 1, lit: [1, 1, 1], gim: [0, 0] },
+        ship: { alt, thr: 0, lit: [0, 0], gim: [0, 0] },
         altAt: () => alt,
       });
     }
@@ -852,13 +872,13 @@ function init() {
         hot = T.length ? [T[0], Math.min(T[0] + 25, T[T.length - 1])] : [];
       }
       const down = showTimeOf(FLIGHT.touchdown);
-      return { flame: [-3.5, 22], waves: [-3.5, 12], sound: [-10, 30], smoke: [-4, 40], fog: [TUNE.fog.start, -4], water: [TUNE.water.start - 0.5, 6], debris: [-3.2, 16], rubble: [-3.2, 16], blast: [-3.2, 16],
+      return { flame: [-3.5, 22], waves: [-3.5, 12], sound: [-10, 30], smoke: [-4, 40], gas: [-4, 40], gasLook: [-4, 40], fog: [TUNE.fog.start, -4], water: [TUNE.water.start - 0.5, 6], debris: [-3.2, 16], rubble: [-3.2, 16], blast: [-3.2, 16],
         entry: hot.length ? hot : null, sea: landing === 'barge' ? [down - 12, down + 4] : null, sky: [-3, 14] };
     };
     if (ANIM) window.BRAIN.sound = SOUND = createSound(ANIM.api);
     EFFECTS = createEffectsPanel({
       anim: ANIM && ANIM.api,
-      only: ANIM ? ['rubble', 'blast', 'flame', 'waves', 'smoke', 'fog', 'water', 'debris', 'entry', 'sea', 'sky', 'life', 'sound', 'perf'] : ['sky', 'life', 'perf'],
+      only: ANIM ? ['rubble', 'blast', 'flame', 'waves', 'gas', 'gasLook', 'gasCost', 'smoke', 'fog', 'water', 'debris', 'entry', 'sea', 'sky', 'life', 'sound', 'perf'] : ['sky', 'life', 'perf'],
       moments,
       auto: (path) => {
         const id = path.split('.')[1];
@@ -997,6 +1017,7 @@ function lightFromSky(light) {
   fillLight.intensity = 0.38 * amb;
   hemiLight.intensity = 0.32 * amb;
   renderer.toneMappingExposure = exposure * light.gain;
+  if (IONS) IONS.setSky(light, SKY.look);
   if (FX) {
     // the smoke was tuned under a 23 degree morning sun; keep it there and scale
     const u = FX.uniforms;
@@ -1070,7 +1091,7 @@ function qualityNow() {
 function setQuality(id) {
   quality = levelOf(id).id;
   Q = qualityNow();
-  if (FX) FX.setQuality({ scale: Q.smoke, steps: Q.smokeSteps, adapts: Q.adapts });
+  if (FX) FX.setQuality({ scale: Q.smoke, steps: Q.smokeSteps, adapts: Q.adapts, gas: Q.gas });
   for (const v of skyViews) {
     v.scenePass.setSamples(Q.edges);
     v.clouds.setQuality(cloudQuality(v.inset));
@@ -1119,6 +1140,7 @@ function addScene(comp, cam, fxPass, inset = false) {
     fxPass.sceneDepth = clouds; // the scene's depth, for hiding smoke behind things
     comp.addPass(fxPass);
     if (FIRE) comp.addPass(FIRE.makePass(cam, clouds));
+    if (IONS) comp.addPass(IONS.makePass(cam, clouds));
   }
   const glare = SKY.makeGlare(cam, clouds, num('glare', 1) * TUNE.sky.glare);
   skyViews.push({ scenePass, clouds, inset, glare });
@@ -1189,7 +1211,7 @@ function loop(now) {
     ANIM.api.resettle();
   }
   if (FX) FX.pass.live = !SHOT;
-  if (FX && !SHOT) FX.pass.pace(dt);
+  if (FX && !SHOT) { FX.pass.pace(dt); FX.catchUp(); }
   stepWalk(Math.min(dt, 0.1));
   if (!SHOT) lifeClock += Math.min(dt, 0.25);
   if (!SHOT || dirty) render();
