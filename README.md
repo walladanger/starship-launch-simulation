@@ -258,7 +258,8 @@ a cell. Smaller folds come from a pattern that the gas carries along with it.
 | how a free jet slows with distance, and how hot gas rises | dust lifted, water boiled off, how fast drops dry and heat is lost |
 | trench outline, ground heights and buildings | wind of 2 m/s, left-over fuel |
 
-Every ship blows with its own thrust. One without a booster stands on a plain pad: no
+Every ship blows with its own thrust, the same figure the flying uses (74 MN for V3, V2
+and V1; V3's page gives 80.8 MN). One without a booster stands on a plain pad: no
 trench, no water, more dust.
 
 **Settings**: "Smoke simulation" in the start screen's Settings, or its own page under
