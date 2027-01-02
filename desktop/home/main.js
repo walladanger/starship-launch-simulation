@@ -103,6 +103,14 @@ stage.addEventListener('dblclick', () => { if (studio) { studio.reset(); spin = 
 /* ----------------------------------------------------------------- views */
 const num = (r) => h('div.row', {}, h('dt', {}, r.label), h('dd', {}, r.value, r.est && h('abbr.est', { title: 'Not published. Worked out for this app.' }, 'estimate')));
 
+/** The write-up of an engine, for a ship that has one. */
+const engineOf = ({ engine: e }) => (e ? [
+  h('h3', { id: 'engine' }, e.name), h('p', {}, e.about), h('dl', {}, e.spec.map(num)),
+  h('h4', {}, 'How it is built'), h('dl.parts', {}, e.parts.map(([k, t]) => h('div.row', {}, h('dt', {}, k), h('dd', {}, t)))),
+  h('h4', {}, 'How it starts'), h('dl.parts', {}, e.start.map(([k, t]) => h('div.row', {}, h('dt', {}, k), h('dd', {}, t)))),
+  h('p', {}, e.limits),
+] : []);
+
 function home() {
   const ship = chosen();
   present(ship);
@@ -166,6 +174,7 @@ function shipPage(id) {
       more?.before,
       h('h3', {}, 'Specifications'), h('dl', {}, ship.spec.map(num)),
       h('h3', {}, 'How tall is that?'), heights(ship),
+      ...engineOf(ship),
       h('h3', {}, 'The science'), h('ul.science', {}, ship.science.map((t) => h('li', {}, t))),
       more ? more.record : [h('h3', {}, ship.missions.length ? 'Missions' : 'Missions: none'),
       ship.missions.length ? h('ol.flights', {}, ship.missions.map((m) => flightRow(m))) : h('p', {}, ship.group === 'fantasy' ? 'It has never flown, and nobody could build it yet.' : 'It stayed on paper.')],

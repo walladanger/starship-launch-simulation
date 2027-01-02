@@ -69,4 +69,5 @@ if (!debug) {
   writeFileSync(path.join(proj, 'starship-loader.js'),
     `// Built from viewer/loader/loader.js by viewer/build.mjs; do not edit. Used by the app start menus.\n${loader}\n`);
 }
+if (!debug) await import("./android-feed.mjs");
 console.log(`bundle: ${(js.length / 1024).toFixed(0)} kB, code map ${(mapTag.length / 1024).toFixed(0)} kB -> dist/${name}`);
