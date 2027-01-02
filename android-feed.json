@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "version": "0.11.0",
-  "sha256": "60b28558595f63270c1b48d71e6c0db5a29853ff231ccd8186ea1f7c79f88dee",
+  "sha256": "64d26343438f56dd98c06c56f77b5020c7b9d488c67772db610e35e73d596257",
   "loaderSha256": "373b8bc53825c0cef593408d736f2c54bba1d6d22adce342b422184078ad1fa1",
   "scenes": {
     "launch": {

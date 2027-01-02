@@ -115,7 +115,9 @@ export function fitBodies({ look, booster, ship, dia, push: each = SEA_NOW }) {
   // a ship with a jet of its own instead of rocket engines
   const { jet } = ship;
   ION_SHIP = !!ship.ions;
-  SEA_ENGINE = jet ? { sl: jet.thrust, vac: jet.thrust, flow: jet.thrust / jet.ve } : RAPTOR;
+  const share = jet ? jet.thrust / sum(ship.engines.map((e) => e[0])) : 0; // the jet's thrust is that of all its chambers
+  SEA_ENGINE = jet ? { sl: share, vac: share, flow: share / jet.ve } : RAPTOR;
+  TOGETHER = !!jet;
   LOWEST = jet ? 0.08 : 0.4;
   push = jet ? 1 : each / SEA_NOW;
   const of = (stage, kind) => stage.engines.filter((r) => (r[3] === 'vac') === (kind === 'vac')).map((r) => r[0]);
@@ -129,6 +131,7 @@ let push = 1; // thrust of one engine against the Raptor below
 let RINGS = { booster: [3, 10, 20], sea: [3], vac: 3, land: 3 };
 const RAPTOR = { sl: 2.25e6, vac: 2.45e6, flow: 2.45e6 / (350 * G0) };
 let SEA_ENGINE = RAPTOR;
+let TOGETHER = false; // all chambers burn at once, each as hard as the lever says
 const VAC_ENGINE = { sl: 1.6e6, vac: 2.75e6, flow: 2.75e6 / (380 * G0) };
 const PUSH_LIMIT = { stack: 2.15, ship: 3 }; // g; the engines ease off as the tanks empty
 let LOWEST = 0.4; // an engine cannot run below this
@@ -157,6 +160,7 @@ export function enginesFor(body, lever, y) {
   if (body === 'ship') {
     const most = sum(sea);
     if (y > 40000) return { lit: vac ? [...sea.map(() => 1), 1] : sea.map(() => 1), thr: lerp(LOWEST, 1, clamp(lever)), sea: most, vac, n: most + vac };
+    if (TOGETHER) return { lit: sea.map(() => 1), thr: LOWEST * (1 / LOWEST) ** clamp(lever), sea: most, vac: 0, n: most };
     const want = LOWEST * (Math.min(most, RINGS.land) / LOWEST) ** clamp(lever);
     const n = Math.max(Math.ceil(want - 1e-9), 1);
     return { lit: vac ? [...filled(sea, n), 0] : filled(sea, n), thr: clamp(want / n, LOWEST, 1), sea: n, vac: 0, n };

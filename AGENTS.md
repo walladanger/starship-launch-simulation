@@ -385,3 +385,17 @@ after desktop-only version or mission changes.
 - **Changed (user's pick, over ARS-20270101-002's default):** `viewer/loader/loader.js` now draws `orbit` unless `localStorage['starship.loader.look']` is `liftoff`. Intro length, loop and the rest are as before.
 - **Verification:** `viewer/loader.test.mjs` 5/5; the intro and loop at desktop, tablet and phone sizes in headless Chromium.
 - **Then (user request):** both looks stay; the desktop start screen's Settings page has a "Loading animation" choice (Orbit, Liftoff) and a Preview that plays the intro once (`desktop/home/main.js`, same `localStorage` key). The Android menu gets the same choice in its own repo.
+
+---
+
+### ARS-20270101-002 — After the merge of PR 67: thrust of ships with several chambers
+
+- **Agent:** Claude Code (worktree, branch `claude/ship-hangar`), role: QA/implementer
+- **Date:** 2027-01-01
+- **Problem 1:** the merge with the engine steering work lost the code that shares a jet's thrust over its chambers. By hand, Emberlance lit 1 of 24 chambers low down and Lantern 1 of 7; above 40 km they got 24 and 7 times their thrust, held back only by the 3 g limit.
+- **Problem 2:** the smoke simulation made the same mistake (`viewer/fx/index.js`), so both landed hidden in far too big a cloud.
+- **Repair:** `fitBodies` and `enginesFor` in `viewer/pilot/physics.js`; `pushOfOne` in `viewer/fx/gasPhysics.js`. `viewer/tomorrow.test.mjs` guards both.
+- **Rule:** `jet.thrust` in the catalogue is the thrust of the whole ship, not of one chamber.
+- **Test only:** `tools/effectstest.mjs` counts 17 sections and opens the "Fire and smoke" page first.
+- **Trap:** a build from files with Windows line endings puts `\r` into the texts inside `starship-viewer.html`. Compare without them before calling the committed file stale.
+- **Left as it is:** dust still drifts over the last seconds of the two landing shots.

@@ -88,6 +88,12 @@ export function boxAt(age, { id = 'launch', x = 0, z = 0, wind = [0, 0], room = 
 }
 
 /* ---------------------------------------------------------------- source */
+/** N from one engine of the stage that lifts off. A ship with a jet gives the thrust
+ *  of all its chambers together, however many there are. */
+export function pushOfOne(body) {
+  const { jet, engines } = body.booster || body.ship;
+  return jet ? jet.thrust / engines.reduce((n, r) => n + r[0], 0) : body.push || 2.25e6;
+}
 /** What blows at show time t.  v: { alt, thrust (N), x, z } of the lowest stage
  *  then; ground: height of its engines before liftoff; solo: a ship without a
  *  booster, which stands on a plain pad.

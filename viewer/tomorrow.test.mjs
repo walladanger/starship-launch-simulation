@@ -2,6 +2,8 @@
 // they have to keep to the rocket equation.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { enginesFor, thrustOf } from './pilot/physics.js';
+import { pushOfOne } from './fx/gasPhysics.js';
 import { setShip } from './ships/active.js';
 import { SHIPS } from './ships/catalogue.js';
 import { TOMORROW, FACT } from './ships/tomorrow.js';
@@ -80,5 +82,19 @@ for (const id of ids) {
     }
     const { film } = F.SOLO;
     for (let i = 1; i < film.length; i++) assert.ok(film[i][0] > film[i - 1][0], `film out of order at ${film[i][0]}`);
+  });
+}
+
+for (const s of TOMORROW) {
+  test(`${s.id}: all its chambers together give its thrust, by hand and to the smoke`, () => {
+    setShip(s.id);
+    const { jet, engines } = s.body.ship;
+    const n = engines.reduce((k, r) => k + r[0], 0);
+    for (const y of [0, 100e3]) {
+      const e = enginesFor('ship', 1, y);
+      assert.ok(e.n === n && e.lit.every((l) => l === 1), `${e.n} of ${n} lit at ${y} m`);
+      assert.ok(Math.abs(thrustOf(e, y) / jet.thrust - 1) < 1e-9, `${thrustOf(e, y)} N at ${y} m`);
+    }
+    assert.ok(Math.abs((pushOfOne(s.body) * n) / jet.thrust - 1) < 1e-9);
   });
 }
