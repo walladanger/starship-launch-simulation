@@ -358,17 +358,51 @@ struct Plume {
   vec4 lit;     // lit fraction per ring, w = merged-jet strength
   vec4 gim;     // inner tan x/z, whole-plume tan x/z
   vec4 eng[3];  // middle engines one by one: tan x/z, 1 when burning
-  vec4 c;       // few: 1 when only a handful of engines burn, 0 for a full cluster
+  vec4 c;       // few: 1 when only a handful of engines burn, 0 for a full cluster; y; z = jet held by magnets; w = its core length
 };
 uniform Plume uP[2];
 uniform vec3 uNozzle, uCore, uAfter, uEdge, uHigh, uGlow;
 uniform vec4 uTint; // colour of the whole flame, and how much of it
 uniform vec4 uProp; // soot, afterburn, diamonds, brightness
 
+/* A jet held in by magnets. The gas leaves at more pressure than there is round
+ * it: it swells, the edge turns it back, and the shocks from the edge cross on
+ * the axis, over and over. It is hottest just behind each crossing: a diamond.
+ * Nothing burns, so there is no fire round it, only a thin skin where it rubs
+ * against the air. */
+vec3 heldJet(Plume P, vec3 p) {
+  float s = -p.y, air = P.a.w, x = s / P.b.x, core = P.c.w;
+  vec2 q = p.xz - P.gim.zw * s;
+  float keep = exp(-s / core * 0.85);                     // the shocks wear out as air mixes in
+  float worn = sat(s / core - 0.55);
+  float n = texture(uNoise, vec3(q.x / 7.0, (s - uTime * 260.0 * uTuneA.x) / 31.0, q.y / 7.0)).b - 0.5;
+  float R = P.b.y * (1.0 - 0.12 * cos(TAU * x) * keep) * (1.0 + 0.25 * worn);
+  float d = length(q) / R * (1.0 + n * 0.55 * worn * uTuneA.y);
+  if (d > 4.0) return vec3(0.0);
+  float at = fract(x), k = at - 0.64;
+  float shock = k < 0.0 ? -k / 0.64 : k / 0.36;           // how far out the crossing shocks are
+  float gem = smoothstep(0.0, 0.16, 1.0 - abs(k - 0.02) / (k < 0.02 ? 0.20 : 0.30) - d / 0.88);
+  float heart = smoothstep(0.0, 0.50, 1.0 - abs(k - 0.02) / 0.15 - d / 0.50);
+  float line = exp(-pow((d - shock) / 0.07, 2.0)) * (1.0 - smoothstep(0.85, 1.0, d));
+  float warm = 0.22 + 0.78 * smoothstep(-0.05, 0.10, k) + 0.6 * exp(-at * 9.0); // cools as it swells
+  float body = 1.0 - smoothstep(0.80, 1.0, d);
+  float skin = exp(-pow((d - 0.94) / 0.07, 2.0)) * mix(0.25, 1.0, air);
+  float halo = exp(-d * 1.5) * (0.35 + 0.65 * exp(-pow(k / 0.22, 2.0))) * smoothstep(4.0, 2.5, d); // the light a lens spreads round it
+  float end = 1.0 - smoothstep(0.45, 1.0, s / P.a.x);
+  // a pure colour, so that it stays one against a bright sky
+  vec3 tint = max(uTint.rgb * 1.35 - 0.35 * max(uTint.r, max(uTint.g, uTint.b)) * 0.4, vec3(0.0)), pale = mix(tint, vec3(1.0), 0.72);
+  float gems = keep * uProp.z;
+  vec3 em = tint * (body * 1.3 * mix(1.0, warm, keep) + skin * 1.2 + halo * 1.6)
+    + tint * line * 7.0 * gems
+    + mix(tint, pale, 0.30) * gem * 34.0 * gems + pale * heart * 90.0 * gems;
+  return em * end * mix(0.45, 1.0, P.a.y) * uProp.w / (P.b.y * 0.55);
+}
+
 vec3 plumeField(Plume P, vec3 p, out float sigma) {
   sigma = 0.0;
   float s = -p.y, len = P.a.x;
   if (s < 0.0 || s > len * 1.15) return vec3(0.0);
+  if (P.c.z > 0.5) return heldJet(P, p);
   float ex = P.a.z, air = P.a.w, thr = P.a.y;
   vec3 em = vec3(0.0);
 

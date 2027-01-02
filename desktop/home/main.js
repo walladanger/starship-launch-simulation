@@ -103,6 +103,14 @@ stage.addEventListener('dblclick', () => { if (studio) { studio.reset(); spin = 
 /* ----------------------------------------------------------------- views */
 const num = (r) => h('div.row', {}, h('dt', {}, r.label), h('dd', {}, r.value, r.est && h('abbr.est', { title: 'Not published. Worked out for this app.' }, 'estimate')));
 
+/** The write-up of an engine, for a ship that has one. */
+const engineOf = ({ engine: e }) => (e ? [
+  h('h3', { id: 'engine' }, e.name), h('p', {}, e.about), h('dl', {}, e.spec.map(num)),
+  h('h4', {}, 'How it is built'), h('dl.parts', {}, e.parts.map(([k, t]) => h('div.row', {}, h('dt', {}, k), h('dd', {}, t)))),
+  h('h4', {}, 'How it starts'), h('dl.parts', {}, e.start.map(([k, t]) => h('div.row', {}, h('dt', {}, k), h('dd', {}, t)))),
+  h('p', {}, e.limits),
+] : []);
+
 function home() {
   const ship = chosen();
   present(ship);
@@ -166,6 +174,7 @@ function shipPage(id) {
       more?.before,
       h('h3', {}, 'Specifications'), h('dl', {}, ship.spec.map(num)),
       h('h3', {}, 'How tall is that?'), heights(ship),
+      ...engineOf(ship),
       h('h3', {}, 'The science'), h('ul.science', {}, ship.science.map((t) => h('li', {}, t))),
       more ? more.record : [h('h3', {}, ship.missions.length ? 'Missions' : 'Missions: none'),
       ship.missions.length ? h('ol.flights', {}, ship.missions.map((m) => flightRow(m))) : h('p', {}, ship.group === 'fantasy' ? 'It has never flown, and nobody could build it yet.' : 'It stayed on paper.')],
@@ -188,6 +197,20 @@ function missions() {
     h('ol.flights.log', {}, log.map((m) => flightRow(m, h('button.link', { onclick: () => go(`ship/${m.ship.id}`) }, m.ship.name)))));
 }
 
+// the loading animation's look (viewer/loader/loader.js reads the same key)
+const LOOK_KEY = 'starship.loader.look';
+const LOOKS = [['orbit', 'Orbit', 'A ship trails light round the planet.'], ['liftoff', 'Liftoff', 'The rocket lifts off its pad and climbs.']];
+function loaderLook() {
+  const now = store.get(LOOK_KEY, 'orbit') === 'liftoff' ? 'liftoff' : 'orbit';
+  const about = h('p.about', {}, LOOKS.find(([v]) => v === now)[2]);
+  const radios = LOOKS.map(([v, name, text]) => h('label', {}, h('input', { type: 'radio', name: 'loaderLook', value: v, checked: v === now,
+    onchange: () => { store.set(LOOK_KEY, v); about.textContent = text; } }), name));
+  // shows the intro as it will look next time; a tap or key ends it early
+  const preview = h('button.more', { id: 'loaderPreview', onclick: () => { window.StarshipLoader?.show({ intro: true, label: '' }); window.StarshipLoader?.hide(); } },
+    'Preview', h('span', {}, 'Plays the intro once'));
+  return [h('fieldset', {}, h('legend', {}, 'Loading animation'), radios), about, preview];
+}
+
 const QUALITY = { phone: 'Lightest. For phones, tablets and weak graphics.', performance: 'Fast. Softer smoke and clouds.', high: 'Sharp. Smoke softens a little if frames run slow.', ultra: 'Smoke as sharp as rendered video. Needs a strong card.' };
 function settings() {
   const about = h('p.about', {});
@@ -203,6 +226,7 @@ function settings() {
   return h('section.narrow', {}, h('h2', {}, 'Settings'),
     h('fieldset', {}, h('legend', {}, 'Picture quality'), radios.map((r, i) => h('label', {}, r, LEVELS[i].name))), about,
     h('label.field', {}, 'Sky', sky),
+    loaderLook(),
     h('button.more', { id: 'toSmoke', onclick: () => go('smoke') }, 'Smoke simulation', h('span', {}, 'Spread, density, particle size, energy, cost')),
     full,
     check('starship.fps', '1', 'Show the frame rate', 'F3 switches it during a scene.'),

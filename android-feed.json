@@ -1,0 +1,1174 @@
+{
+  "schema": 1,
+  "version": "0.11.0",
+  "sha256": "64d26343438f56dd98c06c56f77b5020c7b9d488c67772db610e35e73d596257",
+  "loaderSha256": "373b8bc53825c0cef593408d736f2c54bba1d6d22adce342b422184078ad1fa1",
+  "scenes": {
+    "launch": {
+      "anim": "1",
+      "autoplay": "1",
+      "ui": "0",
+      "landing": "barge"
+    },
+    "tower": {
+      "anim": "1",
+      "autoplay": "1",
+      "ui": "0",
+      "landing": "tower"
+    },
+    "safe": {
+      "anim": "1",
+      "autoplay": "1",
+      "ui": "0",
+      "landing": "safe"
+    },
+    "fly": {
+      "anim": "1",
+      "fly": "1",
+      "ui": "0"
+    },
+    "pilotLaunch": {
+      "anim": "1",
+      "pilot": "launch",
+      "ui": "0",
+      "landing": "barge"
+    },
+    "pilotCatch": {
+      "anim": "1",
+      "pilot": "catch",
+      "ui": "0",
+      "landing": "barge"
+    },
+    "pilotBarge": {
+      "anim": "1",
+      "pilot": "barge",
+      "ui": "0",
+      "landing": "barge"
+    },
+    "pilotArms": {
+      "anim": "1",
+      "pilot": "arms",
+      "ui": "0",
+      "landing": "tower"
+    },
+    "pilotHop": {
+      "anim": "1",
+      "pilot": "hop",
+      "ui": "0",
+      "landing": "barge"
+    },
+    "pilotOrbit": {
+      "anim": "1",
+      "pilot": "orbit",
+      "ui": "0",
+      "landing": "barge"
+    },
+    "pilotFlip": {
+      "anim": "1",
+      "pilot": "flip",
+      "ui": "0",
+      "landing": "barge"
+    },
+    "walk": {
+      "walk": "1"
+    },
+    "look": {}
+  },
+  "ships": [
+    {
+      "id": "v3",
+      "name": "Starship V3",
+      "groups": [
+        {
+          "group": "Watch",
+          "items": [
+            {
+              "scene": "launch",
+              "name": "Barge landing",
+              "text": "The booster is caught by the tower, then the ship lands at sea."
+            },
+            {
+              "scene": "tower",
+              "name": "Double catch",
+              "text": "Two towers catch both stages at the same moment."
+            }
+          ]
+        },
+        {
+          "group": "Fly it yourself",
+          "items": [
+            {
+              "scene": "pilotLaunch",
+              "name": "Fly the launch",
+              "text": "From liftoff to orbit, you steer."
+            },
+            {
+              "scene": "pilotCatch",
+              "name": "Fly the booster home",
+              "text": "Into the arms of the tower."
+            },
+            {
+              "scene": "pilotBarge",
+              "name": "Land on the barge",
+              "text": "Flip the ship and touch down at sea."
+            },
+            {
+              "scene": "pilotArms",
+              "name": "Land in the arms",
+              "text": "Bring the ship to the second tower."
+            }
+          ]
+        },
+        {
+          "group": "Explore",
+          "items": [
+            {
+              "scene": "fly",
+              "name": "Look around the launch",
+              "text": "Go anywhere, pause, slow it down, ride along."
+            },
+            {
+              "scene": "look",
+              "name": "Look over the rocket",
+              "text": "On its pad. Drag to turn, scroll to zoom."
+            },
+            {
+              "scene": "walk",
+              "name": "Walk around Starbase",
+              "text": "W A S D to move, F to fly."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v2",
+      "name": "Starship V2",
+      "groups": [
+        {
+          "group": "Watch",
+          "items": [
+            {
+              "scene": "launch",
+              "name": "Barge landing",
+              "text": "The booster is caught by the tower, then the ship lands at sea."
+            },
+            {
+              "scene": "tower",
+              "name": "Double catch",
+              "text": "Two towers catch both stages at the same moment."
+            }
+          ]
+        },
+        {
+          "group": "Fly it yourself",
+          "items": [
+            {
+              "scene": "pilotLaunch",
+              "name": "Fly the launch",
+              "text": "From liftoff to orbit, you steer."
+            },
+            {
+              "scene": "pilotCatch",
+              "name": "Fly the booster home",
+              "text": "Into the arms of the tower."
+            },
+            {
+              "scene": "pilotBarge",
+              "name": "Land on the barge",
+              "text": "Flip the ship and touch down at sea."
+            },
+            {
+              "scene": "pilotArms",
+              "name": "Land in the arms",
+              "text": "Bring the ship to the second tower."
+            }
+          ]
+        },
+        {
+          "group": "Explore",
+          "items": [
+            {
+              "scene": "fly",
+              "name": "Look around the launch",
+              "text": "Go anywhere, pause, slow it down, ride along."
+            },
+            {
+              "scene": "look",
+              "name": "Look over the rocket",
+              "text": "On its pad. Drag to turn, scroll to zoom."
+            },
+            {
+              "scene": "walk",
+              "name": "Walk around Starbase",
+              "text": "W A S D to move, F to fly."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1",
+      "name": "Starship V1",
+      "groups": [
+        {
+          "group": "Watch",
+          "items": [
+            {
+              "scene": "launch",
+              "name": "Barge landing",
+              "text": "The booster is caught by the tower, then the ship lands at sea."
+            },
+            {
+              "scene": "tower",
+              "name": "Double catch",
+              "text": "Two towers catch both stages at the same moment."
+            }
+          ]
+        },
+        {
+          "group": "Fly it yourself",
+          "items": [
+            {
+              "scene": "pilotLaunch",
+              "name": "Fly the launch",
+              "text": "From liftoff to orbit, you steer."
+            },
+            {
+              "scene": "pilotCatch",
+              "name": "Fly the booster home",
+              "text": "Into the arms of the tower."
+            },
+            {
+              "scene": "pilotBarge",
+              "name": "Land on the barge",
+              "text": "Flip the ship and touch down at sea."
+            },
+            {
+              "scene": "pilotArms",
+              "name": "Land in the arms",
+              "text": "Bring the ship to the second tower."
+            }
+          ]
+        },
+        {
+          "group": "Explore",
+          "items": [
+            {
+              "scene": "fly",
+              "name": "Look around the launch",
+              "text": "Go anywhere, pause, slow it down, ride along."
+            },
+            {
+              "scene": "look",
+              "name": "Look over the rocket",
+              "text": "On its pad. Drag to turn, scroll to zoom."
+            },
+            {
+              "scene": "walk",
+              "name": "Walk around Starbase",
+              "text": "W A S D to move, F to fly."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "starhopper",
+      "name": "Starhopper",
+      "groups": [
+        {
+          "group": "Watch",
+          "items": [
+            {
+              "scene": "launch",
+              "name": "The real flight",
+              "text": "The 150 metre hop of 27 August 2019."
+            }
+          ]
+        },
+        {
+          "group": "Fly it yourself",
+          "items": [
+            {
+              "scene": "pilotHop",
+              "name": "Fly the hop",
+              "text": "Up 150 metres, across, and down on the other pad."
+            }
+          ]
+        },
+        {
+          "group": "Explore",
+          "items": [
+            {
+              "scene": "fly",
+              "name": "Look around the launch",
+              "text": "Go anywhere, pause, slow it down, ride along."
+            },
+            {
+              "scene": "look",
+              "name": "Look over the ship",
+              "text": "On its pad. Drag to turn, scroll to zoom."
+            },
+            {
+              "scene": "walk",
+              "name": "Walk around Starbase",
+              "text": "W A S D to move, F to fly."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sn5",
+      "name": "Starship SN5",
+      "groups": [
+        {
+          "group": "Watch",
+          "items": [
+            {
+              "scene": "launch",
+              "name": "The real flight",
+              "text": "One engine, set off centre: up 150 metres, crooked, and down."
+            }
+          ]
+        },
+        {
+          "group": "Fly it yourself",
+          "items": [
+            {
+              "scene": "pilotHop",
+              "name": "Fly the hop",
+              "text": "Up 150 metres, across, and down on the other pad."
+            }
+          ]
+        },
+        {
+          "group": "Explore",
+          "items": [
+            {
+              "scene": "fly",
+              "name": "Look around the launch",
+              "text": "Go anywhere, pause, slow it down, ride along."
+            },
+            {
+              "scene": "look",
+              "name": "Look over the ship",
+              "text": "On its pad. Drag to turn, scroll to zoom."
+            },
+            {
+              "scene": "walk",
+              "name": "Walk around Starbase",
+              "text": "W A S D to move, F to fly."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sn6",
+      "name": "Starship SN6",
+      "groups": [
+        {
+          "group": "Watch",
+          "items": [
+            {
+              "scene": "launch",
+              "name": "The real flight",
+              "text": "The same hop, a month later and a little straighter."
+            }
+          ]
+        },
+        {
+          "group": "Fly it yourself",
+          "items": [
+            {
+              "scene": "pilotHop",
+              "name": "Fly the hop",
+              "text": "Up 150 metres, across, and down on the other pad."
+            }
+          ]
+        },
+        {
+          "group": "Explore",
+          "items": [
+            {
+              "scene": "fly",
+              "name": "Look around the launch",
+              "text": "Go anywhere, pause, slow it down, ride along."
+            },
+            {
+              "scene": "look",
+              "name": "Look over the ship",
+              "text": "On its pad. Drag to turn, scroll to zoom."
+            },
+            {
+              "scene": "walk",
+              "name": "Walk around Starbase",
+              "text": "W A S D to move, F to fly."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sn8",
+      "name": "Starship SN8",
+      "groups": [
+        {
+          "group": "Watch",
+          "items": [
+            {
+              "scene": "launch",
+              "name": "The real flight",
+              "text": "Up 12.5 km, the first belly flop, and a landing that was too fast."
+            },
+            {
+              "scene": "safe",
+              "name": "If it had landed",
+              "text": "The same flight with the ending they hoped for."
+            }
+          ]
+        },
+        {
+          "group": "Fly it yourself",
+          "items": [
+            {
+              "scene": "pilotHop",
+              "name": "Fly the high flight",
+              "text": "Climb, fall on your belly, flip and land."
+            },
+            {
+              "scene": "pilotFlip",
+              "name": "Flip and land",
+              "text": "Start on its belly, just above the pad."
+            }
+          ]
+        },
+        {
+          "group": "Explore",
+          "items": [
+            {
+              "scene": "fly",
+              "name": "Look around the launch",
+              "text": "Go anywhere, pause, slow it down, ride along."
+            },
+            {
+              "scene": "look",
+              "name": "Look over the ship",
+              "text": "On its pad. Drag to turn, scroll to zoom."
+            },
+            {
+              "scene": "walk",
+              "name": "Walk around Starbase",
+              "text": "W A S D to move, F to fly."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sn9",
+      "name": "Starship SN9",
+      "groups": [
+        {
+          "group": "Watch",
+          "items": [
+            {
+              "scene": "launch",
+              "name": "The real flight",
+              "text": "Up 10 km. One engine does not light for the landing."
+            },
+            {
+              "scene": "safe",
+              "name": "If it had landed",
+              "text": "The same flight with the ending they hoped for."
+            }
+          ]
+        },
+        {
+          "group": "Fly it yourself",
+          "items": [
+            {
+              "scene": "pilotHop",
+              "name": "Fly the high flight",
+              "text": "Climb, fall on your belly, flip and land."
+            },
+            {
+              "scene": "pilotFlip",
+              "name": "Flip and land",
+              "text": "Start on its belly, just above the pad."
+            }
+          ]
+        },
+        {
+          "group": "Explore",
+          "items": [
+            {
+              "scene": "fly",
+              "name": "Look around the launch",
+              "text": "Go anywhere, pause, slow it down, ride along."
+            },
+            {
+              "scene": "look",
+              "name": "Look over the ship",
+              "text": "On its pad. Drag to turn, scroll to zoom."
+            },
+            {
+              "scene": "walk",
+              "name": "Walk around Starbase",
+              "text": "W A S D to move, F to fly."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sn10",
+      "name": "Starship SN10",
+      "groups": [
+        {
+          "group": "Watch",
+          "items": [
+            {
+              "scene": "launch",
+              "name": "The real flight",
+              "text": "Up 10 km and down in one piece, for a few minutes."
+            },
+            {
+              "scene": "safe",
+              "name": "If it had landed",
+              "text": "The same flight with the ending they hoped for."
+            }
+          ]
+        },
+        {
+          "group": "Fly it yourself",
+          "items": [
+            {
+              "scene": "pilotHop",
+              "name": "Fly the high flight",
+              "text": "Climb, fall on your belly, flip and land."
+            },
+            {
+              "scene": "pilotFlip",
+              "name": "Flip and land",
+              "text": "Start on its belly, just above the pad."
+            }
+          ]
+        },
+        {
+          "group": "Explore",
+          "items": [
+            {
+              "scene": "fly",
+              "name": "Look around the launch",
+              "text": "Go anywhere, pause, slow it down, ride along."
+            },
+            {
+              "scene": "look",
+              "name": "Look over the ship",
+              "text": "On its pad. Drag to turn, scroll to zoom."
+            },
+            {
+              "scene": "walk",
+              "name": "Walk around Starbase",
+              "text": "W A S D to move, F to fly."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sn11",
+      "name": "Starship SN11",
+      "groups": [
+        {
+          "group": "Watch",
+          "items": [
+            {
+              "scene": "launch",
+              "name": "The real flight",
+              "text": "Up 10 km. It never got to land."
+            },
+            {
+              "scene": "safe",
+              "name": "If it had landed",
+              "text": "The same flight with the ending they hoped for."
+            }
+          ]
+        },
+        {
+          "group": "Fly it yourself",
+          "items": [
+            {
+              "scene": "pilotHop",
+              "name": "Fly the high flight",
+              "text": "Climb, fall on your belly, flip and land."
+            },
+            {
+              "scene": "pilotFlip",
+              "name": "Flip and land",
+              "text": "Start on its belly, just above the pad."
+            }
+          ]
+        },
+        {
+          "group": "Explore",
+          "items": [
+            {
+              "scene": "fly",
+              "name": "Look around the launch",
+              "text": "Go anywhere, pause, slow it down, ride along."
+            },
+            {
+              "scene": "look",
+              "name": "Look over the ship",
+              "text": "On its pad. Drag to turn, scroll to zoom."
+            },
+            {
+              "scene": "walk",
+              "name": "Walk around Starbase",
+              "text": "W A S D to move, F to fly."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sn15",
+      "name": "Starship SN15",
+      "groups": [
+        {
+          "group": "Watch",
+          "items": [
+            {
+              "scene": "launch",
+              "name": "The real flight",
+              "text": "Up 10 km, over on its belly, and a landing that held."
+            }
+          ]
+        },
+        {
+          "group": "Fly it yourself",
+          "items": [
+            {
+              "scene": "pilotHop",
+              "name": "Fly the high flight",
+              "text": "Climb, fall on your belly, flip and land."
+            },
+            {
+              "scene": "pilotFlip",
+              "name": "Flip and land",
+              "text": "Start on its belly, just above the pad."
+            }
+          ]
+        },
+        {
+          "group": "Explore",
+          "items": [
+            {
+              "scene": "fly",
+              "name": "Look around the launch",
+              "text": "Go anywhere, pause, slow it down, ride along."
+            },
+            {
+              "scene": "look",
+              "name": "Look over the ship",
+              "text": "On its pad. Drag to turn, scroll to zoom."
+            },
+            {
+              "scene": "walk",
+              "name": "Walk around Starbase",
+              "text": "W A S D to move, F to fly."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "its2016",
+      "name": "ITS",
+      "groups": [
+        {
+          "group": "Watch",
+          "items": [
+            {
+              "scene": "launch",
+              "name": "Barge landing",
+              "text": "The booster comes back to its stand, then the ship lands at sea."
+            }
+          ]
+        },
+        {
+          "group": "Fly it yourself",
+          "items": [
+            {
+              "scene": "pilotLaunch",
+              "name": "Fly the launch",
+              "text": "From liftoff to orbit, you steer."
+            },
+            {
+              "scene": "pilotCatch",
+              "name": "Fly the booster home",
+              "text": "Down on the stand it left from."
+            },
+            {
+              "scene": "pilotBarge",
+              "name": "Land on the barge",
+              "text": "Flip the ship and touch down at sea."
+            }
+          ]
+        },
+        {
+          "group": "Explore",
+          "items": [
+            {
+              "scene": "fly",
+              "name": "Look around the launch",
+              "text": "Go anywhere, pause, slow it down, ride along."
+            },
+            {
+              "scene": "look",
+              "name": "Look over the rocket",
+              "text": "On its pad. Drag to turn, scroll to zoom."
+            },
+            {
+              "scene": "walk",
+              "name": "Walk around Starbase",
+              "text": "W A S D to move, F to fly."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "bfr2017",
+      "name": "BFR 2017",
+      "groups": [
+        {
+          "group": "Watch",
+          "items": [
+            {
+              "scene": "launch",
+              "name": "Barge landing",
+              "text": "The booster comes back to its stand, then the ship lands at sea."
+            }
+          ]
+        },
+        {
+          "group": "Fly it yourself",
+          "items": [
+            {
+              "scene": "pilotLaunch",
+              "name": "Fly the launch",
+              "text": "From liftoff to orbit, you steer."
+            },
+            {
+              "scene": "pilotCatch",
+              "name": "Fly the booster home",
+              "text": "Down on the stand it left from."
+            },
+            {
+              "scene": "pilotBarge",
+              "name": "Land on the barge",
+              "text": "Flip the ship and touch down at sea."
+            }
+          ]
+        },
+        {
+          "group": "Explore",
+          "items": [
+            {
+              "scene": "fly",
+              "name": "Look around the launch",
+              "text": "Go anywhere, pause, slow it down, ride along."
+            },
+            {
+              "scene": "look",
+              "name": "Look over the rocket",
+              "text": "On its pad. Drag to turn, scroll to zoom."
+            },
+            {
+              "scene": "walk",
+              "name": "Walk around Starbase",
+              "text": "W A S D to move, F to fly."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "bfr2018",
+      "name": "BFR 2018",
+      "groups": [
+        {
+          "group": "Watch",
+          "items": [
+            {
+              "scene": "launch",
+              "name": "Barge landing",
+              "text": "The booster comes back to its stand, then the ship lands at sea."
+            }
+          ]
+        },
+        {
+          "group": "Fly it yourself",
+          "items": [
+            {
+              "scene": "pilotLaunch",
+              "name": "Fly the launch",
+              "text": "From liftoff to orbit, you steer."
+            },
+            {
+              "scene": "pilotCatch",
+              "name": "Fly the booster home",
+              "text": "Down on the stand it left from."
+            },
+            {
+              "scene": "pilotBarge",
+              "name": "Land on the barge",
+              "text": "Flip the ship and touch down at sea."
+            }
+          ]
+        },
+        {
+          "group": "Explore",
+          "items": [
+            {
+              "scene": "fly",
+              "name": "Look around the launch",
+              "text": "Go anywhere, pause, slow it down, ride along."
+            },
+            {
+              "scene": "look",
+              "name": "Look over the rocket",
+              "text": "On its pad. Drag to turn, scroll to zoom."
+            },
+            {
+              "scene": "walk",
+              "name": "Walk around Starbase",
+              "text": "W A S D to move, F to fly."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "starship2019",
+      "name": "Starship 2019",
+      "groups": [
+        {
+          "group": "Watch",
+          "items": [
+            {
+              "scene": "launch",
+              "name": "Barge landing",
+              "text": "The booster comes back to its stand, then the ship lands at sea."
+            }
+          ]
+        },
+        {
+          "group": "Fly it yourself",
+          "items": [
+            {
+              "scene": "pilotLaunch",
+              "name": "Fly the launch",
+              "text": "From liftoff to orbit, you steer."
+            },
+            {
+              "scene": "pilotCatch",
+              "name": "Fly the booster home",
+              "text": "Down on the stand it left from."
+            },
+            {
+              "scene": "pilotBarge",
+              "name": "Land on the barge",
+              "text": "Flip the ship and touch down at sea."
+            }
+          ]
+        },
+        {
+          "group": "Explore",
+          "items": [
+            {
+              "scene": "fly",
+              "name": "Look around the launch",
+              "text": "Go anywhere, pause, slow it down, ride along."
+            },
+            {
+              "scene": "look",
+              "name": "Look over the rocket",
+              "text": "On its pad. Drag to turn, scroll to zoom."
+            },
+            {
+              "scene": "walk",
+              "name": "Walk around Starbase",
+              "text": "W A S D to move, F to fly."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "starship2",
+      "name": "Starship 2.0",
+      "groups": [
+        {
+          "group": "Watch",
+          "items": [
+            {
+              "scene": "launch",
+              "name": "Barge landing",
+              "text": "The booster comes back to its stand, then the ship lands at sea."
+            }
+          ]
+        },
+        {
+          "group": "Fly it yourself",
+          "items": [
+            {
+              "scene": "pilotLaunch",
+              "name": "Fly the launch",
+              "text": "From liftoff to orbit, you steer."
+            },
+            {
+              "scene": "pilotCatch",
+              "name": "Fly the booster home",
+              "text": "Down on the stand it left from."
+            },
+            {
+              "scene": "pilotBarge",
+              "name": "Land on the barge",
+              "text": "Flip the ship and touch down at sea."
+            }
+          ]
+        },
+        {
+          "group": "Explore",
+          "items": [
+            {
+              "scene": "fly",
+              "name": "Look around the launch",
+              "text": "Go anywhere, pause, slow it down, ride along."
+            },
+            {
+              "scene": "look",
+              "name": "Look over the rocket",
+              "text": "On its pad. Drag to turn, scroll to zoom."
+            },
+            {
+              "scene": "walk",
+              "name": "Walk around Starbase",
+              "text": "W A S D to move, F to fly."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "heliotrope",
+      "name": "Heliotrope",
+      "groups": [
+        {
+          "group": "Watch",
+          "items": [
+            {
+              "scene": "launch",
+              "name": "To orbit and back",
+              "text": "One stage, a flame held by magnets, and an aurora on the way home."
+            }
+          ]
+        },
+        {
+          "group": "Fly it yourself",
+          "items": [
+            {
+              "scene": "pilotOrbit",
+              "name": "Fly to orbit",
+              "text": "One stage, all the way up."
+            },
+            {
+              "scene": "pilotFlip",
+              "name": "Flip and land",
+              "text": "Start on its belly, just above the pad."
+            }
+          ]
+        },
+        {
+          "group": "Explore",
+          "items": [
+            {
+              "scene": "fly",
+              "name": "Look around the launch",
+              "text": "Go anywhere, pause, slow it down, ride along."
+            },
+            {
+              "scene": "look",
+              "name": "Look over the ship",
+              "text": "On its pad. Drag to turn, scroll to zoom."
+            },
+            {
+              "scene": "walk",
+              "name": "Walk around Starbase",
+              "text": "W A S D to move, F to fly."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "emberlance",
+      "name": "Emberlance",
+      "groups": [
+        {
+          "group": "Watch",
+          "items": [
+            {
+              "scene": "launch",
+              "name": "To orbit and back",
+              "text": "Fire down a glowing plug, a nose that opens, and home tail first."
+            }
+          ]
+        },
+        {
+          "group": "Fly it yourself",
+          "items": [
+            {
+              "scene": "pilotOrbit",
+              "name": "Fly to orbit",
+              "text": "One stage, all the way up."
+            },
+            {
+              "scene": "pilotFlip",
+              "name": "Land on the tail",
+              "text": "It falls engine first. Brake late and set it on the pad."
+            }
+          ]
+        },
+        {
+          "group": "Explore",
+          "items": [
+            {
+              "scene": "fly",
+              "name": "Look around the launch",
+              "text": "Go anywhere, pause, slow it down, ride along."
+            },
+            {
+              "scene": "look",
+              "name": "Look over the ship",
+              "text": "On its pad. Drag to turn, scroll to zoom."
+            },
+            {
+              "scene": "walk",
+              "name": "Walk around Starbase",
+              "text": "W A S D to move, F to fly."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "thunderhead",
+      "name": "Thunderhead",
+      "groups": [
+        {
+          "group": "Watch",
+          "items": [
+            {
+              "scene": "launch",
+              "name": "To orbit and back",
+              "text": "A blast every second, all the way to orbit and back."
+            }
+          ]
+        },
+        {
+          "group": "Fly it yourself",
+          "items": [
+            {
+              "scene": "pilotOrbit",
+              "name": "Fly to orbit",
+              "text": "One stage, all the way up."
+            },
+            {
+              "scene": "pilotFlip",
+              "name": "Land on the tail",
+              "text": "It falls engine first. Brake late and set it on the pad."
+            }
+          ]
+        },
+        {
+          "group": "Explore",
+          "items": [
+            {
+              "scene": "fly",
+              "name": "Look around the launch",
+              "text": "Go anywhere, pause, slow it down, ride along."
+            },
+            {
+              "scene": "look",
+              "name": "Look over the ship",
+              "text": "On its pad. Drag to turn, scroll to zoom."
+            },
+            {
+              "scene": "walk",
+              "name": "Walk around Starbase",
+              "text": "W A S D to move, F to fly."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "lantern",
+      "name": "Lantern",
+      "groups": [
+        {
+          "group": "Watch",
+          "items": [
+            {
+              "scene": "launch",
+              "name": "To orbit and back",
+              "text": "Seven lamps lit, a burn on light alone, and shutters for the way home."
+            }
+          ]
+        },
+        {
+          "group": "Fly it yourself",
+          "items": [
+            {
+              "scene": "pilotOrbit",
+              "name": "Fly to orbit",
+              "text": "One stage, all the way up."
+            },
+            {
+              "scene": "pilotFlip",
+              "name": "Flip and land",
+              "text": "Start on its belly, just above the pad."
+            }
+          ]
+        },
+        {
+          "group": "Explore",
+          "items": [
+            {
+              "scene": "fly",
+              "name": "Look around the launch",
+              "text": "Go anywhere, pause, slow it down, ride along."
+            },
+            {
+              "scene": "look",
+              "name": "Look over the ship",
+              "text": "On its pad. Drag to turn, scroll to zoom."
+            },
+            {
+              "scene": "walk",
+              "name": "Walk around Starbase",
+              "text": "W A S D to move, F to fly."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
