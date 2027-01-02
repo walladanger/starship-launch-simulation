@@ -1,9 +1,21 @@
 name: Windows app
 
-# Started by hand only, to save paid Windows minutes (user decision 2026-12-30):
+# Runs automatically on pull requests and on pushes to main. The repo is public,
+# so GitHub's standard Windows runners are free (user decision 2027-01-01,
+# replacing the hand-only setup from 2026-12-30). It can still be started by hand:
 #   gh workflow run "Windows app" --ref <branch>
 on:
+  pull_request:
+    paths: ['desktop/**', 'viewer/**', 'package*.json', '.github/workflows/desktop.yml']
+  push:
+    branches: [main]
+    paths: ['desktop/**', 'viewer/**', 'package*.json', '.github/workflows/desktop.yml']
   workflow_dispatch:
+
+# A newer push to the same PR or branch cancels the older run instead of queueing behind it.
+concurrency:
+  group: windows-app-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read

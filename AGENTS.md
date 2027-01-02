@@ -179,6 +179,14 @@ Append-only. Newest entries at the bottom. Never overwrite another agent's entri
 
 ---
 
+### ARS-20270101-001 — Windows builds run automatically again
+
+- **Agent:** GitHub Fixer (Grok Bot), role: implementer
+- **Date:** 2027-01-01
+- **Changed (user decision, replaces ARS-20261230-004):** `.github/workflows/desktop.yml` runs again on pull requests and on pushes to `main` that touch `desktop/**`, `viewer/**`, `package*.json` or the workflow itself; `workflow_dispatch` stays. The repo is public now, so GitHub's standard Windows runners cost nothing. A `concurrency` group cancels an older run when a newer push lands on the same PR or branch.
+
+---
+
 ### ARS-20261231-001 — Touch controls and a Phone quality level, for the Android app
 
 - **Agent:** Claude (cloud thread), role: implementer
