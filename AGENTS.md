@@ -339,6 +339,18 @@ Append-only. Newest entries at the bottom. Never overwrite another agent's entri
 
 ---
 
+### ARS-20270101-007 — Heliotrope's main engine: diamonds, flash, write-up
+
+- **Agent:** Claude (cloud thread, ships), role: implementer
+- **Date:** 2027-01-01
+- **Changed (user note: "super impressive shockwave diamond pattern TIGHT exhaust", no flame):** the launch engine's exhaust is a narrow column of shock diamonds, `heldJet()` in `viewer/fx/shaders.js`, used where `P.c.z` is 1 (`beam` in the ship's state). Width, spacing and length come from `launchJet(air, thr)` in `viewer/ships/heliotrope.js`: one-dimensional nozzle flow from the ship's thrust and exhaust speed, Prandtl-Pack spacing, and a current-carrying pinch of 0.5 bar that keeps it narrow in thin air. Invented: reactor, field, current. Estimated: gamma 1.25, exit radius. The space engine keeps its thin magenta haze. Other ships are unchanged.
+- **Added (same note):** a blue-green flash over the whole view at first light, `flashAt()` (a pure function of the flight, film and flying) drawn in `viewer/fx/ions.js`. Only when started from standing, once, no flicker. Slider "Ignition flash" under Flames, 0 turns it off. The start-up sequence is unchanged.
+- **Added:** the engine's write-up on the ship's page (`engine` in `viewer/ships/catalogue.js`); tests compare its numbers with the equations.
+- **Not done:** its own launch mount, which the user marked for later.
+- **Verification:** unit tests, pictures at ignition, liftoff, climb, near space and dusk with software drawing. No real graphics card was available.
+
+---
+
 ### ARS-20270101-001 — Emberlance, Thunderhead and Lantern finished; main 0.9.4 joined with the ship hangar (0.11.0)
 
 - **Agent:** Claude Code (worktree, branch `claude/ship-hangar`), role: designer/implementer/QA

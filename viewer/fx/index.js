@@ -11,6 +11,7 @@ import { standing } from '../standing.js';
 import { buildWater, waterRows, sprayAt } from './water.js';
 import { Gas, howFrom } from './gas.js';
 import { TUNE, onTune } from './tuning.js';
+import { launchJet } from '../ships/heliotrope.js';
 import { BURST } from '../flights/tomorrow.js';
 
 const NOZZLE = { sea: 0.62, vac: 1.15, mag: 2.5, cell: 0.56, light: 1.27 }; // exit radius, metres; mag: a flame held by magnet rings
@@ -105,7 +106,7 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
   const dir = new THREE.Vector3();
   const quat = new THREE.Quaternion();
 
-  function setPlume(i, group, rings, alt, thr, lit, gim, each) {
+  function setPlume(i, group, rings, alt, thr, lit, gim, each, beam = 0) {
     const P = U.uP.value[i];
     let area = 0;
     let gx = 0;
@@ -136,7 +137,7 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
     const deq = 2 * Math.sqrt(area); // the lit engines as one nozzle
     const re = rings[0][3];
     // about 1.7x the 71 m booster at sea level, about 4x in thin air
-    const len = deq * (16.5 + 26 * Math.pow(1 - air, 1.6)) * (0.45 + 0.55 * thr) * F.length;
+    let len = deq * (16.5 + 26 * Math.pow(1 - air, 1.6)) * (0.45 + 0.55 * thr) * F.length;
     const cellBig = jet.cell * deq * 0.62; // merged jet is part-mixed, so shorter than ideal
     const lit3 = rings.reduce((a, r, k) => a + r[0] * lit[k], 0);
     P.c.x = Math.min(Math.max((8 - lit3) / 4, 0), 1) * (rings.length === 3 || air > 0.5 ? 1 : 0.4);
@@ -145,6 +146,15 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
     P.a.set(len, thr, jet.expansion, air);
     const bound = reach * jet.expansion * 1.25 + 0.12 * len + Math.hypot(gx, gz) * len + 2 + 0.55 * len * Math.pow(1 - air, 6);
     P.b.set(jet.cell * re * 2, reach, cellBig, bound);
+    P.c.z = beam;
+    if (beam) { // held in by magnets: a narrow column of shock diamonds, no fire round it
+      const j = launchJet(air, thr);
+      const r = j.radius * F.width;
+      len = 2.2 * j.core * F.length;
+      P.a.set(len, thr, 1, air);
+      P.b.set(j.cell * F.spacing, r, j.cell * F.spacing, 4.2 * r + 0.02 * len + Math.hypot(gx, gz) * len);
+      P.c.w = j.core * F.length;
+    }
     P.gim.set(gim[0], gim[1], gx, gz);
     // a third of the ring is one engine
     P.eng.forEach((e, k) => e.set(each[k][0], each[k][1], Math.min(Math.max(lit[0] * 3 - k, 0), 1), 0));
@@ -155,7 +165,7 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
     U.uJetB.value[i].set(dir.x, dir.y, dir.z, len);
     const o = U.uJet.value[i];
     const e = group.matrixWorld.elements;
-    o.set(e[12], e[13], e[14], 64 * thr * Math.sqrt(share) * prop.afterburn * F.glowSmoke);
+    o.set(e[12], e[13], e[14], (beam ? 34 : 64) * thr * Math.sqrt(share) * prop.afterburn * F.glowSmoke);
     if (!F.on) P.a.y = o.w = 0; // the engines still steer
     return { on: true, len, share, thr, air };
   }
@@ -221,7 +231,7 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
     const es = engineGimbals(gs, t + 40, s.ship.hover || 0, SHIP_RINGS[0][2]);
     const thrB = boosterThrottle(t, s.booster.thr);
     const b = solo ? { on: false } : setPlume(0, booster.group, BOOSTER_RINGS, s.booster.alt, thrB, s.booster.lit, gb, eb);
-    const h = setPlume(1, ship.group, SHIP_RINGS, s.ship.alt, s.ship.thr * (s.ship.flame ?? 1), s.ship.lit, gs, es);
+    const h = setPlume(1, ship.group, SHIP_RINGS, s.ship.alt, s.ship.thr * (s.ship.flame ?? 1), s.ship.lit, gs, es, s.ship.beam);
     steer(booster.gimbals, b.on ? gb : [0, 0], b.on ? eb : STILL);
     steer(ship.gimbals, h.on ? gs : [0, 0], h.on ? es : STILL);
 
@@ -263,7 +273,7 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
     const [low, thrLow] = solo ? [h, s.ship.thr] : [b, b.thr];
     const e = (solo ? ship : booster).group.matrixWorld.elements;
     const hit = low.on ? Math.min(Math.max(1.15 - e[13] / low.len, 0), 1) : 0;
-    U.uBlast.value.set((F.on && hit * hit * thrLow * (solo ? 0.75 : 2.4) * F.pad) || 0, solo ? 11 : t < 100 ? 56 : 44, e[12], solo ? e[14] : 0);
+    U.uBlast.value.set((F.on && hit * hit * thrLow * (s.ship.beam ? 0.25 : solo ? 0.75 : 2.4) * F.pad) || 0, solo ? 11 : t < 100 ? 56 : 44, e[12], solo ? e[14] : 0);
     U.uSplash.value = Math.min(Math.max((e[13] - 22) / 45, 0), 1);
 
     const A = TUNE.waves;
@@ -278,6 +288,7 @@ export function createLaunchFx({ renderer, scene, camera, rng, sunDir, booster, 
     const shiver = (a, b) => 1 + F.flicker * (0.06 * Math.sin(t * a) + 0.04 * Math.sin(t * b));
     lamp.position.set(e[12], Math.max(e[13] - (solo ? 12 : 26), solo ? 4 : 7), e[14] + 0.01);
     lamp.intensity = near ? (solo ? (body.ship.jet ? 9000 : 1100 * body.ship.engines[0][0]) : 26000) * low.thr * low.share * glow * shiver(37, 53) : 0;
+    if (near && s.ship.firstLight) lamp.intensity += 30000 * s.ship.firstLight * F.flash;
 
     const over = ship.group.matrixWorld.elements;
     lampShip.position.set(over[12], Math.max(over[13] - 14, 7), over[14]);

@@ -25,6 +25,7 @@ import { setHop, setCatchBurn } from './fx/launchState.js';
 import { setOLMRelease } from './olm.js';
 import { createControls } from './pilot/controls.js';
 import { sharedMotion } from './input/motion.js';
+import { flashAt } from './ships/heliotrope.js';
 import { createPanel } from './pilot/panel.js';
 import { downKeys } from './pilot/lanes.js';
 import { pilotCam, sideCam, mirrorOf } from './pilot/camera.js';
@@ -727,6 +728,7 @@ export function createLaunchAnim(ctx) {
     if (sea && !SOLO) sea.land(ship.group, s, t);
     ship.pose?.(s.fx ? { ...s, t } : { open: s.open, heat: s.heatOut, rings: s.rings, legsDown: s.legsDown });
     if (flaps && !s.flaps) for (const [pivot, side, aft] of flaps) pivot.rotation.y = side * flapAngle(s, t, aft);
+    if (s.beam !== undefined) s.firstLight = flashAt(t, shipAt);
     ions?.update(t, s, shipAt);
     exotics?.update(t, s);
   }
@@ -758,7 +760,7 @@ export function createLaunchAnim(ctx) {
       fx.update({
         t,
         booster: { alt: b.alt, thr: b.thr, lit: b.lit, hover: b.hover, gim: steeringAt('booster', t) },
-        ship: { alt: s.alt, thr: s.thr, flame: s.flame, flash: s.fx?.pulse === undefined ? undefined : kick(t, s.fx.pulse).flash, lit: s.lit, heat: s.heat, shock: s.shock, wind: s.wind, hover: s.hover, gim: steeringAt('ship', t), trim: s.trim, yaw: rollAt(t), tint: s.tint || (s.green ? { rgb: [0.28, 1, 0.34], share: s.green } : null), lamp: !SOLO && (landing === 'tower' || !!s.flown) },
+        ship: { alt: s.alt, thr: s.thr, flame: s.flame, flash: s.fx?.pulse === undefined ? undefined : kick(t, s.fx.pulse).flash, lit: s.lit, heat: s.heat, shock: s.shock, beam: s.beam, firstLight: s.firstLight, wind: s.wind, hover: s.hover, gim: steeringAt('ship', t), trim: s.trim, yaw: rollAt(t), tint: s.tint || (s.green ? { rgb: [0.28, 1, 0.34], share: s.green } : null), lamp: !SOLO && (landing === 'tower' || !!s.flown) },
         altAt: (x) => boosterAt(x).alt,
         lowestAt: (x) => { const v = (SOLO ? shipAt : boosterAt)(x); return { alt: v.alt, thr: v.thr, lit: v.lit, x: v.east, z: v.z || 0 }; },
         flown,

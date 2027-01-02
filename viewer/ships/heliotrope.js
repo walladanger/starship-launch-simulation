@@ -10,6 +10,11 @@ export const HELIO = {
   dry: 420e3, payload: 100e3, prop: 1060e3, // kg; the propellant is liquid methane
   // methane heated to about 6,000 K, held off the walls by magnets
   launch: { ve: 9000, thrust: 21.7e6, chamber: 6000 },
+  /* The hot gas is split into single atoms (CH4 -> C + 4 H), so it is light: 3.2
+   * g/mol. `gamma` stands for the heat the atoms give back as they join again,
+   * an estimate. `exit` is where the last magnet ring lets go of the flame, and
+   * `pinch` the pressure of the current that runs down it, both chosen here. */
+  gas: { molar: 3.2e-3, gamma: 1.25, exit: 1.8, pinch: 50e3 },
   // its hydrogen alone, far hotter and far less of it
   cruise: { ve: 200e3, thrust: 36e3, heat: 400e6 },
   petals: { count: 4, length: 22, width: 3.2, emissivity: 0.9 },
@@ -54,4 +59,61 @@ export function flameTint(air) {
   const inAir = [0.10, 0.86, 0.80];
   const inSpace = [1.0, 0.16, 0.72];
   return inSpace.map((v, i) => v + (inAir[i] - v) * k);
+}
+
+/* ---- the launch engine's jet: one-dimensional gas flow, as for any rocket.
+ * Exhaust speed and thrust fix what leaves the last ring; the rest follows. */
+const GAS = 8.314462;
+const AIR = 101325; // Pa at sea level
+/** Area of the flow at Mach M, as a multiple of the throat's. */
+const spread = (M, g) => ((2 / (g + 1)) * (1 + ((g - 1) / 2) * M * M)) ** ((g + 1) / (2 * (g - 1))) / M;
+
+export const ENGINE = (() => {
+  const { ve, thrust, chamber } = HELIO.launch;
+  const { molar, gamma: g, exit } = HELIO.gas;
+  const R = GAS / molar;
+  const flow = thrust / ve; // kg/s
+  const exitTemp = chamber - (ve * ve) / 2 / ((g * R) / (g - 1));
+  const mach = ve / Math.sqrt(g * R * exitTemp);
+  const exitPressure = (flow / (ve * Math.PI * exit * exit)) * R * exitTemp;
+  const pressure = exitPressure * (chamber / exitTemp) ** (g / (g - 1));
+  const throat = exit / Math.sqrt(spread(mach, g));
+  return {
+    flow, exitTemp, mach, exitPressure, pressure, throat,
+    field: Math.sqrt(2 * MU0 * pressure), // tesla whose pressure equals the chamber's
+    // amperes along a jet `r` metres wide whose own field squeezes it with `pinch`
+    current: (r) => (2 * Math.PI * r * Math.sqrt(2 * MU0 * HELIO.gas.pinch)) / MU0,
+  };
+})();
+
+/** The jet once it has settled to the pressure round it. air: 1 at sea level, 0
+ *  in space. thr: share of full thrust. Metres. The spacing of the diamonds is
+ *  Prandtl and Pack's; the air and the current's own field hold the jet in. */
+export function launchJet(air, thr = 1) {
+  const { gamma: g, exit, pinch } = HELIO.gas;
+  const ratio = (ENGINE.pressure * Math.min(Math.max(thr, 0.15), 1)) / (AIR * Math.max(air, 0) + pinch);
+  const mach = Math.sqrt((2 / (g - 1)) * (ratio ** ((g - 1) / g) - 1));
+  const radius = exit * Math.sqrt(spread(mach, g) / spread(ENGINE.mach, g));
+  return {
+    mach, radius, cell: 2.612 * radius * Math.sqrt(mach * mach - 1),
+    core: 2 * radius * (4.2 + 1.1 * mach * mach), // how far before the air has mixed in to the middle (Lau)
+  };
+}
+
+/* The first light. The magnets first fill with cold gas; the current that turns
+ * it into plasma lets the whole charge shine at once. How long and how bright is
+ * a choice, not a calculation. */
+const FLASH = { rise: 0.06, hold: 0.28, fade: 0.34, over: 2.2 }; // seconds
+const LIT = 0.02;
+/** How far `u` seconds after first light the flash still blinds, 0..1. */
+export const flashOf = (u) => (u <= 0 || u >= FLASH.over ? 0 : u < FLASH.rise ? u / FLASH.rise : Math.exp(-Math.max(u - FLASH.hold, 0) / FLASH.fade));
+/** The flash at show time t. at: the ship at any show time. Only for a start
+ *  from standing: in flight the engine keeps a spark of plasma to relight with. */
+export function flashAt(t, at) {
+  const then = at(t - FLASH.over);
+  const now = at(t);
+  if (!(now.thr > LIT) || then.thr > LIT || then.alt > 200) return 0;
+  let [a, b] = [t - FLASH.over, t];
+  for (let i = 0; i < 14; i++) { const m = (a + b) / 2; if (at(m).thr > LIT) b = m; else a = m; }
+  return Math.abs(at(b).alt - then.alt) < 0.1 ? flashOf(t - b) : 0;
 }
