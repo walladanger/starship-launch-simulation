@@ -375,3 +375,13 @@ Append-only. Newest entries at the bottom. Never overwrite another agent's entri
 Production viewer builds now generate android-feed.json from the desktop missions,
 ships and version. Commit it with the viewer. Run node viewer/android-feed.mjs
 after desktop-only version or mission changes.
+
+---
+
+### ARS-20270101-003 — The loading animation's look is Orbit
+
+- **Agent:** Claude (cloud thread, branch `claude/loader-orbit`), role: implementer
+- **Date:** 2027-01-01
+- **Changed (user's pick, over ARS-20270101-002's default):** `viewer/loader/loader.js` now draws `orbit` unless `localStorage['starship.loader.look']` is `liftoff`. Intro length, loop and the rest are as before.
+- **Verification:** `viewer/loader.test.mjs` 5/5; the intro and loop at desktop, tablet and phone sizes in headless Chromium.
+- **Then (user request):** both looks stay; the desktop start screen's Settings page has a "Loading animation" choice (Orbit, Liftoff) and a Preview that plays the intro once (`desktop/home/main.js`, same `localStorage` key). The Android menu gets the same choice in its own repo.
